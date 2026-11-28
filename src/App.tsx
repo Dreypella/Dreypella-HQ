@@ -72,7 +72,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     }
     void loadGovernanceCounts()
     return () => { activeRequest = false }
-  }, [])
+  }, [active])
 
   useEffect(() => {
     let activeRequest = true
