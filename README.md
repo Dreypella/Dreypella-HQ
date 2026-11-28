@@ -9,7 +9,7 @@ Dreypella HQ is the headquarters operating platform for the Dreypella Group. The
 - Workforce posts and appointments with approval and active-identity checks.
 - Task creation, scoped human task access, status transitions and immutable task events.
 - Fourteen persistent operating workspaces covering Executive Office, Finance, Sales & CRM, Marketing, HR, Projects, Research, Reports, Company Memory, Investment, Legal & Compliance, Business Divisions, Operations and Customer Relations. Each workspace supports structured metadata fields, record search, status history and approval links.
-- Immutable workspace event history, approval requests, one-decision human approval controls, personal notifications and combined governance/security audit history.
+- Immutable workspace event history, linked approval requests that lock records pending human decisions, mandatory reasoned status changes, personal notifications, searchable governance/security audit history and a persistent CEO assistant command log with transparent deterministic department suggestions.
 - AI employee identity registration, inactive by default, with supervised/assisted/bounded policy drafts, module allowlists, tool allowlists, server-side provider-secret variable references and reasoned CEO policy review. Approving a policy never activates an AI identity.
 - Separate protected Founder Authority role with read-only oversight permissions, a one-time account bootstrap and database safeguards preventing CEO/Founder Authority role collision or protected role removal.
 - Responsive headquarters navigation, separate read-only Founder Oversight dashboard, module workspaces, approval queue, searchable audit history, unread notification filters and AI workforce policy review interface.
@@ -18,7 +18,7 @@ Dreypella HQ is the headquarters operating platform for the Dreypella Group. The
 
 This is still a local development foundation, not a production-ready corporate operating system. The operating workspaces currently provide structured records and workflow governance; they are not yet complete domain systems for accounting, payroll, banking, sales automation, customer support, legal filing or investment execution.
 
-AI identities and policy drafts do not connect to a model or execute tools. New AI employees remain inactive. There is no live AI orchestration, provider credential vault, voice interface, external messaging integration or autonomous task execution.
+AI identities and policy drafts do not connect to a model or execute tools. The CEO command centre persists instructions and offers transparent keyword-based department suggestions only; it is not an AI model and does not route or execute tasks. New AI employees remain inactive. There is no live AI orchestration, provider credential vault, voice interface, external messaging integration or autonomous task execution.
 
 The CEO remains the final executive decision-maker. Founder Authority is a separate protected oversight identity and does not inherit CEO execution permissions. Neither AI employees nor staff may use the Founder Authority or CEO role as an impersonation path. Human approval remains required for spending, fund transfers, contracts, legal commitments, sensitive external communications, production/security changes and sensitive employment actions.
 
@@ -76,7 +76,7 @@ A GitHub Actions workflow is configured to run dependency installation, lint, fr
 
 By default, SQLite data is stored outside the repository at `~/.local/share/dreypella-hq/dreypella-hq.sqlite`. Set `DREYPELLA_DATA_DIR` to override the storage directory. Keep database files and backups outside source control.
 
-Numbered SQL migrations are applied automatically in order. Do not edit or rerun migrations already applied; use a new migration for future schema changes. The current branch includes migrations through 014, including linked approval gates for workspace records, reasoned AI policy reviews, and safeguards that keep CEO and Founder Authority as separate protected identities. Founder Authority is restricted to read-only oversight and cannot inherit additional roles or permissions. Protected accounts retain authentication lockout protections but cannot be disabled through ordinary account updates.
+Numbered SQL migrations are applied automatically in order. Do not edit or rerun migrations already applied; use a new migration for future schema changes. The current branch includes migrations through 015, including linked approval gates for workspace records, reasoned AI policy reviews, and safeguards that keep CEO and Founder Authority as separate protected identities. Founder Authority is restricted to read-only oversight and cannot inherit additional roles or permissions. Protected accounts retain authentication lockout protections but cannot be disabled through ordinary account updates.
 
 ## Security and deployment
 
