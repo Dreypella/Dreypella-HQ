@@ -6,7 +6,7 @@ import {
   listWorkforcePositions,
 } from '../services/organization-service.js'
 import { createTask, getTask, listTasks, transitionTask } from '../services/task-service.js'
-import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy } from '../services/workspace-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
@@ -379,6 +379,12 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='POST') return handleProtectedWrite(req,res,'ai.policies.manage',(body,identity)=>({policy:saveAiAgentPolicy(body,identity)}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
+  if(url.pathname==='/api/assistant/messages') {
+    if(req.method==='GET') return handleProtectedRead(req,res,'assistant.use',identity=>({messages:listAssistantMessages(identity)}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'assistant.use',(body,identity)=>submitAssistantInstruction(body,identity),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+
   const aiPolicyReviewMatch=url.pathname.match(/^\/api\/ai\/agent-policies\/([^/]+)\/review$/)
   if(aiPolicyReviewMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
