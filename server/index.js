@@ -80,12 +80,11 @@ async function serveFrontend(req,res,url) {
 await initializeDatabase()
 
 const server = http.createServer(async (req, res) => {
-  if (!applyRateLimit(req, res)) return
-
   const url = new URL(req.url || '/', 'http://localhost')
 
   try {
     if(url.pathname==='/api'||url.pathname.startsWith('/api/')) {
+      if (!applyRateLimit(req, res)) return
       await handleApiRequest(req,res,url)
       return
     }
