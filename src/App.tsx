@@ -72,7 +72,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
       }
     }
     void loadGovernanceCounts()
-    return () => { activeRequest = false }
+    const refreshInterval = window.setInterval(() => { void loadGovernanceCounts() }, 30_000)
+    return () => { activeRequest = false; window.clearInterval(refreshInterval) }
   }, [active])
 
   useEffect(() => {
