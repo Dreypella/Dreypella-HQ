@@ -98,7 +98,7 @@ export default function UserAdministrationModule(){
       <button onClick={()=>void savePermissions()} disabled={saving||!permissionReason.trim()}>Save permissions</button>
       <div className="user-admin-membership-control">
        <h3>Department membership & task scope</h3><p>Active membership controls which department tasks this staff account can view and, where separately permitted, update or create.</p>
-       {membershipLoading?<p>Loading department memberships…</p>:<div className="user-admin-membership-list">{departments.filter(department=>department.status==='active').map(department=><div className="user-admin-membership-row" key={department.id}>
+       {membershipLoading?<p>Loading department memberships…</p>:<div className="user-admin-membership-list">{departments.filter(department=>department.status!=='paused').map(department=><div className="user-admin-membership-row" key={department.id}>
         <label><input type="checkbox" checked={Boolean(selectedMemberships[department.id])} onChange={event=>setSelectedMemberships(current=>{const next={...current};if(event.target.checked)next[department.id]='member';else delete next[department.id];return next})}/><span><strong>{department.name}</strong><small>{department.code}</small></span></label>
         <select aria-label={'Membership role for '+department.name} disabled={!selectedMemberships[department.id]} value={selectedMemberships[department.id]||'member'} onChange={event=>setSelectedMemberships(current=>({...current,[department.id]:event.target.value as 'member'|'manager'|'head'}))}><option value="member">Member</option><option value="manager">Manager</option><option value="head">Head</option></select>
        </div>)}</div>}
