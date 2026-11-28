@@ -30,7 +30,7 @@ AI identities and policy drafts do not connect to a model or execute tools. The 
 
 The CEO remains the final executive decision-maker. Staff accounts receive only explicitly granted individual permissions; new accounts must change their temporary password before entering HQ. Permission changes revoke existing sessions so users must sign in again. Founder Authority is a separate protected oversight identity and does not inherit CEO execution permissions. Neither AI employees nor staff may use the Founder Authority or CEO role as an impersonation path. Human approval remains required for spending, fund transfers, contracts, legal commitments, sensitive external communications, production/security changes and sensitive employment actions.
 
-No external services, financial accounts, production systems or deployments have been connected or changed by this development work.
+No external services, financial accounts, production systems or deployments have been connected or changed by this development work. The approved Dreypella logo artwork has not been reattached to this build; template and substitute marks were removed rather than redrawing the official identity. Add the approved image asset before the final branding pass.
 
 ## Requirements and local setup
 
