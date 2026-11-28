@@ -409,7 +409,8 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 201)
     const linkedApproval = (await response.json()).approval
     response = await request('/api/workspaces/finance/records/' + contractRecord.id, { headers: { Cookie: cookie } })
-    assert.notEqual(response.status, 404)
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).record.status, 'awaiting_approval', 'Linked approval must lock the work item')
     response = await request('/api/workspaces/finance/records/' + contractRecord.id, json('PATCH', {
       status: 'in_progress',
     }, cookie))
