@@ -144,6 +144,20 @@ export function updateStaffDepartmentMemberships(userId,input,identity) {
         .run(randomUUID(),membershipId,actorId,'membership_created',null,JSON.stringify({departmentId:item.departmentId,membershipRole:item.membershipRole,status:'active'}),reason,now)
       changed=true
     }
+    const outOfScopeAssignments=db.prepare(`SELECT a.id AS assignmentId,a.task_id AS taskId,t.status,t.title,t.created_by AS createdBy
+      FROM task_assignments a JOIN tasks t ON t.id=a.task_id
+      LEFT JOIN user_department_memberships m ON m.user_id=a.assignee_id AND m.department_id=t.department_id AND m.status='active'
+      WHERE a.assignee_type='human' AND a.assignee_id=? AND a.revoked_at IS NULL AND m.id IS NULL`).all(id)
+    for(const assignment of outOfScopeAssignments){
+      db.prepare('UPDATE task_assignments SET revoked_at=? WHERE id=? AND revoked_at IS NULL').run(now,assignment.assignmentId)
+      const nextStatus=['assigned','running'].includes(assignment.status)?'queued':assignment.status
+      if(nextStatus!==assignment.status)db.prepare('UPDATE tasks SET status=?,updated_at=? WHERE id=?').run(nextStatus,now,assignment.taskId)
+      db.prepare('INSERT INTO task_events(id,task_id,actor_type,actor_id,action,previous_status,new_status,details_json,occurred_at) VALUES(?,? ,\'human\',?,?,?,?,?,?)')
+        .run(randomUUID(),assignment.taskId,actorId,'task_unassigned_department_scope_changed',assignment.status,nextStatus,JSON.stringify({staffUserId:id,reason}),now)
+      if(assignment.createdBy!==actorId)db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(randomUUID(),assignment.createdBy,'task_assignment','Task returned to queue',assignment.title+' was returned to the queue because the assigned staff member no longer has department access.','task',assignment.taskId,now)
+      changed=true
+    }
     if(changed){
       db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now,id)
       db.prepare('INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
