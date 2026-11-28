@@ -24,6 +24,12 @@ function requiredText(value,field,max=500) {
   return value.trim()
 }
 function validateModulePayload(moduleKey,payload) {
+  if(moduleKey==='finance'){
+    const entryType=payload.entryType
+    if(entryType!==undefined&&entryType!==''&&!['income','expense','budget','payable','receivable','transfer','journal_entry'].includes(String(entryType)))throw new TypeError('Select a valid finance entry type.')
+    if(payload.amount!==undefined&&payload.amount!==null&&payload.amount!==''&&(!payload.currency||!/^[A-Za-z]{3}$/.test(String(payload.currency).trim())))throw new TypeError('A three-letter currency code is required when an amount is recorded.')
+    if(['income','expense'].includes(String(entryType))&&(payload.amount===undefined||payload.amount===null||payload.amount===''))throw new TypeError('Income and expense records require an amount.')
+  }
   const numericFields=moduleKey==='finance'||moduleKey==='investment'?['amount']:moduleKey==='marketing'?['budget']:[]
   for(const field of numericFields){
     if(payload[field]===undefined||payload[field]===null||payload[field]==='')continue
