@@ -64,6 +64,7 @@ export function createStaffAccount(input,identity) {
   const db=getDatabase(),id=randomUUID(),now=new Date().toISOString(),credentials=hashPassword(temporaryPassword)
   db.exec('BEGIN IMMEDIATE')
   try {
+    if(db.prepare('SELECT 1 FROM users WHERE lower(email)=lower(?)').get(email))throw new TypeError('An account with this email address already exists.')
     db.prepare(`INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
       VALUES(?,?,?,?,?,?,'active',1,?,?)`).run(id,email,displayName,credentials.hash,credentials.salt,credentials.algorithm,now,now)
     db.prepare("INSERT INTO user_roles(user_id,role_id,granted_by,granted_at) VALUES(?,'staff',?,?)").run(id,actorId,now)
