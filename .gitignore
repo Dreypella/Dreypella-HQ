@@ -47,3 +47,6 @@ dist-ssr
 # Local backups and rollback copies
 
 backups/
+
+# Database backup archives
+*.tar.gz
