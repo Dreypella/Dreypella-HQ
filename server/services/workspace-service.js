@@ -53,10 +53,6 @@ function validateModulePayload(moduleKey,payload) {
     const value=String(payload[field]).trim()
     if(!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value)||Number(value)<=0) throw new TypeError(field+' must be a positive amount with no more than two decimal places.')
   }
-  const dateFields=['dueDate','launchDate','effectiveDate','startDate','targetDate','reviewDate','deadline','targetLaunch','responseDue','nextFollowUp','decisionRequiredBy']
-  for(const field of dateFields){
-    if(payload[field]!==undefined&&payload[field]!==''&&!Number.isFinite(Date.parse(String(payload[field])))) throw new TypeError(field+' must be a valid date.')
-  }
   if(moduleKey==='sales-crm'&&payload.stage!==undefined&&payload.stage!==''&&!['lead','qualified','proposal','negotiation','won','lost'].includes(String(payload.stage)))throw new TypeError('Select a valid sales pipeline stage.')
   if(moduleKey==='sales-crm'&&payload.dealValue!==undefined&&payload.dealValue!==null&&payload.dealValue!==''&&(!payload.currency||!/^[A-Za-z]{3}$/.test(String(payload.currency).trim())))throw new TypeError('A three-letter currency code is required when a deal value is recorded.')
   if(moduleKey==='sales-crm'&&payload.email){
