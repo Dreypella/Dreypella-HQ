@@ -6,7 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8787',
+        target: process.env.DREYPELLA_API_PROXY_TARGET || `http://127.0.0.1:${process.env.PORT || 8787}`,
         changeOrigin: false,
       },
     },
