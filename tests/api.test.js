@@ -243,6 +243,11 @@ test('isolated task API integration', async () => {
     managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
     response=await request('/api/workspaces/finance/records',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,200,'Individual permission grants must be enforced by the API after re-authentication')
+    response=await request('/api/admin/users/'+managedStaff.id+'/departments',json('PUT',{memberships:[{departmentId:'finance-accounting',membershipRole:'member'}],reason:'Assign the employee to the Finance and Accounting department.'},cookie))
+    assert.equal(response.status,200,'CEO must be able to assign a staff member to a department')
+    response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,401,'Department scope changes must revoke existing staff sessions')
+    managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
     response=await request('/api/admin/users/'+userId+'/status',json('PATCH',{status:'disabled',reason:'Protected CEO must not be disabled.'},cookie))
     assert.equal(response.status,400,'Protected CEO account must not be changed through staff administration')
     response=await request('/api/admin/users/'+managedStaff.id+'/status',json('PATCH',{status:'disabled',reason:'Employment access is being suspended pending review.'},cookie))
@@ -258,6 +263,11 @@ test('isolated task API integration', async () => {
     }
     const financeTask = await createAsCeo('Finance-only task', 'finance-accounting')
     const executiveTask = await createAsCeo('Executive-only task', 'executive-office')
+    response=await request('/api/tasks',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,200)
+    const scopedStaffTasks=(await response.json()).tasks
+    assert.ok(scopedStaffTasks.some(task=>task.id===financeTask.id),'Department member must see tasks in the assigned department')
+    assert.ok(!scopedStaffTasks.some(task=>task.id===executiveTask.id),'Department member must not see tasks from other departments')
 
     db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
     db.prepare('INSERT INTO task_assignments (id,task_id,assignee_type,assignee_id,assigned_by_type,assigned_by_id,reason,assigned_at) VALUES (?,?,\x27human\x27,?,\x27human\x27,?,\x27API access test\x27,?)').run(randomUUID(), financeTask.id, assignee.id, userId, now)
@@ -627,6 +637,8 @@ test('isolated task API integration', async () => {
     assert.throws(() => db.prepare("DELETE FROM hq_assistant_messages").run(), /immutable/)
     assert.throws(() => db.prepare("UPDATE user_permission_events SET reason='tampered'").run(), /immutable/)
     assert.throws(() => db.prepare("DELETE FROM user_permission_events").run(), /immutable/)
+    assert.throws(() => db.prepare("UPDATE department_membership_events SET reason='tampered'").run(), /immutable/)
+    assert.throws(() => db.prepare("DELETE FROM department_membership_events").run(), /immutable/)
     db.close()
     db = null
 
@@ -634,6 +646,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 200)
     assert.ok((await response.json()).events.some(event => event.source === 'assistant' && event.eventType === 'instruction_recorded'), 'Assistant instructions must appear in the audit trail')
     assert.ok((await request('/api/hq/audit',{headers:{Cookie:cookie}}).then(result=>result.json())).events.some(event=>event.source==='user_admin'&&event.eventType==='permission_granted'),'Staff permission grants must appear in the central audit trail')
+    assert.ok((await request('/api/hq/audit',{headers:{Cookie:cookie}}).then(result=>result.json())).events.some(event=>event.source==='department_membership'&&event.eventType==='membership_created'),'Department membership changes must appear in the central audit trail')
 
     response = await request('/api/auth/change-password', json('POST', {
       currentPassword: 'incorrect-current-password',
