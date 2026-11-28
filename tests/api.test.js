@@ -306,6 +306,8 @@ test('isolated task API integration', async () => {
     assert.equal(response.status,201,'CEO must be able to raise a human intervention')
     const intervention=(await response.json()).intervention
     assert.equal(intervention.status,'open')
+    response=await request('/api/tasks/'+assignmentTask.id+'/status',json('PATCH',{status:'running'},cookie))
+    assert.equal(response.status,409,'A blocked task cannot resume through a direct status transition')
     response=await request('/api/tasks/'+assignmentTask.id+'/assignment',json('POST',{assigneeId:managedStaff.id,reason:'Attempt to reassign a task while it is blocked.'},cookie))
     assert.equal(response.status,400,'Blocked tasks must not be reassigned before intervention resolution')
     response=await request('/api/interventions?status=open',{headers:{Cookie:managedStaffCookie}})
