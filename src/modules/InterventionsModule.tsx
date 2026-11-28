@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import type { AuthenticatedUser } from '../auth/types'
 import './InterventionsModule.css'
 
-type Intervention={id:string;task_id:string;task_title:string;task_department:string;task_status:string;blocker:string;action_required:string;urgency:string;status:string;assigned_to:string|null;deadline:string|null;resolution_note:string|null;created_at:string;resolved_at:string|null}
+type Intervention={id:string;task_id:string;task_title:string;task_department:string;task_status:string;blocker:string;action_required:string;urgency:string;status:string;assigned_to:string|null;assigned_to_name:string|null;deadline:string|null;resolution_note:string|null;created_at:string;resolved_at:string|null}
 type TaskOption={id:string;title:string;department:string;status:string}
 type Person={id:string;displayName:string}
 async function api<T>(url:string,options?:RequestInit):Promise<T>{
@@ -72,7 +72,7 @@ export default function InterventionsModule({user}:{user:AuthenticatedUser}){
   {loading?<div className="panel intervention-empty">Loading interventions…</div>:items.length===0?<div className="panel intervention-empty">No interventions in this view.</div>:<div className="intervention-list">{items.map(item=><article className="panel intervention-card" key={item.id}>
    <div className="intervention-card-top"><span className={'intervention-urgency '+item.urgency}>{item.urgency} urgency</span><span className={'intervention-status '+item.status}>{item.status.replaceAll('_',' ')}</span><small>{dateLabel(item.created_at)}</small></div>
    <h3>{item.blocker}</h3><p className="intervention-action"><strong>Action required:</strong> {item.action_required}</p>
-   <div className="intervention-meta"><span>Task: {item.task_title}</span><span>Department: {item.task_department}</span><span>Assigned to: {item.assigned_to||'Not assigned'}</span>{item.deadline&&<span>Deadline: {dateLabel(item.deadline)}</span>}</div>
+   <div className="intervention-meta"><span>Task: {item.task_title}</span><span>Department: {item.task_department}</span><span>Assigned to: {item.assigned_to_name||'Not assigned'}</span>{item.deadline&&<span>Deadline: {dateLabel(item.deadline)}</span>}</div>
    {canResolve&&['open','in_progress'].includes(item.status)&&<div className="intervention-controls">
     <div className="intervention-assign"><button className="secondary" onClick={()=>void loadAssignees(item.id)}>Choose responsible officer</button>
      {assignees[item.id]&&<><select value={selectedAssignee[item.id]||''} onChange={e=>setSelectedAssignee(current=>({...current,[item.id]:e.target.value}))}><option value="">Select department staff</option>{assignees[item.id].map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}</select><input value={assignReason[item.id]||''} onChange={e=>setAssignReason(current=>({...current,[item.id]:e.target.value}))} placeholder="Assignment reason"/><button disabled={saving||!selectedAssignee[item.id]||!assignReason[item.id]?.trim()} onClick={()=>void assign(item.id)}>Assign</button></>}
