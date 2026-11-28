@@ -144,6 +144,7 @@ test('isolated task API integration', async () => {
       ['test-assignee', ['tasks.read', 'tasks.update_assigned']],
       ['test-global-creator', ['tasks.create_all']],
       ['test-workforce-reader', ['workforce.read']],
+      ['test-hq-approver', ['hq.approvals.decide', 'hq.notifications.read', 'hq.notifications.manage']],
     ]
     for (const [roleId, permissions] of roles) {
       db.prepare('INSERT INTO roles (id,name,description,is_system_role,created_at) VALUES (?,?,?,0,?)').run(roleId, roleId, 'Isolated API test role', now)
@@ -164,6 +165,7 @@ test('isolated task API integration', async () => {
     const assignee = makeStaff('test-assignee', 'Task Assignee')
     const globalCreator = makeStaff('test-global-creator', 'Global Task Creator')
     const workforceReader = makeStaff('test-workforce-reader', 'Workforce Reader')
+    const hqApprover = makeStaff('test-hq-approver', 'HQ Approval Officer')
     db.prepare('INSERT INTO user_department_memberships (id,user_id,department_id,membership_role,status,granted_by,created_at,updated_at) VALUES (?,?,\x27finance-accounting\x27,\x27member\x27,\x27active\x27,?,?,?)').run(randomUUID(), reader.id, userId, now, now)
     db.close()
     db = null
@@ -328,6 +330,103 @@ test('isolated task API integration', async () => {
     db.close()
     db = null
 
+    // HQ workspaces, human approval gates, notifications and AI policy governance.
+    response = await request('/api/workspaces/finance/records', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200, 'HQ CEO must be able to read the Finance workspace')
+    assert.deepEqual((await response.json()).records, [])
+
+    response = await request('/api/workspaces/finance/records', json('POST', {
+      title: 'Quarterly finance review',
+      summary: 'Review cash flow, liabilities and runway.',
+      priority: 'high',
+    }, cookie))
+    assert.equal(response.status, 201, 'CEO must be able to create a workspace record')
+    const financeRecord = (await response.json()).record
+    assert.equal(financeRecord.status, 'open')
+    assert.equal(financeRecord.createdBy, userId)
+
+    response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
+      status: 'in_progress',
+      reason: 'Review commenced.',
+    }, cookie))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).record.status, 'in_progress')
+
+    response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
+      status: 'completed',
+    }, cookie))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).record.status, 'completed')
+
+    response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
+      status: 'open',
+    }, cookie))
+    assert.equal(response.status, 400, 'Invalid workspace status transitions must be rejected')
+
+    response = await request('/api/hq/approvals', json('POST', {
+      moduleKey: 'finance',
+      actionDescription: 'Approve the proposed vendor payment after invoice verification.',
+      riskLevel: 'high',
+    }, cookie))
+    assert.equal(response.status, 201, 'CEO may create an approval request')
+    const approval = (await response.json()).approval
+
+    response = await request('/api/hq/approvals/' + approval.id + '/decision', json('POST', {
+      decision: 'approved',
+      reason: 'Self-approval must be blocked.',
+    }, cookie))
+    assert.equal(response.status, 400, 'Approval requester cannot decide their own request')
+
+    const hqApproverCookie = await loginStaff(hqApprover)
+    response = await request('/api/hq/approvals/' + approval.id + '/decision', json('POST', {
+      decision: 'approved',
+      reason: 'Invoice, beneficiary and supporting documents were independently reviewed.',
+    }, hqApproverCookie))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).approval.status, 'approved')
+
+    response = await request('/api/hq/approvals/' + approval.id + '/decision', json('POST', {
+      decision: 'rejected',
+      reason: 'A second decision must not overwrite the first.',
+    }, hqApproverCookie))
+    assert.equal(response.status, 400, 'An approval decision must be immutable')
+
+    response = await request('/api/hq/notifications', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    const hqNotifications = (await response.json()).notifications
+    assert.ok(hqNotifications.some(item => item.category === 'approval_decision'), 'Requester must receive the approval outcome notification')
+
+    response = await request('/api/hq/audit', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    const auditEvents = (await response.json()).events
+    assert.ok(auditEvents.some(item => item.eventType === 'approval_requested'), 'Approval request must be included in immutable governance audit')
+    assert.ok(auditEvents.some(item => item.eventType === 'approval_approved'), 'Approval decision must be included in immutable governance audit')
+
+    response = await request('/api/ai/employees', json('POST', {
+      employeeCode: 'HQ-AI-' + randomUUID().slice(0, 8),
+      displayName: 'Finance Intelligence Assistant',
+      department: 'Finance & Accounting',
+      roleTitle: 'Finance Analyst',
+    }, cookie))
+    assert.equal(response.status, 201)
+    const aiEmployee = (await response.json()).employee
+    assert.equal(aiEmployee.status, 'inactive', 'New AI identities must remain inactive by default')
+
+    response = await request('/api/ai/agent-policies', json('POST', {
+      employeeId: aiEmployee.id,
+      autonomyLevel: 'supervised',
+      allowedModules: ['finance', 'reports'],
+      allowedTools: ['read_finance_records'],
+      providerKeyName: 'DREYPELLA_AI_PROVIDER_KEY',
+    }, cookie))
+    assert.equal(response.status, 201)
+    const aiPolicy = (await response.json()).policy
+    assert.equal(aiPolicy.status, 'draft', 'AI policies must require separate review before activation')
+
+    response = await request('/api/ai/agent-policies', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    assert.ok((await response.json()).policies.some(policy => policy.employeeId === aiEmployee.id))
+
     response = await request('/api/auth/logout', json('POST', {}, cookie))
     assert.equal(response.status, 200)
 
@@ -336,6 +435,7 @@ test('isolated task API integration', async () => {
 
     console.log('PASS: staff department isolation, assigned-task access, restricted updates and global task creation.')
     console.log('PASS: isolated API authentication, origin protection, task CRUD reads, transitions, validation and logout.')
+    console.log('PASS: HQ workspace CRUD, immutable approvals, personal notifications, governance audit and inactive-by-default AI policies.')
   } finally {
     if (db) db.close()
     if (child && child.exitCode === null) {
