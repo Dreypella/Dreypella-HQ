@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST, PORT } from './config/server.js'
-import { initializeDatabase } from './database/connection.js'
+import { closeDatabase, initializeDatabase } from './database/connection.js'
 import { applyRateLimit, cleanupExpiredClients } from './middleware/security.js'
 import { handleApiRequest } from './routes/api.js'
 
@@ -111,7 +111,7 @@ cleanup.unref()
 
 function shutdown() {
   clearInterval(cleanup)
-  server.close(() => process.exit(0))
+  server.close(() => { closeDatabase(); process.exit(0) })
 }
 
 process.on('SIGINT', shutdown)
