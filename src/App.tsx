@@ -468,7 +468,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             <WorkspaceModule key={active} active={active} user={user} />
           )}
 
-          {active !== 'CEO Dashboard' && !['CEO Command Centre', 'Executive Office', 'AI Workforce', 'Departments', 'Business Divisions', 'Tasks & Projects', 'Investment Intelligence', 'Legal & Compliance', 'Finance', 'Sales & CRM', 'Marketing', 'Human Resources', 'Research Centre', 'Company Reports', 'Company Memory', 'Operations', 'Customer Relations', 'Approvals', 'Notifications', 'Audit & Governance'].includes(active) && (
+          {active !== 'CEO Dashboard' && !['Founder Oversight', 'CEO Command Centre', 'Executive Office', 'AI Workforce', 'Departments', 'Business Divisions', 'Tasks & Projects', 'Investment Intelligence', 'Legal & Compliance', 'Finance', 'Sales & CRM', 'Marketing', 'Human Resources', 'Research Centre', 'Company Reports', 'Company Memory', 'Operations', 'Customer Relations', 'Approvals', 'Notifications', 'Audit & Governance'].includes(active) && (
             <div className="page-content"><div className="eyebrow">HEADQUARTERS MODULE</div><h1>{active}</h1><p className="page-subtitle">This module is part of the Dreypella HQ development roadmap.</p><div className="panel coming-soon"><div className="coming-icon">✳</div><h2>Module under development</h2><p>We are establishing the secure data layer and business integrations required to make this module operational.</p><span className="planned-badge">NOT YET CONNECTED</span></div></div>
           )}
 
