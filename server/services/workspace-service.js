@@ -97,7 +97,7 @@ export function updateWorkspaceRecord(moduleKey,itemId,input,identity) {
   if(!STATUSES.has(nextStatus)) throw new TypeError('A valid record status is required.')
   const reason=typeof input.reason==='string'?input.reason.trim():''
   if(reason.length>1000) throw new TypeError('Reason must be at most 1000 characters.')
-  const allowed={open:['in_progress','blocked','archived'],in_progress:['open','blocked','completed','archived'],blocked:['open','in_progress','archived'],awaiting_approval:['in_progress','blocked','archived'],completed:['archived'],archived:[]}
+  const allowed={open:['in_progress','blocked','archived'],in_progress:['open','blocked','completed','archived'],blocked:['open','in_progress','archived'],awaiting_approval:[],completed:['archived'],archived:[]}
   const db=getDatabase()
   return transaction(db,()=>{
     const current=db.prepare('SELECT * FROM hq_work_items WHERE id=? AND module_key=?').get(id,moduleKey)
