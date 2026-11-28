@@ -217,7 +217,7 @@ test('isolated task API integration', async () => {
     }
     const managedStaffEmail=`managed-staff-${randomUUID()}@example.test`
     let managedStaffPassword=randomBytes(18).toString('base64url')
-    response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.create'],reason:'The employee is joining the Finance team and requires task access.'},cookie))
+    response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.create','tasks.assign','tasks.update_department'],reason:'The employee is joining the Finance team as a task coordinator.'},cookie))
     assert.equal(response.status,201,'CEO must be able to create a staff account')
     const managedStaff=(await response.json()).user
     assert.equal(managedStaff.mustChangePassword,true)
@@ -277,6 +277,13 @@ test('isolated task API integration', async () => {
     const financeTask = await createAsCeo('Finance-only task', 'finance-accounting')
     const executiveTask = await createAsCeo('Executive-only task', 'executive-office')
     const assignmentTask = await createAsCeo('Finance staff assignment task', 'finance-accounting')
+    const managerAssignedTask=await createAsCeo('Department manager assignment scope test','finance-accounting')
+    response=await request('/api/tasks/'+managerAssignedTask.id+'/assignees',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,200,'A department manager with assignment and update permissions may select staff in their scope')
+    response=await request('/api/tasks/'+executiveTask.id+'/assignees',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,404,'A department manager must not enumerate assignees for another department')
+    response=await request('/api/tasks/'+managerAssignedTask.id+'/assignment',json('POST',{assigneeId:managedStaff.id,reason:'The department coordinator is taking responsibility for this task.'},managedStaffCookie))
+    assert.equal(response.status,200,'A department manager must be able to assign tasks within their own department')
     response=await request('/api/tasks/'+assignmentTask.id+'/assignees',{headers:{Cookie:cookie}})
     assert.equal(response.status,200)
     assert.ok((await response.json()).assignees.some(item=>item.id===managedStaff.id),'Only active department staff should be eligible assignees')
