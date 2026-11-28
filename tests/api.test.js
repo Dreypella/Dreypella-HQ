@@ -65,6 +65,18 @@ test('isolated task API integration', async () => {
       INSERT INTO user_roles (user_id,role_id,granted_at)
       VALUES (?,'ceo',?)
     `).run(userId, now)
+
+    const founderId = randomUUID()
+    const founderEmail = `founder-${randomUUID()}@example.test`
+    const founderPassword = randomBytes(18).toString('base64url')
+    const founderSecret = hashPassword(founderPassword)
+    db.prepare('INSERT INTO users (id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at) VALUES (?,?,?,?,?,?,\'active\',0,?,?)')
+      .run(founderId, founderEmail, 'Protected Founder Authority', founderSecret.hash, founderSecret.salt, founderSecret.algorithm, now, now)
+    db.prepare("INSERT INTO user_roles (user_id,role_id,granted_at) VALUES (?,'founder_authority',?)").run(founderId, now)
+    assert.throws(() => db.prepare("INSERT INTO user_roles (user_id,role_id,granted_at) VALUES (?,'founder_authority',?)").run(userId, now), /separate protected accounts/)
+    assert.throws(() => db.prepare("DELETE FROM user_roles WHERE user_id=? AND role_id='founder_authority'").run(founderId), /cannot be removed/)
+    assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='users.manage'").get(), undefined)
+    assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='workspace.manage'").get(), undefined)
     db.close()
     db = null
 
