@@ -743,7 +743,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 </form>}
                 <div className="org-unit-list">{organizationUnits.map(unit=><article key={unit.id}><div><strong>{unit.name}</strong><small>{unit.code} · {unit.unitType.replaceAll('_',' ')}</small></div><span>{unit.status}</span><p>{unit.parentName?'Under '+unit.parentName:'Top-level group'}</p></article>)}</div>
               </section>
-              <WorkspaceModule key="business-divisions" active="Business Divisions" user={user} />
+              {user.permissions.some(permission=>['workspace.business-divisions.read','workspace.business-divisions.create','workspace.business-divisions.manage'].includes(permission))&&<WorkspaceModule key="business-divisions" active="Business Divisions" user={user} />}
             </div>
           )}
 
@@ -793,7 +793,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                   </div>
                 ))}
               </div>
-              <WorkspaceModule key="projects" active="Tasks & Projects" user={user} />
+              {user.permissions.some(permission=>['workspace.projects.read','workspace.projects.create','workspace.projects.manage'].includes(permission))&&<WorkspaceModule key="projects" active="Tasks & Projects" user={user} />}
             </div>
           )}{active === 'Investment Intelligence' && (
             <div className="page-content">
