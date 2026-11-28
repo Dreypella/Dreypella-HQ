@@ -201,7 +201,7 @@ function handleProtectedRead(req, res, permission, read) {
     return sendJson(res, 200, payload)
   } catch (error) {
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: 'Task not found.' })
-    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
     if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
 
     if (error.message === 'Permission denied.') return sendJson(res, 403, { error: 'Permission denied.' })
