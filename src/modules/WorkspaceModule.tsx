@@ -96,7 +96,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   },[key,records])
   const moduleInsights=useMemo(()=>{
     if(!key)return []
-    const today=TODAY_UTC,future=THIRTY_DAYS_AHEAD_LOCAL
+    const today=TODAY_LOCAL,future=THIRTY_DAYS_AHEAD_LOCAL
     const open=records.filter(record=>!['completed','archived'].includes(record.status))
     const overdue=(field:string)=>records.filter(record=>{const due=String(record.payload[field]||'');return due&&due<today&&!['completed','archived'].includes(record.status)})
     const dueSoon=(field:string)=>records.filter(record=>{const due=String(record.payload[field]||'');return due>=today&&due<=future&&!['completed','archived'].includes(record.status)})
