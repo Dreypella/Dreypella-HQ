@@ -1,7 +1,8 @@
 import { sendJson } from '../services/http-response.js'
 
 const WINDOW_MS = 60_000
-const MAX_REQUESTS = 60
+const configuredLimit = Number(process.env.DREYPELLA_RATE_LIMIT_MAX ?? 60)
+const MAX_REQUESTS = Number.isInteger(configuredLimit) && configuredLimit >= 1 && configuredLimit <= 1000 ? configuredLimit : 60
 const clients = new Map()
 
 export function applyRateLimit(req, res) {
