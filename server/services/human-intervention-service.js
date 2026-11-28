@@ -245,7 +245,8 @@ export function resolveIntervention(interventionId, resolutionNote, actor, ident
 
     db.exec('COMMIT')
   } catch (error) {
-    db.exec('ROLLBACK')
+    try { db.exec('ROLLBACK') } catch (rollbackError) { console.error('[human-intervention] rollback failed', rollbackError) }
+    console.error('[human-intervention] resolution failed', error)
     throw error
   }
 
