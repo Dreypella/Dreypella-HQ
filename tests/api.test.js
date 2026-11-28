@@ -680,6 +680,7 @@ test('isolated task API integration', async () => {
     assert.ok((await response.json()).events.some(event => event.source === 'assistant' && event.eventType === 'instruction_recorded'), 'Assistant instructions must appear in the audit trail')
     assert.ok((await request('/api/hq/audit',{headers:{Cookie:cookie}}).then(result=>result.json())).events.some(event=>event.source==='user_admin'&&event.eventType==='permission_granted'),'Staff permission grants must appear in the central audit trail')
     assert.ok((await request('/api/hq/audit',{headers:{Cookie:cookie}}).then(result=>result.json())).events.some(event=>event.source==='department_membership'&&event.eventType==='membership_created'),'Department membership changes must appear in the central audit trail')
+    assert.ok((await request('/api/hq/audit',{headers:{Cookie:cookie}}).then(result=>result.json())).events.some(event=>event.source==='task'&&event.eventType==='human_intervention_resolved'),'Human intervention resolutions must appear in the central audit trail')
 
     response = await request('/api/auth/change-password', json('POST', {
       currentPassword: 'incorrect-current-password',
