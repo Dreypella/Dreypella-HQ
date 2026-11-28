@@ -38,8 +38,8 @@ jobs:
       - name: Smoke test production container
         run: |
           set -e
-          docker run --detach --name dreypella-hq-smoke --publish 127.0.0.1:18787:8787 dreypella-hq:ci
-          trap 'docker rm --force dreypella-hq-smoke >/dev/null 2>&1 || true' EXIT
+          docker run --detach --name dreypella-hq-smoke --publish 127.0.0.1:18787:8787 --volume dreypella-hq-smoke-backups:/backups -e DREYPELLA_BACKUP_DIR=/backups dreypella-hq:ci
+          trap 'docker rm --force dreypella-hq-smoke >/dev/null 2>&1 || true; docker volume rm dreypella-hq-smoke-backups >/dev/null 2>&1 || true' EXIT
           ready=0
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:18787/api/health >/dev/null; then ready=1; break; fi
@@ -48,6 +48,8 @@ jobs:
           test "$ready" = 1
           curl --fail --silent http://127.0.0.1:18787/api/health | grep -q '"status":"ok"'
           curl --fail --silent --head http://127.0.0.1:18787/ | grep -qi 'content-type: text/html'
+          docker exec dreypella-hq-smoke npm run backup:db
+          docker exec dreypella-hq-smoke node -e "if(!require('node:fs').readdirSync('/backups').some(name=>name.endsWith('.sqlite')))process.exit(1)"
       - name: Run API integration tests
         env:
           DREYPELLA_RATE_LIMIT_MAX: 250
