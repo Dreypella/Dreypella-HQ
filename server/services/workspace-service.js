@@ -208,6 +208,7 @@ export function markHqNotificationRead(notificationId,identity) {
 export function listHqAuditEvents(limit=100) {
   const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,200)):100
   return getDatabase().prepare(`SELECT id,'work_item' AS source,work_item_id AS subjectId,actor_id AS actorId,event_type AS eventType,reason,occurred_at AS occurredAt FROM hq_work_item_events
+    UNION ALL SELECT id,'task' AS source,task_id AS subjectId,actor_id AS actorId,action AS eventType,details_json AS reason,occurred_at AS occurredAt FROM task_events
     UNION ALL SELECT id,'governance' AS source,subject_id AS subjectId,actor_id AS actorId,event_type AS eventType,details_json AS reason,occurred_at AS occurredAt FROM hq_governance_events
     UNION ALL SELECT id,'security' AS source,event_type AS subjectId,COALESCE(actor_id,'') AS actorId,outcome AS eventType,details_json AS reason,occurred_at AS occurredAt FROM security_events
     UNION ALL SELECT id,'workforce' AS source,subject_id AS subjectId,actor_id AS actorId,event_type AS eventType,reason,occurred_at AS occurredAt FROM workforce_events
