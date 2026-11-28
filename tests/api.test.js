@@ -79,6 +79,8 @@ test('isolated task API integration', async () => {
     assert.throws(() => db.prepare("UPDATE user_roles SET role_id='founder_authority' WHERE user_id=? AND role_id='ceo'").run(userId), /cannot be changed/)
     assert.throws(() => db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(userId), /cannot be disabled/)
     assert.throws(() => db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(founderId), /cannot be disabled/)
+    assert.doesNotThrow(() => db.prepare("UPDATE users SET status='locked' WHERE id=?").run(founderId), 'Authentication lockouts must remain available for protected accounts.')
+    db.prepare("UPDATE users SET status='active' WHERE id=?").run(founderId)
     assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='users.manage'").get(), undefined)
     assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='workspace.manage'").get(), undefined)
     db.close()
