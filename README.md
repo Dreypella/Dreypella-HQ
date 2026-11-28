@@ -148,6 +148,20 @@ Both commands require an interactive terminal and prompt for credentials without
 
 A GitHub Actions workflow is configured to install dependencies, audit package vulnerabilities, lint, build the frontend, build and smoke-test the production Docker container, and run API integration tests on pushes and pull requests. A workflow run must complete successfully before treating the branch as verified.
 
+## PostgreSQL migration preparation
+
+The SQLite database remains the local source of truth until a PostgreSQL-compatible adapter and full regression suite are complete. To create a private, offline migration snapshot:
+
+```sh
+npm run export:postgres
+```
+
+The exporter runs SQLite integrity and foreign-key checks before writing a versioned JSON snapshot. It includes table rows, column metadata, foreign-key metadata, indexes, triggers, views and the applied migration count. By default the file is written under `$DREYPELLA_DATA_DIR/postgres-migration-exports` (or the default private HQ data directory). Set `DREYPELLA_EXPORT_DIR` to choose another private destination.
+
+The snapshot contains sensitive company information, including account and authentication records. Keep it outside Git, restrict file permissions, encrypt copies transferred off-device, and never paste it into chat or commit it. The export preserves SQLite DDL as reference metadata; it is not itself a PostgreSQL-ready schema or a completed import. PostgreSQL DDL conversion, data-type mapping, import verification, service-layer adaptation and end-to-end parity tests remain required.
+
+Do not connect production traffic to Supabase or stop using SQLite until the PostgreSQL implementation passes the complete API suite and a verified data reconciliation. The Supabase project URL and server-side database credential must be configured only as private deployment secrets when the database is ready. Never use a Supabase publishable/anon key as a database password.
+
 ## Local database
 
 By default, SQLite data is stored outside the repository at `~/.local/share/dreypella-hq/dreypella-hq.sqlite`. Set `DREYPELLA_DATA_DIR` to override the storage directory. Keep database files and backups outside source control.
