@@ -409,15 +409,16 @@ export async function submitAssistantInstruction(input,identity) {
       : 'I have recorded your instruction. I could not confidently identify one responsible department using the current routing rules. The OpenAI provider is not currently available, so nothing has been assigned or executed. Please review the instruction and choose the responsible department manually.'
     provider='rule_based'
   }
+  const suggestion=classifyAssistantInstruction(body)
   transaction(db,()=>{
-    const metadata={provider,model:provider==='openai'?getAssistantProviderStatus().model:null}
+    const metadata={provider,model:provider==='openai'?getAssistantProviderStatus().model:null,...suggestion}
     db.prepare("INSERT INTO hq_assistant_messages(id,conversation_id,sender_type,actor_id,body,metadata_json,created_at) VALUES(?,?,'assistant',NULL,?,?,?)")
       .run(randomUUID(),conversationId,response,JSON.stringify(metadata),new Date().toISOString())
     db.prepare('UPDATE hq_assistant_conversations SET updated_at=? WHERE id=?').run(new Date().toISOString(),conversationId)
     db.prepare('INSERT INTO hq_assistant_events(id,conversation_id,actor_id,event_type,details_json,occurred_at) VALUES(?,?,?,?,?,?)')
       .run(randomUUID(),conversationId,actor,'assistant_response_created',JSON.stringify(metadata),new Date().toISOString())
   })
-  return {providerStatus:getAssistantProviderStatus(),messages:listAssistantMessages(identity)}
+  return {suggestion,providerStatus:getAssistantProviderStatus(),messages:listAssistantMessages(identity)}
 }
 function recordAssistantProviderFailure(db,conversationId,actor,error) {
   const now=new Date().toISOString()
