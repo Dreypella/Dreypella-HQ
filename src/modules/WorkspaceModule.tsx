@@ -3,6 +3,9 @@ import type { FormEvent } from 'react'
 import type { AuthenticatedUser } from '../auth/types'
 import './WorkspaceModule.css'
 
+const TODAY_UTC=new Date().toISOString().slice(0,10)
+const THIRTY_DAYS_AHEAD_UTC=new Date(Date.now()+30*86400000).toISOString().slice(0,10)
+
 type ModuleKey = 'executive-office'|'finance'|'sales-crm'|'marketing'|'hr'|'projects'|'research'|'reports'|'company-memory'|'investment'|'legal-compliance'|'business-divisions'|'operations'|'customer-relations'
 type RecordItem = { id:string; title:string; summary:string; status:string; priority:string; ownerId:string|null; createdAt:string; updatedAt:string; payload:Record<string,unknown> }
 type Approval = { id:string; moduleKey:string; actionDescription:string; riskLevel:string; requestedBy:string; requesterName:string; status:string; decisionReason:string; createdAt:string; reviewedAt:string|null; reviewerName:string|null }
@@ -86,13 +89,13 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
     if(key!=='sales-crm')return null
     const open=records.filter(record=>!['won','lost'].includes(String(record.payload.stage||'').toLowerCase()))
     const won=records.filter(record=>String(record.payload.stage||'').toLowerCase()==='won')
-    const today=new Date().toISOString().slice(0,10)
+    const today=TODAY_UTC
     const overdue=records.filter(record=>{const due=String(record.payload.nextFollowUp||'');return due&&due<today&&!['won','lost'].includes(String(record.payload.stage||'').toLowerCase())})
     return {total:records.length,open:open.length,won:won.length,overdue:overdue.length}
   },[key,records])
   const moduleInsights=useMemo(()=>{
     if(!key)return []
-    const today=new Date().toISOString().slice(0,10),future=new Date(Date.now()+30*86400000).toISOString().slice(0,10)
+    const today=TODAY_UTC,future=THIRTY_DAYS_AHEAD_UTC
     const open=records.filter(record=>!['completed','archived'].includes(record.status))
     const overdue=(field:string)=>records.filter(record=>{const due=String(record.payload[field]||'');return due&&due<today&&!['completed','archived'].includes(record.status)})
     const dueSoon=(field:string)=>records.filter(record=>{const due=String(record.payload[field]||'');return due>=today&&due<=future&&!['completed','archived'].includes(record.status)})
