@@ -196,6 +196,8 @@ test('isolated task API integration', async () => {
     response = await request('/api/tasks/nonexistent-test-id', { headers: { Cookie: cookie } })
     assert.equal(response.status, 404)
 
+    response = await request(`/api/tasks/${created.id}/status`, json('PATCH', { status: 'assigned', reason: 'Validate task event payload.', details: [] }, cookie))
+    assert.equal(response.status,400,'Task event details must be a JSON object')
     response = await request(`/api/tasks/${created.id}/status`, json('PATCH', { status: 'assigned' }, cookie))
     assert.equal(response.status,400,'Task status changes must require an auditable reason')
     response = await request(`/api/tasks/${created.id}/status`, json('PATCH', { status: 'running', reason: 'Attempt to skip the required assignment step.' }, cookie))
