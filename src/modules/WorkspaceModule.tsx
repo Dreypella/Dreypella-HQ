@@ -170,6 +170,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
                       <div key={event.id}>
                         <strong>{label(event.eventType)}</strong>
                         <small>{dateLabel(event.occurredAt)} · {event.actorId}</small>
+                        {event.previousState?.status && event.newState.status && <small>{label(String(event.previousState.status))} → {label(String(event.newState.status))}</small>}
                         {event.reason && <p>{event.reason}</p>}
                       </div>
                     ))
