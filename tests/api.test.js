@@ -38,7 +38,7 @@ test('isolated task API integration', async () => {
 
     child = spawn(process.execPath, ['server/index.js'], {
       cwd: process.cwd(),
-      env: { ...process.env, PORT: String(port), DREYPELLA_DATA_DIR: dataDir, DREYPELLA_COOKIE_SECURE: 'true' },
+      env: { ...process.env, PORT: String(port), DREYPELLA_DATA_DIR: dataDir, DREYPELLA_COOKIE_SECURE: 'true', OPENAI_API_KEY: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout.on('data', chunk => { output += chunk })
@@ -152,6 +152,24 @@ test('isolated task API integration', async () => {
     response = await request('/api/auth/session', { headers: { Cookie: cookie } })
     assert.equal(response.status, 200)
     assert.equal((await response.json()).authenticated, true)
+
+    response = await request('/api/assistant/status',{headers:{Cookie:cookie}})
+    assert.equal(response.status,200,'CEO must be able to inspect assistant provider readiness')
+    const providerStatus=(await response.json()).providerStatus
+    assert.equal(providerStatus.provider,'OpenAI')
+    assert.equal(providerStatus.configured,false,'No API key must leave the provider inactive')
+    for(let index=0;index<10;index++){
+      response=await request('/api/assistant/messages',json('POST',{message:'Prepare an executive planning note '+index},cookie))
+      assert.equal(response.status,201,'Assistant must persist instructions and return a safe fallback without a provider key')
+      const assistantResult=await response.json()
+      assert.equal(assistantResult.providerStatus.configured,false)
+      assert.ok(assistantResult.messages.some(message=>message.senderType==='assistant'&&message.body.includes('deterministic keyword suggestion')))
+    }
+    response=await request('/api/assistant/messages',json('POST',{message:'This request should be rate limited.'},cookie))
+    assert.equal(response.status,429,'Assistant requests must enforce per-user usage limits')
+    response=await request('/api/assistant/messages',{headers:{Cookie:cookie}})
+    assert.equal(response.status,200)
+    assert.equal((await response.json()).messages.length,20,'Assistant messages must persist both human and fallback replies')
 
     response = await request('/api/auth/login', json('POST', { email: founderEmail, password: founderPassword }))
     assert.equal(response.status, 200, 'Protected Founder Authority must be able to authenticate separately')
