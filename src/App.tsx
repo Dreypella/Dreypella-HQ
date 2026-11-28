@@ -8,6 +8,9 @@ import './App.css'
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
 type WorkforcePosition = { id: string; positionCode: string; name: string; title: string; departmentName: string; supervisorTitle: string; divisionScope: string; authority: string; responsibilities: string[]; capabilities: string[]; approvalBoundaries: string[]; status: string; effectiveStatus: string; reviewDecision: string | null; reviewReason: string | null; reviewerName?: string | null; reviewedAt?: string | null }
 type OrganizationUnit = { id: string; code: string; name: string; unitType: 'group'|'subsidiary'|'division'|'business_unit'; parentUnitId: string|null; parentName: string|null; status: string }
+type WorkforcePost = { id: string; postCode: string; positionId: string; positionTitle: string; departmentName: string; organizationUnitId: string; organizationUnitName: string; status: string; employeeName: string|null; employeeType: string|null }
+type WorkforceAppointment = { id: string; employeeName: string|null; postCode: string; positionTitle: string; departmentName: string; organizationUnitName: string; appointmentType: string; status: string; startAt: string; endAt: string|null; reason: string }
+type EligibleEmployee = { id: string; displayName: string }
 type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' | 'awaiting_approval' | 'blocked_human_intervention' | 'failed' | 'cancelled'
 type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
 type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
@@ -53,6 +56,20 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [mobileMenu, setMobileMenu] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [organizationUnits, setOrganizationUnits] = useState<OrganizationUnit[]>([])
+  const [workforcePosts, setWorkforcePosts] = useState<WorkforcePost[]>([])
+  const [workforceAppointments, setWorkforceAppointments] = useState<WorkforceAppointment[]>([])
+  const [eligibleEmployees, setEligibleEmployees] = useState<EligibleEmployee[]>([])
+  const [postCode, setPostCode] = useState('')
+  const [postPositionId, setPostPositionId] = useState('')
+  const [postUnitId, setPostUnitId] = useState('')
+  const [postReportsToId, setPostReportsToId] = useState('')
+  const [postReason, setPostReason] = useState('')
+  const [appointmentEmployeeId, setAppointmentEmployeeId] = useState('')
+  const [appointmentPostId, setAppointmentPostId] = useState('')
+  const [appointmentType, setAppointmentType] = useState('primary')
+  const [appointmentReason, setAppointmentReason] = useState('')
+  const [workforceAdminSaving, setWorkforceAdminSaving] = useState(false)
+  const [workforceAdminError, setWorkforceAdminError] = useState('')
   const [unitCode, setUnitCode] = useState('')
   const [unitName, setUnitName] = useState('')
   const [unitType, setUnitType] = useState<OrganizationUnit['unitType']>('subsidiary')
@@ -129,19 +146,25 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     let activeRequest = true
     async function loadRegistry() {
       try {
-        const [departmentResponse, workforceResponse, unitResponse] = await Promise.all([
+        const [departmentResponse, workforceResponse, unitResponse, postResponse, appointmentResponse, employeeResponse] = await Promise.all([
           fetch('/api/departments', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
           fetch('/api/workforce/positions', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
           fetch('/api/workforce/units', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+          fetch('/api/workforce/posts', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+          fetch('/api/workforce/appointments', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+          fetch('/api/workforce/eligible-employees', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
         ])
-        if (!departmentResponse.ok || !workforceResponse.ok || !unitResponse.ok) {
-          const failed = !departmentResponse.ok ? departmentResponse : !workforceResponse.ok ? workforceResponse : unitResponse
+        if (!departmentResponse.ok || !workforceResponse.ok || !unitResponse.ok || !postResponse.ok || !appointmentResponse.ok || !employeeResponse.ok) {
+          const failed = [departmentResponse,workforceResponse,unitResponse,postResponse,appointmentResponse,employeeResponse].find(response=>!response.ok)!
           throw new Error(failed.status === 401 ? 'Your session has expired. Sign in again to view the organisation registry.' : failed.status === 403 ? 'Your account is not authorised to view the organisation registry.' : 'The organisation registry could not be loaded. Please try again.')
         }
         const departmentData = await departmentResponse.json() as { departments: Department[] }
         const workforceData = await workforceResponse.json() as { positions: WorkforcePosition[] }
         const unitData = await unitResponse.json() as { units: OrganizationUnit[] }
-        if (activeRequest) { setDepartments(departmentData.departments); setWorkforce(workforceData.positions); setOrganizationUnits(unitData.units); setRegistryError('') }
+        const postData = await postResponse.json() as { posts: WorkforcePost[] }
+        const appointmentData = await appointmentResponse.json() as { appointments: WorkforceAppointment[] }
+        const employeeData = await employeeResponse.json() as { employees: EligibleEmployee[] }
+        if (activeRequest) { setDepartments(departmentData.departments); setWorkforce(workforceData.positions); setOrganizationUnits(unitData.units); setWorkforcePosts(postData.posts); setWorkforceAppointments(appointmentData.appointments); setEligibleEmployees(employeeData.employees); setRegistryError('') }
       } catch (error) {
         if (activeRequest) setRegistryError(error instanceof Error ? error.message : 'The organisation registry could not be loaded.')
       } finally { if (activeRequest) setRegistryLoading(false) }
@@ -156,6 +179,44 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     () => tasks.filter(task => `${task.title} ${task.department}`.toLowerCase().includes(query.toLowerCase())),
     [tasks, query],
   )
+
+  async function refreshWorkforceOperations() {
+    const [postResponse, appointmentResponse] = await Promise.all([
+      fetch('/api/workforce/posts', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+      fetch('/api/workforce/appointments', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+    ])
+    if (!postResponse.ok || !appointmentResponse.ok) throw new Error('Workforce operations could not be refreshed.')
+    const postData = await postResponse.json() as { posts: WorkforcePost[] }
+    const appointmentData = await appointmentResponse.json() as { appointments: WorkforceAppointment[] }
+    setWorkforcePosts(postData.posts)
+    setWorkforceAppointments(appointmentData.appointments)
+  }
+
+  async function createWorkforcePost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (workforceAdminSaving || !postCode.trim() || !postPositionId || !postUnitId || !postReason.trim()) return
+    setWorkforceAdminSaving(true); setWorkforceAdminError('')
+    try {
+      const response = await fetch('/api/workforce/posts', { method:'POST', credentials:'same-origin', headers:{Accept:'application/json','Content-Type':'application/json'}, body:JSON.stringify({postCode,positionId:postPositionId,organizationUnitId:postUnitId,reportsToPostId:postReportsToId||null,reason:postReason}) })
+      if (!response.ok) { let message='The workforce post could not be created.'; try{message=(await response.json()).error||message}catch{}; throw new Error(message) }
+      await refreshWorkforceOperations()
+      setPostCode('');setPostPositionId('');setPostUnitId('');setPostReportsToId('');setPostReason('')
+    } catch(error) { setWorkforceAdminError(error instanceof Error?error.message:'The workforce post could not be created.') }
+    finally { setWorkforceAdminSaving(false) }
+  }
+
+  async function createWorkforceAppointment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (workforceAdminSaving || !appointmentEmployeeId || !appointmentPostId || !appointmentReason.trim()) return
+    setWorkforceAdminSaving(true); setWorkforceAdminError('')
+    try {
+      const response = await fetch('/api/workforce/appointments', { method:'POST', credentials:'same-origin', headers:{Accept:'application/json','Content-Type':'application/json'}, body:JSON.stringify({employeeType:'human',employeeId:appointmentEmployeeId,postId:appointmentPostId,appointmentType,reason:appointmentReason}) })
+      if (!response.ok) { let message='The employee appointment could not be created.'; try{message=(await response.json()).error||message}catch{}; throw new Error(message) }
+      await refreshWorkforceOperations()
+      setAppointmentEmployeeId('');setAppointmentPostId('');setAppointmentType('primary');setAppointmentReason('')
+    } catch(error) { setWorkforceAdminError(error instanceof Error?error.message:'The employee appointment could not be created.') }
+    finally { setWorkforceAdminSaving(false) }
+  }
 
   async function createOrganizationUnit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -492,6 +553,31 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                     </article>
                   ))}
                 </div>}
+              </section>
+              <section className="workforce-operations-panel">
+                <div className="position-catalogue-heading"><div><h2>Workforce posts & appointments</h2><p>Create approved posts, appoint active human employees and review current assignments.</p></div></div>
+                {workforceAdminError&&<div className="workforce-notice"><strong>Workforce action not completed</strong><span>{workforceAdminError}</span></div>}
+                {user.permissions.includes('workforce.structure.manage')&&<form className="workforce-operation-form" onSubmit={createWorkforcePost}>
+                  <h3>Create an authorised workforce post</h3>
+                  <input value={postCode} onChange={e=>setPostCode(e.target.value.toUpperCase())} placeholder="Post code" maxLength={60} required/>
+                  <select value={postPositionId} onChange={e=>setPostPositionId(e.target.value)} required><option value="">Select an approved position</option>{workforce.filter(position=>position.effectiveStatus==='approved').map(position=><option key={position.id} value={position.id}>{position.title} · {position.departmentName}</option>)}</select>
+                  <select value={postUnitId} onChange={e=>setPostUnitId(e.target.value)} required><option value="">Select organisation unit</option>{organizationUnits.filter(unit=>unit.status==='active').map(unit=><option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>
+                  <select value={postReportsToId} onChange={e=>setPostReportsToId(e.target.value)}><option value="">No reporting post selected</option>{workforcePosts.filter(post=>post.status!=='retired').map(post=><option key={post.id} value={post.id}>{post.postCode} · {post.positionTitle}</option>)}</select>
+                  <textarea value={postReason} onChange={e=>setPostReason(e.target.value)} placeholder="Reason for establishing this post (required)" maxLength={1000} required/>
+                  <button disabled={workforceAdminSaving||workforce.filter(position=>position.effectiveStatus==='approved').length===0||organizationUnits.filter(unit=>unit.status==='active').length===0}>{workforceAdminSaving?'Saving…':'Create vacant post'}</button>
+                </form>}
+                {user.permissions.includes('workforce.appointments.manage')&&<form className="workforce-operation-form" onSubmit={createWorkforceAppointment}>
+                  <h3>Appoint an active human employee</h3>
+                  <select value={appointmentEmployeeId} onChange={e=>setAppointmentEmployeeId(e.target.value)} required><option value="">Select active employee</option>{eligibleEmployees.map(employee=><option key={employee.id} value={employee.id}>{employee.displayName}</option>)}</select>
+                  <select value={appointmentPostId} onChange={e=>setAppointmentPostId(e.target.value)} required><option value="">Select vacant approved post</option>{workforcePosts.filter(post=>post.status==='vacant').map(post=><option key={post.id} value={post.id}>{post.postCode} · {post.positionTitle} · {post.organizationUnitName}</option>)}</select>
+                  <select value={appointmentType} onChange={e=>setAppointmentType(e.target.value)}><option value="primary">Primary appointment</option><option value="secondary">Secondary appointment</option><option value="acting">Acting appointment</option><option value="temporary">Temporary appointment</option></select>
+                  <textarea value={appointmentReason} onChange={e=>setAppointmentReason(e.target.value)} placeholder="Reason and appointment authority (required)" maxLength={1000} required/>
+                  <button disabled={workforceAdminSaving||eligibleEmployees.length===0||workforcePosts.filter(post=>post.status==='vacant').length===0}>{workforceAdminSaving?'Saving…':'Confirm appointment'}</button>
+                </form>}
+                <div className="workforce-operation-columns">
+                  <div><h3>Workforce posts</h3>{workforcePosts.length===0?<p className="position-review-readonly">No posts created yet.</p>:workforcePosts.map(post=><article key={post.id}><strong>{post.postCode} · {post.positionTitle}</strong><small>{post.departmentName} · {post.organizationUnitName}</small><span>{post.status.replaceAll('_',' ')}</span>{post.employeeName&&<p>Current appointee: {post.employeeName}</p>}</article>)}</div>
+                  <div><h3>Appointment register</h3>{workforceAppointments.length===0?<p className="position-review-readonly">No appointments recorded yet.</p>:workforceAppointments.map(appointment=><article key={appointment.id}><strong>{appointment.employeeName||'Employee'} · {appointment.positionTitle}</strong><small>{appointment.postCode} · {appointment.departmentName} · {appointment.organizationUnitName}</small><span>{appointment.appointmentType} · {appointment.status}</span>{appointment.reason&&<p>{appointment.reason}</p>}</article>)}</div>
+                </div>
               </section>
             </div>
           )}
