@@ -146,13 +146,13 @@ export default function AuthGate() {
   }
 
   if (status === 'authenticated' && user) {
-    if (!user.roles.includes('Group CEO')) {
+    if (!user.roles.includes('Group CEO') && !user.roles.includes('Founder Authority')) {
       return (
         <main className="auth-screen">
           <section className="auth-card">
             <div className="auth-brand">DREYPELLA <span>HQ</span></div>
             <h1>Access not authorised</h1>
-            <p>This account is authenticated, but it does not have the Group CEO role required for this headquarters workspace.</p>
+            <p>This account is authenticated, but it does not have an authorised headquarters role.</p>
             <p className="auth-identity">{user.displayName} · {user.email}</p>
             <button className="auth-submit" onClick={handleLogout} disabled={busy}>Sign out</button>
             {error && <p className="auth-error">{error}</p>}
