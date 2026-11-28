@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { access, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:net'
@@ -91,6 +91,28 @@ test('isolated task API integration', async () => {
 
     const origin = base
     const request = (url, options = {}) => fetch(`${base}${url}`, options)
+    const builtFrontendAvailable=await access(path.join(process.cwd(),'dist','index.html')).then(()=>true).catch(()=>false)
+    if(builtFrontendAvailable){
+      response=await request('/')
+      assert.equal(response.status,200,'Production server must serve the built frontend')
+      assert.match(response.headers.get('content-type')||'',/text\/html/)
+      assert.equal(response.headers.get('x-frame-options'),'DENY')
+      assert.match(response.headers.get('content-security-policy')||'',/default-src 'self'/)
+      const html=await response.text()
+      assert.match(html,/<html lang="en">/,'The frontend document must declare English as its language')
+      const scriptPath=html.match(/src="([^"]+\.js)"/)?.[1]
+      assert.ok(scriptPath,'Built frontend must reference a bundled JavaScript entry')
+      response=await request(scriptPath)
+      assert.equal(response.status,200,'Production server must serve bundled frontend assets')
+      assert.match(response.headers.get('content-type')||'',/javascript/)
+      assert.match(response.headers.get('cache-control')||'',/immutable/,'Hashed frontend assets may use immutable caching')
+      response=await request('/hq/test-route')
+      assert.equal(response.status,200,'Client-side routes must fall back to the SPA entry point')
+      assert.match(response.headers.get('content-type')||'',/text\/html/)
+      response=await request('/assets/missing-file.js')
+      assert.equal(response.status,404,'Missing static assets must not receive the SPA HTML fallback')
+    }
+
     const json = (method, body, cookie, requestOrigin = origin) => ({
       method,
       headers: {
