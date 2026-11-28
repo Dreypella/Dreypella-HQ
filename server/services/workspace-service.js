@@ -187,11 +187,13 @@ export function createAiEmployee(input,identity) {
   const employeeCode=requiredText(input.employeeCode,'Employee code',40),displayName=requiredText(input.displayName,'Display name',120)
   const department=requiredText(input.department,'Department',120),roleTitle=requiredText(input.roleTitle,'Role title',160)
   const actor=actorId(identity),id=randomUUID(),now=new Date().toISOString(),db=getDatabase()
-  db.prepare("INSERT INTO ai_employees(id,employee_code,display_name,department,role_title,role_id,status,created_at,updated_at) VALUES(?,?,?,?,?,'ai_employee','inactive',?,?)")
-    .run(id,employeeCode,displayName,department,roleTitle,now,now)
-  recordGovernanceEvent(db,'ai_employee',id,actor,'ai_employee_created',{employeeCode,displayName,department,roleTitle,status:'inactive'},now)
-  notifyCeos(db,'ai_workforce','AI employee identity created',displayName+' is registered as inactive. Configure and review its policy before activation.','ai_employee',id)
-  return {id,employeeCode,displayName,department,roleTitle,status:'inactive',createdAt:now,createdBy:actor}
+  return transaction(db,()=>{
+    db.prepare("INSERT INTO ai_employees(id,employee_code,display_name,department,role_title,role_id,status,created_at,updated_at) VALUES(?,?,?,?,?,'ai_employee','inactive',?,?)")
+      .run(id,employeeCode,displayName,department,roleTitle,now,now)
+    recordGovernanceEvent(db,'ai_employee',id,actor,'ai_employee_created',{employeeCode,displayName,department,roleTitle,status:'inactive'},now)
+    notifyCeos(db,'ai_workforce','AI employee identity created',displayName+' is registered as inactive. Configure and review its policy before activation.','ai_employee',id)
+    return {id,employeeCode,displayName,department,roleTitle,status:'inactive',createdAt:now,createdBy:actor}
+  })
 }
 export function saveAiAgentPolicy(input,identity) {
   const employeeId=requiredText(input.employeeId,'AI employee ID',120),actor=actorId(identity),db=getDatabase()
