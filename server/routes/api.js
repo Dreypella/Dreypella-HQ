@@ -6,7 +6,7 @@ import {
   listWorkforcePositions,
 } from '../services/organization-service.js'
 import { createTask, getTask, listTasks, transitionTask } from '../services/task-service.js'
-import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy } from '../services/workspace-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy } from '../services/workspace-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
@@ -201,7 +201,7 @@ function handleProtectedRead(req, res, permission, read) {
     return sendJson(res, 200, payload)
   } catch (error) {
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: 'Task not found.' })
-    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
     if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
 
     if (error.message === 'Permission denied.') return sendJson(res, 403, { error: 'Permission denied.' })
@@ -378,6 +378,12 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='GET') return handleProtectedRead(req,res,['ai.policies.read','ai.policies.manage'],()=>({policies:listAiAgentPolicies()}))
     if(req.method==='POST') return handleProtectedWrite(req,res,'ai.policies.manage',(body,identity)=>({policy:saveAiAgentPolicy(body,identity)}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const aiPolicyReviewMatch=url.pathname.match(/^\/api\/ai\/agent-policies\/([^/]+)\/review$/)
+  if(aiPolicyReviewMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(aiPolicyReviewMatch[1])}catch{return sendJson(res,400,{error:'Invalid AI policy ID.'})}
+    return handleProtectedWrite(req,res,'ai.policies.approve',(body,identity)=>({review:reviewAiAgentPolicy(id,body.decision,body.reason,identity)}))
   }
 
   if (url.pathname === '/api/tasks') {
