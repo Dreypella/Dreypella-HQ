@@ -27,7 +27,7 @@ export default function UserAdministrationModule(){
   try{const [u,p]=await Promise.all([request<{users:StaffUser[]}>('/api/admin/users'),request<{permissions:Permission[]}>('/api/admin/permissions')]);setUsers(u.users);setPermissions(p.permissions)}
   catch(e){setError(e instanceof Error?e.message:'Staff records could not be loaded.')}finally{setLoading(false)}
  },[])
- useEffect(()=>{void load()},[load])
+ useEffect(()=>{const timer=window.setTimeout(()=>{void load()},0);return()=>window.clearTimeout(timer)},[load])
  const selected=users.find(item=>item.id===selectedId)
  const visible=useMemo(()=>users.filter(item=>(statusFilter==='all'||item.status===statusFilter)&&(item.displayName+' '+item.email+' '+item.roles.join(' ')).toLowerCase().includes(search.toLowerCase())),[users,statusFilter,search])
  async function choose(item:StaffUser){
