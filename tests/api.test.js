@@ -435,7 +435,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 400, 'Approval requester cannot decide their own request')
 
     const hqApproverCookie = await loginStaff(hqApprover)
-    response = await request('/api/hq/approvals/' + approval.id + '/decision', json('POST', {
+    response = await request('/api/hq/approvals/' + linkedApproval.id + '/decision', json('POST', {
       decision: 'approved',
       reason: 'Invoice, beneficiary and supporting documents were independently reviewed.',
     }, hqApproverCookie))
@@ -445,7 +445,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 200)
     assert.equal((await response.json()).record.status, 'in_progress', 'Approved linked record returns to controlled work status')
 
-    response = await request('/api/hq/approvals/' + approval.id + '/decision', json('POST', {
+    response = await request('/api/hq/approvals/' + linkedApproval.id + '/decision', json('POST', {
       decision: 'rejected',
       reason: 'A second decision must not overwrite the first.',
     }, hqApproverCookie))
