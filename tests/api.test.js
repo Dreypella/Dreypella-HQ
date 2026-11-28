@@ -8,6 +8,18 @@ import { createServer } from 'node:net'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { hashPassword } from '../server/auth/crypto.js'
+import { getClientAddress } from '../server/middleware/client-address.js'
+
+test('trusted proxy address handling',()=>{
+  const previous=process.env.DREYPELLA_TRUST_PROXY
+  delete process.env.DREYPELLA_TRUST_PROXY
+  assert.equal(getClientAddress({headers:{'x-forwarded-for':'203.0.113.8'},socket:{remoteAddress:'127.0.0.1'}}),'127.0.0.1','Forwarded addresses must be ignored unless the proxy is explicitly trusted')
+  process.env.DREYPELLA_TRUST_PROXY='true'
+  assert.equal(getClientAddress({headers:{'x-forwarded-for':'203.0.113.8, 10.0.0.2'},socket:{remoteAddress:'127.0.0.1'}}),'203.0.113.8')
+  assert.equal(getClientAddress({headers:{'x-forwarded-for':'not-an-ip'},socket:{remoteAddress:'127.0.0.1'}}),'127.0.0.1','Invalid forwarded values must fall back to the socket address')
+  if(previous===undefined)delete process.env.DREYPELLA_TRUST_PROXY
+  else process.env.DREYPELLA_TRUST_PROXY=previous
+})
 
 test('isolated task API integration', async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'dreypella-api-'))
