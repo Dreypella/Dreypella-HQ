@@ -61,6 +61,14 @@ export function listWorkspaceRecords(moduleKey,filters={}) {
     ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
     updated_at DESC LIMIT ?`).all(...values,limit).map(mapRecord)
 }
+export function getWorkspaceRecord(moduleKey,itemId) {
+  if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
+  const id=requiredText(itemId,'Record ID',120)
+  const row=getDatabase().prepare(recordSelect+' WHERE id=? AND module_key=?').get(id,moduleKey)
+  if(!row) throw new Error('HQ work item not found.')
+  return mapRecord(row)
+}
+
 export function createWorkspaceRecord(moduleKey,input,identity) {
   if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
   const title=requiredText(input.title,'Title',180)
