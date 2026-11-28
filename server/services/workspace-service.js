@@ -30,7 +30,7 @@ function validateModulePayload(moduleKey,payload) {
     if(payload.amount!==undefined&&payload.amount!==null&&payload.amount!==''&&(!payload.currency||!/^[A-Za-z]{3}$/.test(String(payload.currency).trim())))throw new TypeError('A three-letter currency code is required when an amount is recorded.')
     if(['income','expense'].includes(String(entryType))&&(payload.amount===undefined||payload.amount===null||payload.amount===''))throw new TypeError('Income and expense records require an amount.')
   }
-  const numericFields=moduleKey==='finance'||moduleKey==='investment'?['amount']:moduleKey==='marketing'?['budget']:[]
+  const numericFields=moduleKey==='finance'||moduleKey==='investment'?['amount']:moduleKey==='marketing'?['budget']:moduleKey==='sales-crm'?['dealValue']:[]
   for(const field of numericFields){
     if(payload[field]===undefined||payload[field]===null||payload[field]==='')continue
     const value=String(payload[field]).trim()
@@ -40,6 +40,8 @@ function validateModulePayload(moduleKey,payload) {
   for(const field of dateFields){
     if(payload[field]!==undefined&&payload[field]!==''&&!Number.isFinite(Date.parse(String(payload[field])))) throw new TypeError(field+' must be a valid date.')
   }
+  if(moduleKey==='sales-crm'&&payload.stage!==undefined&&payload.stage!==''&&!['lead','qualified','proposal','negotiation','won','lost'].includes(String(payload.stage)))throw new TypeError('Select a valid sales pipeline stage.')
+  if(moduleKey==='sales-crm'&&payload.dealValue!==undefined&&payload.dealValue!==null&&payload.dealValue!==''&&(!payload.currency||!/^[A-Za-z]{3}$/.test(String(payload.currency).trim())))throw new TypeError('A three-letter currency code is required when a deal value is recorded.')
   if(moduleKey==='sales-crm'&&payload.email){
     const email=String(payload.email).trim()
     if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new TypeError('A valid contact email address is required.')
