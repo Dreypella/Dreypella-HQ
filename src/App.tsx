@@ -70,6 +70,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [newTaskDepartment, setNewTaskDepartment] = useState('')
   const [newTaskDescription, setNewTaskDescription] = useState('')
   const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('normal')
+  const [newTaskDueAt,setNewTaskDueAt]=useState('')
+  const [taskStatusFilter,setTaskStatusFilter]=useState<TaskStatus|'all'>('all')
   const [query, setQuery] = useState('')
   const [command, setCommand] = useState('')
   const [messages, setMessages] = useState<AssistantMessage[]>([
@@ -220,8 +222,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const completed = tasks.filter(task => task.status === 'completed').length
   const taskProgress = tasks.length ? Math.round(completed / tasks.length * 100) : 0
   const filteredTasks = useMemo(
-    () => tasks.filter(task => `${task.title} ${task.department}`.toLowerCase().includes(query.toLowerCase())),
-    [tasks, query],
+    () => tasks.filter(task => `${task.title} ${task.department} ${task.description}`.toLowerCase().includes(query.toLowerCase())&&(taskStatusFilter==='all'||task.status===taskStatusFilter)),
+    [tasks, query, taskStatusFilter],
   )
 
   async function refreshWorkforceOperations() {
@@ -358,9 +360,9 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     if (!newTaskTitle.trim() || !newTaskDepartment.trim() || taskSaving) return
     setTaskSaving(true); setTasksError('')
     try {
-      const response = await fetch('/api/tasks', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: newTaskTitle.trim(), department: newTaskDepartment.trim(), description: newTaskDescription.trim(), priority: newTaskPriority }) })
+      const response = await fetch('/api/tasks', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: newTaskTitle.trim(), department: newTaskDepartment.trim(), description: newTaskDescription.trim(), priority: newTaskPriority, dueAt: newTaskDueAt ? new Date(newTaskDueAt).toISOString() : null }) })
       if (response.ok === false) throw new Error(response.status === 401 ? 'Your session has expired. Sign in again.' : response.status === 403 ? 'You are not authorised to create tasks.' : 'The task could not be created.')
-      const data = await response.json() as { task: Task }; setTasks(previous => [data.task, ...previous]); setNewTaskTitle(''); setNewTaskDepartment(''); setNewTaskDescription(''); setNewTaskPriority('normal')
+      const data = await response.json() as { task: Task }; setTasks(previous => [data.task, ...previous]); setNewTaskTitle(''); setNewTaskDepartment(''); setNewTaskDescription(''); setNewTaskPriority('normal'); setNewTaskDueAt('')
     } catch (error) { setTasksError(error instanceof Error ? error.message : 'The task could not be created.') }
     finally { setTaskSaving(false) }
   }
@@ -561,7 +563,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                   <div className="task-progress"><div><span>Project progress</span><strong>{taskProgress}%</strong></div><div className="progress-track"><div style={{ width: `${taskProgress}%` }} /></div></div>
                   {tasksLoading ? <p>Loading tasks...</p> : tasksError ? <p className="task-error">{tasksError}</p> : tasks.length === 0 ? <p>No tasks yet. Create a task to get started.</p> : tasks.slice(0, 4).map(task => (
                     <div className="task-row" key={task.id}>
-                      <div className="task-info"><strong>{task.title}</strong><span>{task.department}</span></div>
+                      <div className="task-info"><strong>{task.title}</strong>{task.description&&<p className="task-description">{task.description}</p>}<span>{task.department}</span></div>
                       <span className="task-status">{taskStatusLabel(task.status)}</span>
                     </div>
                   ))}
@@ -759,6 +761,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                     <input value={newTaskTitle} onChange={event => setNewTaskTitle(event.target.value)} placeholder="Task title" required />
                     <select value={newTaskDepartment} onChange={event => setNewTaskDepartment(event.target.value)} required aria-label="Department" disabled={registryLoading || departments.length === 0}><option value="">Select department</option>{departments.map(department => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
                     <textarea value={newTaskDescription} onChange={event => setNewTaskDescription(event.target.value)} placeholder="Description (optional)" />
+                    <label className="task-due-field">Due date and time<input type="datetime-local" value={newTaskDueAt} onChange={event=>setNewTaskDueAt(event.target.value)}/></label>
                     <div className="task-create-actions">
                       <select value={newTaskPriority} onChange={event => setNewTaskPriority(event.target.value as Task["priority"])}>
                         <option value="low">Low priority</option><option value="normal">Normal priority</option><option value="high">High priority</option><option value="urgent">Urgent priority</option>
@@ -767,7 +770,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                     </div>
                   </form>
                 )}
-                <input className="search-input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search tasks or departments..." />
+                <div className="task-list-filters"><input className="search-input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search tasks or departments..." /><select value={taskStatusFilter} onChange={event=>setTaskStatusFilter(event.target.value as TaskStatus|'all')} aria-label="Filter tasks by status"><option value="all">All statuses</option>{Object.keys(taskTransitions).map(status=><option key={status} value={status}>{taskStatusLabel(status as TaskStatus)}</option>)}</select></div>
                 {tasksError && <p className="task-error">{tasksError}</p>}
                 {tasksLoading ? <p>Loading tasks...</p> : filteredTasks.length === 0 ? <p>No matching tasks.</p> : filteredTasks.map(task => (
                   <div className="task-row" key={task.id}>
