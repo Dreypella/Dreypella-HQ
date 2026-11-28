@@ -11,3 +11,6 @@ coverage
 !.env.example
 *.log
 .DS_Store
+backups/
+.workforce-approval-backups/
+*.tar.gz
