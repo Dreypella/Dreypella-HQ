@@ -331,7 +331,7 @@ export async function handleApiRequest(req, res, url) {
   }
 
 
-  const workspaceMatch = url.pathname.match(/^\\/api\\/workspaces\\/([a-z-]+)\\/records(?:\\/([^/]+))?$/)
+  const workspaceMatch = url.pathname.match(/^\/api\/workspaces\/([a-z-]+)\/records(?:\/([^/]+))?$/)
   if (workspaceMatch) {
     const moduleKey=workspaceMatch[1]
     let recordId=null
@@ -348,7 +348,7 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='POST') return handleProtectedWrite(req,res,'hq.approvals.request',(body,identity)=>({approval:createHqApproval(body,identity)}),201)
     res.setHeader('Allow','GET, POST'); return sendJson(res,405,{error:'Method not allowed.'})
   }
-  const hqApprovalMatch=url.pathname.match(/^\\/api\\/hq\\/approvals\\/([^/]+)\\/decision$/)
+  const hqApprovalMatch=url.pathname.match(/^\/api\/hq\/approvals\/([^/]+)\/decision$/)
   if(hqApprovalMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id; try{id=decodeURIComponent(hqApprovalMatch[1])}catch{return sendJson(res,400,{error:'Invalid approval ID.'})}
@@ -358,7 +358,7 @@ export async function handleApiRequest(req, res, url) {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     return handleProtectedRead(req,res,'hq.notifications.read',identity=>({notifications:listHqNotifications(identity,url.searchParams.get('unread')==='true')}))
   }
-  const notificationMatch=url.pathname.match(/^\\/api\\/hq\\/notifications\\/([^/]+)\\/read$/)
+  const notificationMatch=url.pathname.match(/^\/api\/hq\/notifications\/([^/]+)\/read$/)
   if(notificationMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(notificationMatch[1])}catch{return sendJson(res,400,{error:'Invalid notification ID.'})}
