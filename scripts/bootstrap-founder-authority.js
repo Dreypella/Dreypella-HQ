@@ -75,7 +75,7 @@ if (bootstrapCompleted) {
   throw new Error('Founder Authority bootstrap has already been completed. This operation cannot be repeated.')
 }
 
-const existingCeo = db.prepare(`
+const existingFounderAuthority = db.prepare(`
   SELECT 1
   FROM user_roles ur
   JOIN roles r ON r.id = ur.role_id
@@ -83,7 +83,7 @@ const existingCeo = db.prepare(`
   LIMIT 1
 `).get()
 
-if (existingCeo) {
+if (existingFounderAuthority) {
   throw new Error('A Founder Authority account already exists. Bootstrap is closed.')
 }
 
@@ -118,7 +118,7 @@ try {
     "SELECT 1 FROM security_events WHERE event_type = 'founder_authority_bootstrap_completed' LIMIT 1"
   ).get()
 
-  const ceoExists = db.prepare(`
+  const founderAuthorityExists = db.prepare(`
     SELECT 1
     FROM user_roles ur
     JOIN roles r ON r.id = ur.role_id
@@ -126,7 +126,7 @@ try {
     LIMIT 1
   `).get()
 
-  if (completed || ceoExists) {
+  if (completed || founderAuthorityExists) {
     throw new Error('Founder Authority bootstrap is already closed.')
   }
 
