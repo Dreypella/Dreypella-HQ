@@ -777,7 +777,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                         {taskTransitions[task.status].map(status => <option key={status} value={status}>{taskStatusLabel(status)}</option>)}
                       </select>
                     )}
-                    {user.permissions.includes('tasks.assign')&&(
+                    {user.permissions.includes('tasks.assign')&&['queued','assigned','running'].includes(task.status)&&(
                       <div className="task-assignment-controls">
                         <small>Assigned to: {task.assignment?.assigneeName||'Unassigned'}</small>
                         <button className="task-assignment-toggle" disabled={taskAssignmentLoading[task.id]} onClick={()=>void loadTaskAssignees(task.id)}>{taskAssignmentLoading[task.id]?'Loading staff…':'Assign / reassign'}</button>
