@@ -236,3 +236,18 @@ export function saveAiAgentPolicy(input,identity) {
     return policy
   })
 }
+
+export function reviewAiAgentPolicy(policyId,decision,reason,identity) {
+  const id=requiredText(policyId,'AI policy ID',120),actor=actorId(identity)
+  if(!['active','suspended'].includes(decision)) throw new TypeError('Policy decision must be active or suspended.')
+  const note=requiredText(reason,'Review reason',1000),db=getDatabase(),now=new Date().toISOString()
+  return transaction(db,()=>{
+    const policy=db.prepare('SELECT * FROM ai_agent_policies WHERE id=?').get(id)
+    if(!policy) throw new Error('AI policy not found.')
+    db.prepare('UPDATE ai_agent_policies SET status=?,updated_by=?,updated_at=? WHERE id=?').run(decision,actor,now,id)
+    db.prepare('INSERT INTO ai_policy_reviews(id,policy_id,decision,reviewed_by,reason,decided_at) VALUES(?,?,?,?,?,?)')
+      .run(randomUUID(),id,decision,actor,note,now)
+    recordGovernanceEvent(db,'ai_policy',id,actor,'ai_policy_'+decision,{employeeId:policy.employee_id,autonomyLevel:policy.autonomy_level,reason:note,policyStatus:decision,employeeRemainsInactive:true},now)
+    return {id,status:decision,reviewedBy:actor,reason:note,reviewedAt:now,employeeRemainsInactive:true}
+  })
+}
