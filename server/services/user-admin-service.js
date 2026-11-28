@@ -79,14 +79,18 @@ export function updateStaffPermissions(userId,input,identity) {
     assertStaff(db,id)
     const current=new Set(db.prepare('SELECT permission_id FROM user_permissions WHERE user_id=?').all(id).map(row=>row.permission_id))
     const next=new Set(permissions)
+    let changed=false
     for(const permissionId of current)if(!next.has(permissionId)){
       db.prepare('DELETE FROM user_permissions WHERE user_id=? AND permission_id=?').run(id,permissionId)
       auditPermission(db,id,permissionId,actorId,'permission_revoked',reason,now)
+      changed=true
     }
     for(const permissionId of next)if(!current.has(permissionId)){
       db.prepare('INSERT INTO user_permissions(user_id,permission_id,granted_by,granted_at) VALUES(?,?,?,?)').run(id,permissionId,actorId,now)
       auditPermission(db,id,permissionId,actorId,'permission_granted',reason,now)
+      changed=true
     }
+    if(changed)db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now,id)
     db.prepare('INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
       .run(randomUUID(),'human',actorId,'staff_permissions_updated','success',JSON.stringify({userId:id,reason,permissions:[...next]}),now)
     db.exec('COMMIT')
