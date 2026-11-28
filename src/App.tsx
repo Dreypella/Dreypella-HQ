@@ -432,7 +432,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               'Business Divisions':['workforce.read','workforce.structure.manage','workspace.business-divisions.read','workspace.business-divisions.manage'],
               'Tasks & Projects':['tasks.read','workspace.projects.read','workspace.projects.manage'],
               'Human Interventions':['interventions.read','interventions.create','interventions.resolve'],
-              'Approvals':['hq.approvals.read','hq.approvals.decide','hq.approvals.request','approvals.read','approvals.decide','approvals.request'],
+              'Approvals':['hq.approvals.read','hq.approvals.decide','approvals.read','approvals.decide'],
               'Notifications':['hq.notifications.read'],
               'Audit & Governance':['hq.audit.read','security.audit.read'],
               'Finance':['workspace.finance.read','workspace.finance.manage'],'Sales & CRM':['workspace.sales-crm.read','workspace.sales-crm.manage'],
