@@ -32,6 +32,13 @@ function validateModulePayload(moduleKey,payload) {
     'customer-relations':{channel:['email','phone','chat','social_media','in_person'],caseType:['complaint','inquiry','refund','technical','support','feedback']},
   }
   for(const [field,allowed] of Object.entries(enumRules[moduleKey]||{}))if(payload[field]!==undefined&&payload[field]!==''&&!allowed.includes(String(payload[field])))throw new TypeError('Select a valid '+field+' value.')
+  const dateFields=['decisionRequiredBy','dueDate','nextFollowUp','launchDate','endDate','effectiveDate','reviewDate','startDate','targetDate','deadline','targetLaunch','responseDue']
+  for(const field of dateFields)if(payload[field]!==undefined&&payload[field]!==null&&payload[field]!==''){
+    const value=String(payload[field]),parsed=new Date(value+'T00:00:00.000Z')
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)||Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)throw new TypeError('Enter a valid date for '+field+'.')
+  }
+  const datePairs=[['launchDate','endDate'],['startDate','targetDate']]
+  for(const [startField,endField] of datePairs)if(payload[startField]&&payload[endField]&&String(payload[endField])<String(payload[startField]))throw new TypeError(endField+' cannot be earlier than '+startField+'.')
   const moneyField=moduleKey==='finance'?'amount':moduleKey==='investment'?'amount':moduleKey==='marketing'?'budget':moduleKey==='sales-crm'?'dealValue':null
   if(moneyField&&payload[moneyField]!==undefined&&payload[moneyField]!==null&&payload[moneyField]!==''&&(!payload.currency||!/^[A-Za-z]{3}$/.test(String(payload.currency).trim())))throw new TypeError('A three-letter currency code is required when a financial amount is recorded.')
   if(moduleKey==='finance'){
