@@ -328,6 +328,21 @@ test('isolated task API integration', async () => {
     const unassignedTask=(await response.json()).task
     assert.equal(unassignedTask.status,'queued','Tasks must return to the queue when their assignee loses department access')
     assert.equal(unassignedTask.assignment,null,'Out-of-scope task assignments must be revoked')
+    response=await request('/api/admin/users/'+managedStaff.id+'/departments',json('PUT',{memberships:[{departmentId:'finance-accounting',membershipRole:'member'}],reason:'Temporarily restore the Finance membership for account disablement testing.'},cookie))
+    assert.equal(response.status,200)
+    managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
+    const accountDisableTask=await createAsCeo('Task assigned before account suspension','finance-accounting')
+    response=await request('/api/tasks/'+accountDisableTask.id+'/assignment',json('POST',{assigneeId:managedStaff.id,reason:'Assign this finance task to the staff member before account suspension.'},cookie))
+    assert.equal(response.status,200)
+    response=await request('/api/admin/users/'+managedStaff.id+'/status',json('PATCH',{status:'disabled',reason:'Temporarily suspend this account for access-control verification.'},cookie))
+    assert.equal(response.status,200)
+    response=await request('/api/tasks/'+accountDisableTask.id,{headers:{Cookie:cookie}})
+    const disabledAccountTask=(await response.json()).task
+    assert.equal(disabledAccountTask.status,'queued','Disabling an assigned employee must return the task to the queue')
+    assert.equal(disabledAccountTask.assignment,null,'Disabling an employee must revoke their active task assignment')
+    response=await request('/api/admin/users/'+managedStaff.id+'/status',json('PATCH',{status:'active',reason:'Restore the staff account after access-control verification.'},cookie))
+    assert.equal(response.status,200)
+    managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
     const resetTemporaryPassword='ResetStaffPassword-2026-Strong'
     response=await request('/api/admin/users/'+managedStaff.id+'/password',json('POST',{temporaryPassword:resetTemporaryPassword,reason:'The employee requested a credential reset after losing access to the previous password.'},cookie))
     assert.equal(response.status,200,'CEO must be able to reset an ordinary staff password')
