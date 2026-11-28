@@ -331,16 +331,6 @@ function getOrCreateAssistantConversation(db,userId,now) {
   }
   return conversation.id
 }
-export function listAssistantMessages(identity,limit=100) {
-  const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString()
-  const conversationId=transaction(db,()=>getOrCreateAssistantConversation(db,actor,now))
-  const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,200)):100
-  return db.prepare(`SELECT m.id,m.sender_type AS senderType,m.body,m.metadata_json AS metadataJson,m.created_at AS createdAt,
-    COALESCE(u.display_name,'AI Personal Assistant') AS senderName
-    FROM hq_assistant_messages m LEFT JOIN users u ON u.id=m.actor_id
-    WHERE m.conversation_id=? ORDER BY m.created_at DESC,m.rowid DESC LIMIT ?`).all(conversationId,safeLimit).reverse()
-    .map(row=>({...row,metadata:JSON.parse(row.metadataJson)}))
-}
 export function getAssistantProviderStatus() {
   const configured=Boolean(process.env.OPENAI_API_KEY)
   return {
