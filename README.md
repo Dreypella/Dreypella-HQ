@@ -77,7 +77,7 @@ Both commands require an interactive terminal and prompt for credentials without
 - `npm run build`
 - `npm run test:api`
 
-A GitHub Actions workflow is configured to run dependency installation, lint, frontend build and API integration tests on pushes and pull requests. A workflow run must complete successfully before treating the branch as verified.
+A GitHub Actions workflow is configured to install dependencies, audit package vulnerabilities, lint, build the frontend and run API integration tests on pushes and pull requests. A workflow run must complete successfully before treating the branch as verified.
 
 ## Local database
 
@@ -87,6 +87,6 @@ Numbered SQL migrations are applied automatically in order. Do not edit or rerun
 
 ## Security and deployment
 
-Backend permissions enforce access; frontend visibility is not a substitute for server-side authorisation. Governance and security event records are append-only. Approval requests can receive only one final human decision. CEO and Founder Authority are separate protected role assignments.
+Backend permissions enforce access; frontend visibility is not a substitute for server-side authorisation. The API uses same-origin write protection, HTTP-only SameSite session cookies, bounded JSON request bodies, login throttling and server-side permission checks. In production, terminate HTTPS at the trusted hosting layer and set `NODE_ENV=production` or `DREYPELLA_COOKIE_SECURE=true` so session cookies always include the Secure attribute. Governance and security event records are append-only. Approval requests can receive only one final human decision. CEO and Founder Authority are separate protected role assignments.
 
 This branch has not been merged into the default branch or deployed. Review and verify the complete changes before production use. Never commit passwords, session secrets, API keys or access tokens.
