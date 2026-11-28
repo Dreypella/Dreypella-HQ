@@ -136,6 +136,16 @@ export function createIntervention({
   return readIntervention(interventionId)
 }
 
+export function listEligibleInterventionAssignees(interventionId,identity) {
+  const id=requiredText(interventionId,'Intervention ID',120),item=readIntervention(id)
+  if(!item)throw new Error('Intervention not found.')
+  const task=getDatabase().prepare('SELECT * FROM tasks WHERE id=?').get(item.task_id)
+  assertCanUpdateTask(task,identity)
+  return getDatabase().prepare(`SELECT u.id,u.display_name AS displayName
+    FROM users u JOIN user_roles ur ON ur.user_id=u.id AND ur.role_id='staff'
+    JOIN user_department_memberships m ON m.user_id=u.id AND m.department_id=? AND m.status='active'
+    WHERE u.status='active' ORDER BY u.display_name COLLATE NOCASE`).all(task.department_id)
+}
 export function assignIntervention(interventionId, assignedTo, actor, identity) {
   const id = requiredText(interventionId, 'Intervention ID', 120)
   const assignee = requiredText(assignedTo, 'Assignee', 120)
