@@ -1,41 +1,85 @@
 # Dreypella HQ
 
-Dreypella HQ is a local development foundation for the Dreypella Group headquarters platform. It uses a React, TypeScript and Vite frontend, a Node.js HTTP API and SQLite persistence.
+Dreypella HQ is the headquarters operating platform for the Dreypella Group. The application uses a React, TypeScript and Vite frontend, a Node.js HTTP API and SQLite persistence.
 
-## Current capabilities
+## Current implementation
 
-- Authentication and session foundations.
-- Organisation, department and workforce position registries.
-- Department memberships and backend-enforced scoped human task access.
-- Task creation, reading and status transitions.
-- API integration tests.
+- Session authentication, password hashing, login throttling and security event history.
+- Organisation registry, department membership and workforce position approvals.
+- Workforce posts and appointments with approval and active-identity checks.
+- Task creation, scoped human task access, status transitions and immutable task events.
+- Fourteen persistent operating workspaces covering Executive Office, Finance, Sales & CRM, Marketing, HR, Projects, Research, Reports, Company Memory, Investment, Legal & Compliance, Business Divisions, Operations and Customer Relations.
+- Immutable workspace event history, approval requests, one-decision human approval controls, personal notifications and combined governance/security audit history.
+- AI employee identity registration, inactive by default, with supervised/assisted/bounded policy drafts, module allowlists, tool allowlists and server-side provider-secret variable references.
+- Separate protected Founder Authority role with read-only oversight permissions, a one-time account bootstrap and database safeguards preventing CEO/Founder Authority role collision or protected role removal.
+- Responsive headquarters navigation, module workspaces, approval queue, audit view and AI workforce policy interface.
 
-## Planned work
+## Important operational boundaries
 
-AI model orchestration, AI employee execution, external integrations, voice, trading, investment operations, live legal research and production deployment are not yet connected or ready for operational use.
+This is still a local development foundation, not a production-ready corporate operating system. The operating workspaces currently provide structured records and workflow governance; they are not yet complete domain systems for accounting, payroll, banking, sales automation, customer support, legal filing or investment execution.
 
-## Requirements and setup
+AI identities and policy drafts do not connect to a model or execute tools. New AI employees remain inactive. There is no live AI orchestration, provider credential vault, voice interface, external messaging integration or autonomous task execution.
 
-Requires Node.js 24 or a compatible release with built-in `node:sqlite`, and npm.
+The CEO remains the final executive decision-maker. Founder Authority is a separate protected oversight identity and does not inherit CEO execution permissions. Neither AI employees nor staff may use the Founder Authority or CEO role as an impersonation path. Human approval remains required for spending, fund transfers, contracts, legal commitments, sensitive external communications, production/security changes and sensitive employment actions.
 
-Install dependencies with `npm install`.
+No external services, financial accounts, production systems or deployments have been connected or changed by this development work.
 
-Start the API in one terminal using `npm run api`. Start the frontend in another using `npm run dev`. Open the local address printed by Vite.
+## Requirements and local setup
+
+Requires Node.js 24 (or a compatible release with built-in `node:sqlite`) and npm.
+
+Install dependencies:
+
+```sh
+npm install
+```
+
+Start the API in one terminal:
+
+```sh
+npm run api
+```
+
+Start the frontend in another:
+
+```sh
+npm run dev
+```
+
+Open the local address printed by Vite.
+
+## Protected account bootstrap
+
+Create the CEO account once:
+
+```sh
+npm run bootstrap:ceo
+```
+
+Create the separate Founder Authority account once:
+
+```sh
+npm run bootstrap:founder-authority
+```
+
+Both commands require an interactive terminal and prompt for credentials without echoing the password. Use different email addresses and unique strong passwords. Keep credentials private. Founder Authority bootstrap is independent of CEO bootstrap and cannot be repeated after successful completion.
 
 ## Verification
 
-- `npm run test:api`
 - `npm run lint`
 - `npm run build`
+- `npm run test:api`
+
+A GitHub Actions workflow is configured to run dependency installation, lint, frontend build and API integration tests on pushes and pull requests. A workflow run must complete successfully before treating the branch as verified.
 
 ## Local database
 
 By default, SQLite data is stored outside the repository at `~/.local/share/dreypella-hq/dreypella-hq.sqlite`. Set `DREYPELLA_DATA_DIR` to override the storage directory. Keep database files and backups outside source control.
 
-Migrations are numbered and applied through the application migration process. Do not edit or rerun migrations already applied; use a new migration for future schema changes.
+Numbered SQL migrations are applied automatically in order. Do not edit or rerun migrations already applied; use a new migration for future schema changes. The current branch includes migrations through 009.
 
 ## Security and deployment
 
-This is a local development foundation, not a production-ready deployment. Backend permissions enforce human task access; frontend visibility is not a substitute for server-side authorisation. AI employee execution controls are separate and are not yet connected.
+Backend permissions enforce access; frontend visibility is not a substitute for server-side authorisation. Governance and security event records are append-only. Approval requests can receive only one final human decision. CEO and Founder Authority are separate protected role assignments.
 
-Never commit passwords, session secrets, API keys or access tokens. Live financial execution, external integrations and production deployment require separate review, testing and explicit authorisation.
+This branch has not been merged into the default branch or deployed. Review and verify the complete changes before production use. Never commit passwords, session secrets, API keys or access tokens.
