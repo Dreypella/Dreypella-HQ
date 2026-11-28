@@ -7,6 +7,7 @@ import {
   listWorkforcePositions,
 } from '../services/organization-service.js'
 import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
+import { assignIntervention, createIntervention, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
@@ -203,7 +204,7 @@ function handleProtectedRead(req, res, permission, read) {
     return sendJson(res, 200, payload)
   } catch (error) {
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: 'Task not found.' })
-    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found.", "Staff account not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found.", "Staff account not found.", "Intervention not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
     if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
 
     if (error.message === 'Permission denied.') return sendJson(res, 403, { error: 'Permission denied.' })
@@ -466,6 +467,24 @@ export async function handleApiRequest(req, res, url) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(aiPolicyReviewMatch[1])}catch{return sendJson(res,400,{error:'Invalid AI policy ID.'})}
     return handleProtectedWrite(req,res,'ai.policies.approve',(body,identity)=>({review:reviewAiAgentPolicy(id,body.decision,body.reason,identity)}))
+  }
+
+  if(url.pathname==='/api/interventions') {
+    if(req.method==='GET')return handleProtectedRead(req,res,'interventions.read',identity=>({interventions:listInterventions(url.searchParams.get('status')??'open',Number(url.searchParams.get('limit')??50),identity)}))
+    if(req.method==='POST')return handleProtectedWrite(req,res,'interventions.create',(body,identity)=>({intervention:createIntervention({...body,actor:{type:'human',id:identity.user.id},identity})}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const interventionAssignMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/assign$/)
+  if(interventionAssignMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(interventionAssignMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
+    return handleProtectedWrite(req,res,'interventions.resolve',(body,identity)=>({intervention:assignIntervention(id,body.assignedTo,{type:'human',id:identity.user.id},identity)}))
+  }
+  const interventionResolveMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/resolve$/)
+  if(interventionResolveMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(interventionResolveMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
+    return handleProtectedWrite(req,res,'interventions.resolve',(body,identity)=>({intervention:resolveIntervention(id,body.resolutionNote,{type:'human',id:identity.user.id},identity)}))
   }
 
   if (url.pathname === '/api/tasks') {
