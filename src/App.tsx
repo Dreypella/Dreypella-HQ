@@ -68,6 +68,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [appointmentPostId, setAppointmentPostId] = useState('')
   const [appointmentType, setAppointmentType] = useState('primary')
   const [appointmentReason, setAppointmentReason] = useState('')
+  const [appointmentEndReasons, setAppointmentEndReasons] = useState<Record<string,string>>({})
   const [workforceAdminSaving, setWorkforceAdminSaving] = useState(false)
   const [workforceAdminError, setWorkforceAdminError] = useState('')
   const [unitCode, setUnitCode] = useState('')
@@ -203,6 +204,24 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
       setPostCode('');setPostPositionId('');setPostUnitId('');setPostReportsToId('');setPostReason('')
     } catch(error) { setWorkforceAdminError(error instanceof Error?error.message:'The workforce post could not be created.') }
     finally { setWorkforceAdminSaving(false) }
+  }
+
+  async function endWorkforceAppointment(appointmentId: string) {
+    const reason = appointmentEndReasons[appointmentId]?.trim()
+    if (!reason || workforceAdminSaving) return
+    setWorkforceAdminSaving(true); setWorkforceAdminError('')
+    try {
+      const response = await fetch('/api/workforce/appointments/' + encodeURIComponent(appointmentId) + '/end', {
+        method:'POST', credentials:'same-origin',
+        headers:{Accept:'application/json','Content-Type':'application/json'},
+        body:JSON.stringify({reason}),
+      })
+      if (!response.ok) { let message='The appointment could not be ended.'; try{message=(await response.json()).error||message}catch{}; throw new Error(message) }
+      await refreshWorkforceOperations()
+      setAppointmentEndReasons(current=>({...current,[appointmentId]:''}))
+    } catch(error) {
+      setWorkforceAdminError(error instanceof Error?error.message:'The appointment could not be ended.')
+    } finally { setWorkforceAdminSaving(false) }
   }
 
   async function createWorkforceAppointment(event: FormEvent<HTMLFormElement>) {
@@ -576,7 +595,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 </form>}
                 <div className="workforce-operation-columns">
                   <div><h3>Workforce posts</h3>{workforcePosts.length===0?<p className="position-review-readonly">No posts created yet.</p>:workforcePosts.map(post=><article key={post.id}><strong>{post.postCode} · {post.positionTitle}</strong><small>{post.departmentName} · {post.organizationUnitName}</small><span>{post.status.replaceAll('_',' ')}</span>{post.employeeName&&<p>Current appointee: {post.employeeName}</p>}</article>)}</div>
-                  <div><h3>Appointment register</h3>{workforceAppointments.length===0?<p className="position-review-readonly">No appointments recorded yet.</p>:workforceAppointments.map(appointment=><article key={appointment.id}><strong>{appointment.employeeName||'Employee'} · {appointment.positionTitle}</strong><small>{appointment.postCode} · {appointment.departmentName} · {appointment.organizationUnitName}</small><span>{appointment.appointmentType} · {appointment.status}</span>{appointment.reason&&<p>{appointment.reason}</p>}</article>)}</div>
+                  <div><h3>Appointment register</h3>{workforceAppointments.length===0?<p className="position-review-readonly">No appointments recorded yet.</p>:workforceAppointments.map(appointment=><article key={appointment.id}><strong>{appointment.employeeName||'Employee'} · {appointment.positionTitle}</strong><small>{appointment.postCode} · {appointment.departmentName} · {appointment.organizationUnitName}</small><span>{appointment.appointmentType} · {appointment.status}</span>{appointment.reason&&<p>{appointment.reason}</p>}{appointment.status==='active'&&user.permissions.includes('workforce.appointments.manage')&&<div className="appointment-end-control"><input value={appointmentEndReasons[appointment.id]||''} onChange={e=>setAppointmentEndReasons(current=>({...current,[appointment.id]:e.target.value}))} placeholder="Reason for ending appointment" maxLength={1000}/><button disabled={workforceAdminSaving||!appointmentEndReasons[appointment.id]?.trim()} onClick={()=>void endWorkforceAppointment(appointment.id)}>End appointment</button></div>}</article>)}</div>
                 </div>
               </section>
             </div>
