@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "api": "node server/index.js",
     "test:api": "node --test tests/api.test.js",
-    "bootstrap:founder-authority": "node scripts/bootstrap-founder-authority.js"
+    "bootstrap:founder-authority": "node scripts/bootstrap-founder-authority.js",
+    "bootstrap:ceo": "node scripts/bootstrap-ceo.js"
   },
   "dependencies": {
     "react": "^19.3.1",
