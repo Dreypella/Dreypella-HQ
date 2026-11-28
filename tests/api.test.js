@@ -163,7 +163,7 @@ test('isolated task API integration', async () => {
       assert.equal(response.status,201,'Assistant must persist instructions and return a safe fallback without a provider key')
       const assistantResult=await response.json()
       assert.equal(assistantResult.providerStatus.configured,false)
-      assert.ok(assistantResult.messages.some(message=>message.senderType==='assistant'&&message.body.includes('deterministic keyword suggestion')))
+      assert.ok(assistantResult.messages.some(message=>message.senderType==='assistant'&&message.body.includes('I have recorded your instruction')))
     }
     response=await request('/api/assistant/messages',json('POST',{message:'This request should be rate limited.'},cookie))
     assert.equal(response.status,429,'Assistant requests must enforce per-user usage limits')
