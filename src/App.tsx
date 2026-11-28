@@ -44,8 +44,6 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     { from: 'Personal Assistant', text: 'Welcome to Dreypella HQ. I am your proposed AI Personal Assistant. I will serve as your primary executive coordination point. The AI engine is not connected yet, so I cannot currently route or execute instructions.' },
   ])
   const [mobileMenu, setMobileMenu] = useState(false)
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null)
-  const [workforceSearch, setWorkforceSearch] = useState('')
   const [departments, setDepartments] = useState<Department[]>([])
   const [workforce, setWorkforce] = useState<WorkforcePosition[]>([])
   const [registryLoading, setRegistryLoading] = useState(true)
@@ -91,8 +89,6 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
 
   const completed = tasks.filter(task => task.status === 'completed').length
   const taskProgress = tasks.length ? Math.round(completed / tasks.length * 100) : 0
-  const filteredWorkforce = useMemo(() => workforce.filter(employee => `${employee.name} ${employee.title} ${employee.departmentName} ${employee.divisionScope}`.toLowerCase().includes(workforceSearch.toLowerCase())), [workforce, workforceSearch])
-  const selectedEmployee = workforce.find(employee => employee.id === selectedEmployeeId)
   const filteredTasks = useMemo(
     () => tasks.filter(task => `${task.title} ${task.department}`.toLowerCase().includes(query.toLowerCase())),
     [tasks, query],
