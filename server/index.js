@@ -80,9 +80,8 @@ async function serveFrontend(req,res,url) {
 await initializeDatabase()
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', 'http://localhost')
-
   try {
+    const url = new URL(req.url || '/', 'http://localhost')
     if(url.pathname==='/api'||url.pathname.startsWith('/api/')) {
       if (!applyRateLimit(req, res)) return
       await handleApiRequest(req,res,url)
@@ -90,7 +89,7 @@ const server = http.createServer(async (req, res) => {
     }
     await serveFrontend(req,res,url)
   } catch (error) {
-    console.error('API request failed:', error)
+    console.error('HTTP request failed:', error)
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...STATIC_SECURITY_HEADERS })
       res.end(JSON.stringify({ error: 'Internal server error.' }))
