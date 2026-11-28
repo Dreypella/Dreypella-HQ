@@ -288,6 +288,12 @@ test('isolated task API integration', async () => {
     }, cookie))
     assert.equal(response.status, 409, 'A position may receive only one immutable review')
 
+    response = await request('/api/workforce/eligible-employees', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200, 'Authorised workforce readers may load the minimal active employee directory')
+    const eligibleEmployees = (await response.json()).employees
+    assert.ok(eligibleEmployees.some(employee => employee.id === userId), 'The active CEO account must be available for a valid appointment')
+    assert.ok(eligibleEmployees.every(employee => typeof employee.displayName === 'string' && !('email' in employee)), 'The directory must expose only the minimum employee fields')
+
     response = await request('/api/workforce/positions', { headers: { Cookie: cookie } })
     assert.equal(response.status, 200)
     const positionRows = (await response.json()).positions
