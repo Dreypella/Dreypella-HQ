@@ -499,7 +499,7 @@ export async function handleApiRequest(req, res, url) {
   if(taskAssigneesMatch) {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(taskAssigneesMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
-    return handleProtectedRead(req,res,'tasks.assign',()=>({assignees:listEligibleTaskAssignees(id,authenticateSession(getSessionToken(req)))}))
+    return handleProtectedRead(req,res,'tasks.assign',identity=>({assignees:listEligibleTaskAssignees(id,identity)}))
   }
   const taskAssignmentMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/assignment$/)
   if(taskAssignmentMatch) {
