@@ -17,6 +17,11 @@ function required(value,label,max=500) {
   return value.trim()
 }
 function actor(identity) { return required(identity?.user?.id,'Authenticated actor ID',120) }
+function normalisePermissions(permissions) {
+  const result=new Set(permissions)
+  for(const permission of [...result])if(permission.startsWith('workspace.')&&permission.endsWith('.create'))result.add(permission.replace(/\.create$/,'.read'))
+  return [...result]
+}
 function assertStaff(db,userId) {
   const user=db.prepare(`SELECT u.id,u.email,u.display_name AS displayName,u.status,u.must_change_password AS mustChangePassword,
     EXISTS(SELECT 1 FROM user_roles ur WHERE ur.user_id=u.id AND ur.role_id IN ('ceo','founder_authority')) AS protected,
@@ -55,32 +60,34 @@ export function createStaffAccount(input,identity) {
   if(temporaryPassword.length<12)throw new TypeError('Temporary password must contain at least 12 characters.')
   const permissions=input.permissions??[]
   if(!Array.isArray(permissions)||permissions.length>ASSIGNABLE_PERMISSIONS.size||permissions.some(item=>!ASSIGNABLE_PERMISSIONS.has(item)))throw new TypeError('One or more selected permissions cannot be assigned to staff.')
+  const grantedPermissions=normalisePermissions(permissions)
   const db=getDatabase(),id=randomUUID(),now=new Date().toISOString(),credentials=hashPassword(temporaryPassword)
   db.exec('BEGIN IMMEDIATE')
   try {
     db.prepare(`INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
       VALUES(?,?,?,?,?,?,'active',1,?,?)`).run(id,email,displayName,credentials.hash,credentials.salt,credentials.algorithm,now,now)
     db.prepare("INSERT INTO user_roles(user_id,role_id,granted_by,granted_at) VALUES(?,'staff',?,?)").run(id,actorId,now)
-    for(const permissionId of [...new Set(permissions)]) {
+    for(const permissionId of grantedPermissions) {
       db.prepare('INSERT INTO user_permissions(user_id,permission_id,granted_by,granted_at) VALUES(?,?,?,?)').run(id,permissionId,actorId,now)
       auditPermission(db,id,permissionId,actorId,'permission_granted','Initial staff access configured by the Group CEO.',now)
     }
     db.prepare('INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
-      .run(randomUUID(),'human',actorId,'staff_account_created','success',JSON.stringify({userId:id,email,displayName,permissionCount:permissions.length}),now)
+      .run(randomUUID(),'human',actorId,'staff_account_created','success',JSON.stringify({userId:id,email,displayName,permissionCount:grantedPermissions.length}),now)
     db.exec('COMMIT')
   } catch(error) { db.exec('ROLLBACK');throw error }
-  return {id,email,displayName,status:'active',mustChangePassword:true,roles:['Staff'],directPermissions:[...new Set(permissions)]}
+  return {id,email,displayName,status:'active',mustChangePassword:true,roles:['Staff'],directPermissions:grantedPermissions}
 }
 export function updateStaffPermissions(userId,input,identity) {
   const id=required(userId,'Staff account ID',120),actorId=actor(identity)
   const permissions=input.permissions,reason=required(input.reason,'Permission change reason',1000)
   if(!Array.isArray(permissions)||permissions.length>ASSIGNABLE_PERMISSIONS.size||permissions.some(item=>!ASSIGNABLE_PERMISSIONS.has(item)))throw new TypeError('One or more selected permissions cannot be assigned to staff.')
+  const grantedPermissions=normalisePermissions(permissions)
   const db=getDatabase(),now=new Date().toISOString()
   db.exec('BEGIN IMMEDIATE')
   try {
     assertStaff(db,id)
     const current=new Set(db.prepare('SELECT permission_id FROM user_permissions WHERE user_id=?').all(id).map(row=>row.permission_id))
-    const next=new Set(permissions)
+    const next=new Set(grantedPermissions)
     let changed=false
     for(const permissionId of current)if(!next.has(permissionId)){
       db.prepare('DELETE FROM user_permissions WHERE user_id=? AND permission_id=?').run(id,permissionId)
@@ -97,7 +104,7 @@ export function updateStaffPermissions(userId,input,identity) {
       .run(randomUUID(),'human',actorId,'staff_permissions_updated','success',JSON.stringify({userId:id,reason,permissions:[...next]}),now)
     db.exec('COMMIT')
   } catch(error) { db.exec('ROLLBACK');throw error }
-  return {userId:id,directPermissions:[...new Set(permissions)]}
+  return {userId:id,directPermissions:grantedPermissions}
 }
 export function listStaffDepartmentMemberships(userId) {
   const id=required(userId,'Staff account ID',120),db=getDatabase()
