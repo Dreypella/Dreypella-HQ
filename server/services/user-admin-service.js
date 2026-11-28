@@ -65,6 +65,7 @@ export function createStaffAccount(input,identity) {
   const email=required(input.email,'Email address',254).toLowerCase()
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new TypeError('Enter a valid email address.')
   const temporaryPassword=required(input.temporaryPassword,'Temporary password',256)
+  const reason=required(input.reason,'Account creation reason',1000)
   if(temporaryPassword.length<12)throw new TypeError('Temporary password must contain at least 12 characters.')
   const permissions=input.permissions??[]
   if(!Array.isArray(permissions)||permissions.length>ASSIGNABLE_PERMISSIONS.size||permissions.some(item=>!ASSIGNABLE_PERMISSIONS.has(item)))throw new TypeError('One or more selected permissions cannot be assigned to staff.')
@@ -78,10 +79,10 @@ export function createStaffAccount(input,identity) {
     db.prepare("INSERT INTO user_roles(user_id,role_id,granted_by,granted_at) VALUES(?,'staff',?,?)").run(id,actorId,now)
     for(const permissionId of grantedPermissions) {
       db.prepare('INSERT INTO user_permissions(user_id,permission_id,granted_by,granted_at) VALUES(?,?,?,?)').run(id,permissionId,actorId,now)
-      auditPermission(db,id,permissionId,actorId,'permission_granted','Initial staff access configured by the Group CEO.',now)
+      auditPermission(db,id,permissionId,actorId,'permission_granted',reason,now)
     }
     db.prepare('INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
-      .run(randomUUID(),'human',actorId,'staff_account_created','success',JSON.stringify({userId:id,email,displayName,permissionCount:grantedPermissions.length}),now)
+      .run(randomUUID(),'human',actorId,'staff_account_created','success',JSON.stringify({userId:id,email,displayName,reason,permissionCount:grantedPermissions.length}),now)
     db.exec('COMMIT')
   } catch(error) { db.exec('ROLLBACK');throw error }
   return {id,email,displayName,status:'active',mustChangePassword:true,roles:['Staff'],directPermissions:grantedPermissions}
