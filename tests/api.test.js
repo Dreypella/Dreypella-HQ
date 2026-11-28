@@ -214,7 +214,7 @@ test('isolated task API integration', async () => {
       return result.headers.get('set-cookie').split(';')[0]
     }
     const managedStaffEmail=`managed-staff-${randomUUID()}@example.test`
-    const managedStaffPassword=randomBytes(18).toString('base64url')
+    let managedStaffPassword=randomBytes(18).toString('base64url')
     response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.read']},cookie))
     assert.equal(response.status,201,'CEO must be able to create a staff account')
     const managedStaff=(await response.json()).user
@@ -226,6 +226,12 @@ test('isolated task API integration', async () => {
     const managedStaffSession=(await response.json()).user
     assert.equal(managedStaffSession.mustChangePassword,true)
     assert.ok(managedStaffSession.permissions.includes('tasks.read'),'Direct user permissions must be loaded into the authenticated session')
+    const replacementStaffPassword='NewStaffPassword-2026-Strong'
+    response=await request('/api/auth/change-password',json('POST',{currentPassword:managedStaffPassword,newPassword:replacementStaffPassword},managedStaffCookie))
+    assert.equal(response.status,200,'New staff members must be able to replace their temporary password')
+    managedStaffPassword=replacementStaffPassword
+    response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
+    assert.equal((await response.json()).user.mustChangePassword,false)
     response=await request('/api/admin/users',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,403,'Staff must not access user administration')
     response=await request('/api/workspaces/finance/records',{headers:{Cookie:managedStaffCookie}})
