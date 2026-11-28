@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import type { AuthenticatedUser } from './auth/types'
 import WorkspaceModule from './modules/WorkspaceModule'
 import AiWorkforceModule from './modules/AiWorkforceModule'
@@ -156,7 +157,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     [tasks, query],
   )
 
-  async function createOrganizationUnit(event: React.FormEvent<HTMLFormElement>) {
+  async function createOrganizationUnit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (unitSaving || !unitCode.trim() || !unitName.trim()) return
     const parentUnitId = unitType === 'group' ? null : unitParent
