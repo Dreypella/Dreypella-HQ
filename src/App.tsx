@@ -12,11 +12,11 @@ type AssistantMessage = { id?: string; from: string; text: string; metadata?: { 
 const taskTransitions: Record<TaskStatus, TaskStatus[]> = { queued: ['assigned', 'cancelled'], assigned: ['queued', 'running', 'awaiting_approval', 'blocked_human_intervention', 'cancelled'], running: ['verifying', 'awaiting_approval', 'blocked_human_intervention', 'failed', 'cancelled'], verifying: ['running', 'completed', 'awaiting_approval', 'blocked_human_intervention', 'failed'], completed: [], awaiting_approval: ['assigned', 'running', 'blocked_human_intervention', 'cancelled'], blocked_human_intervention: ['assigned', 'running', 'cancelled'], failed: ['queued', 'cancelled'], cancelled: [] }
 const taskStatusLabel = (status: TaskStatus) => status.replaceAll('_', ' ')
 const divisions = [
-  { name: 'Dreypella Campus', description: 'Student commerce and campus delivery', icon: '🎓', state: 'Initial priority' },
-  { name: 'Dreypella Ride', description: 'Passenger transportation services', icon: '🚘', state: 'Connected later' },
-  { name: 'Dreypella Delivery', description: 'Local and interstate logistics', icon: '📦', state: 'Connected later' },
-  { name: 'Dreypella Marketplace', description: 'Digital commerce and vendors', icon: '🛍️', state: 'Connected later' },
-  { name: 'Dreypella AI', description: 'AI products and automation', icon: '🤖', state: 'Development' },
+  { name: 'Dreypella Ride', description: 'Mobility and delivery operations; package delivery is the current restart service', icon: '🚘', state: 'Priority operating division' },
+  { name: 'Dreypella Campus', description: 'Multi-institution student commerce and campus delivery', icon: '🎓', state: 'Platform development' },
+  { name: 'Dreypella Delivery', description: 'Local, interstate and future cross-border logistics', icon: '📦', state: 'Operating capability under Ride' },
+  { name: 'Dreypella Marketplace', description: 'Digital commerce and vendor marketplace', icon: '🛍️', state: 'Platform development' },
+  { name: 'Dreypella AI', description: 'AI products, workforce systems and automation', icon: '🤖', state: 'Development' },
   { name: 'Dreypella Business', description: 'Enterprise solutions and partnerships', icon: '🏢', state: 'Planned' },
 ]
 
@@ -334,8 +334,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               <p className="page-subtitle">Your central coordination office for executive priorities, instructions and departmental follow-ups.</p>
 
               <div className="workforce-notice">
-                <strong>AI Personal Assistant · Proposed / Not Connected</strong>
-                <span>The assistant is designed to be your primary point of contact with the Dreypella workforce. Actual AI communication, task routing, reminders and integrations have not yet been connected.</span>
+                <strong>AI Personal Assistant · Foundation Available</strong>
+                <span>The CEO has a persistent executive conversation, saved instructions and transparent department-routing suggestions. Live AI reasoning, automated task routing, reminders and external integrations are not connected yet.</span>
               </div>
 
               <section className="panel employee-detail">
@@ -345,7 +345,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                     <h2>AI Personal Assistant</h2>
                     <p>Group CEO Executive Assistant · Executive Office</p>
                   </div>
-                  <span className="planned-badge">PROPOSED / NOT CONNECTED</span>
+                  <span className="planned-badge">FOUNDATION AVAILABLE</span>
                 </div>
 
                 <div className="employee-detail-columns">
@@ -376,9 +376,9 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               </section>
 
               <div className="panel advisor-note">
-                <h3>How coordination will work</h3>
-                <p>You give the Personal Assistant an instruction. It identifies the responsible department, prepares or routes the assignment, monitors progress and returns the result to you. Department heads remain accountable for their teams, and you retain final decision authority.</p>
-                <span className="planned-badge">AI COORDINATION ENGINE PENDING</span>
+                <h3>Current coordination capability</h3>
+                <p>You can submit instructions in the CEO Command Centre. The system saves the conversation and may suggest a department using transparent keyword rules. You can review the suggestion and prepare a task draft; a human must confirm and create the task. Live AI reasoning, automatic routing and progress monitoring are not connected yet.</p>
+                <span className="planned-badge">LIVE AI COORDINATION PENDING</span>
               </div>
             <WorkspaceModule key="executive-office" active="Executive Office" user={user} />
             </div>
