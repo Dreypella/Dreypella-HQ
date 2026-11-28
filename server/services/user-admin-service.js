@@ -122,7 +122,7 @@ export function updateStaffDepartmentMemberships(userId,input,identity) {
     assertStaff(db,id)
     const existing=db.prepare('SELECT * FROM user_department_memberships WHERE user_id=?').all(id)
     const existingByDepartment=new Map(existing.map(item=>[item.department_id,item]))
-    const validDepartments=new Set(db.prepare('SELECT id FROM departments WHERE status=\'active\'').all().map(item=>item.id))
+    const validDepartments=new Set(db.prepare('SELECT id FROM departments WHERE status IN (\'active\',\'planned\')').all().map(item=>item.id))
     for(const item of memberships)if(!validDepartments.has(item.departmentId))throw new TypeError('Select an active registered department.')
     let changed=false
     for(const current of existing){
