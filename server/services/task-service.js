@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase } from '../database/connection.js'
+import { assertCanUpdateTask } from './task-access-service.js'
 import {
   assertCanCreateTask,
   assertCanReadTask,
@@ -227,8 +228,9 @@ function requireAssignmentPermission(identity) {
 export function listEligibleTaskAssignees(taskId,identity) {
   requireAssignmentPermission(identity)
   const id=requiredText(taskId,'Task ID',120),db=getDatabase()
-  const task=db.prepare('SELECT id,department_id FROM tasks WHERE id=?').get(id)
+  const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(id)
   if(!task)throw new Error('Task not found.')
+  assertCanUpdateTask(task,identity)
   return db.prepare(`
     SELECT u.id,u.display_name AS displayName
     FROM users u
@@ -246,6 +248,7 @@ export function assignTask(taskId,input,identity) {
   try {
     const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(id)
     if(!task)throw new Error('Task not found.')
+    assertCanUpdateTask(task,identity)
     if(!['queued','assigned','running'].includes(task.status))throw new TypeError('Only queued, assigned or running tasks can be assigned.')
     const assignee=db.prepare(`
       SELECT u.id,u.display_name AS displayName
