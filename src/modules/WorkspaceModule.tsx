@@ -67,8 +67,8 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   const [approvalWorkItemId,setApprovalWorkItemId]=useState('')
   const key=modules[active]
   const fields=key?detailFields[key]:[]
-  const canCreate=user.permissions.includes('workspace.create')||user.permissions.includes('workspace.manage')
-  const canManage=user.permissions.includes('workspace.manage')
+  const canCreate=Boolean(key&&(user.permissions.includes('workspace.'+key+'.create')||user.permissions.includes('workspace.'+key+'.manage')))
+  const canManage=Boolean(key&&user.permissions.includes('workspace.'+key+'.manage'))
   const canRequest=user.permissions.includes('hq.approvals.request')
   const canDecide=user.permissions.includes('hq.approvals.decide')
   const isApprovals=active==='Approvals'
