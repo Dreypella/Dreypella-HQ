@@ -374,14 +374,29 @@ test('isolated task API integration', async () => {
     assert.deepEqual((await response.json()).records, [])
 
     response = await request('/api/workspaces/finance/records', json('POST', {
+      title: 'Invalid financial amount',
+      payload: { amount: 'not-a-number', currency: 'NGN' },
+    }, cookie))
+    assert.equal(response.status, 400, 'Finance workspace must reject invalid amount metadata')
+
+    response = await request('/api/workspaces/sales-crm/records', json('POST', {
+      title: 'Invalid CRM contact',
+      payload: { email: 'not-an-email' },
+    }, cookie))
+    assert.equal(response.status, 400, 'CRM workspace must reject invalid contact email metadata')
+
+    response = await request('/api/workspaces/finance/records', json('POST', {
       title: 'Quarterly finance review',
       summary: 'Review cash flow, liabilities and runway.',
       priority: 'high',
+      payload: { amount: '15000.50', currency: 'NGN', reference: 'FIN-REV-2026-001' },
     }, cookie))
     assert.equal(response.status, 201, 'CEO must be able to create a workspace record')
     const financeRecord = (await response.json()).record
     assert.equal(financeRecord.status, 'open')
     assert.equal(financeRecord.createdBy, userId)
+    assert.equal(financeRecord.payload.amount, '15000.50')
+    assert.equal(financeRecord.payload.currency, 'NGN')
 
     response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
       status: 'in_progress',
