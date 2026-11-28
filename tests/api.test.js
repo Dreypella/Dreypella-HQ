@@ -505,6 +505,16 @@ test('isolated task API integration', async () => {
       payload: { email: 'not-an-email' },
     }, cookie))
     assert.equal(response.status, 400, 'CRM workspace must reject invalid contact email metadata')
+    response = await request('/api/workspaces/sales-crm/records', json('POST', {
+      title: 'Invalid sales stage',
+      payload: { stage: 'maybe' },
+    }, cookie))
+    assert.equal(response.status,400,'CRM stages must use the controlled pipeline')
+    response = await request('/api/workspaces/sales-crm/records', json('POST', {
+      title: 'Deal value without currency',
+      payload: { stage: 'lead', dealValue: '50000' },
+    }, cookie))
+    assert.equal(response.status,400,'CRM deal values must include a currency code')
 
     response = await request('/api/workspaces/finance/records', json('POST', {
       title: 'Quarterly finance review',
