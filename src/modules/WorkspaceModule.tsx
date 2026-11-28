@@ -52,7 +52,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   const load=useCallback(async()=>{
     setLoading(true);setError('')
     try{
-      if(isApprovals){const data=await api<{approvals:Approval[]}('/api/hq/approvals?status='+filter);setApprovals(data.approvals)}
+      if(isApprovals){const data=await api<{approvals:Approval[]}>('/api/hq/approvals?status='+filter);setApprovals(data.approvals)}
       else if(isNotifications){const data=await api<{notifications:Notification[]}>('/api/hq/notifications');setNotifications(data.notifications)}
       else if(isAudit){const data=await api<{events:AuditEvent[]}>('/api/hq/audit');setAudit(data.events)}
       else if(key){const data=await api<{records:RecordItem[]}>('/api/workspaces/'+key+'/records');setRecords(data.records)}
