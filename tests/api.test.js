@@ -213,6 +213,35 @@ test('isolated task API integration', async () => {
       assert.equal(result.status, 200, `Staff login failed for ${account.email}`)
       return result.headers.get('set-cookie').split(';')[0]
     }
+    const managedStaffEmail=`managed-staff-${randomUUID()}@example.test`
+    const managedStaffPassword=randomBytes(18).toString('base64url')
+    response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.read']},cookie))
+    assert.equal(response.status,201,'CEO must be able to create a staff account')
+    const managedStaff=(await response.json()).user
+    assert.equal(managedStaff.mustChangePassword,true)
+    assert.ok(managedStaff.roles.includes('Staff'))
+    const managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
+    response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,200)
+    const managedStaffSession=(await response.json()).user
+    assert.equal(managedStaffSession.mustChangePassword,true)
+    assert.ok(managedStaffSession.permissions.includes('tasks.read'),'Direct user permissions must be loaded into the authenticated session')
+    response=await request('/api/admin/users',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,403,'Staff must not access user administration')
+    response=await request('/api/workspaces/finance/records',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,403,'Staff must not access workspaces without an explicit grant')
+    response=await request('/api/admin/users/'+managedStaff.id+'/permissions',json('PUT',{permissions:['tasks.read','workspace.read'],reason:'Assigned finance and task visibility for the staff member.'},cookie))
+    assert.equal(response.status,200)
+    response=await request('/api/workspaces/finance/records',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,200,'Individual permission grants must be enforced by the API')
+    response=await request('/api/admin/users/'+userId+'/status',json('PATCH',{status:'disabled',reason:'Protected CEO must not be disabled.'},cookie))
+    assert.equal(response.status,400,'Protected CEO account must not be changed through staff administration')
+    response=await request('/api/admin/users/'+managedStaff.id+'/status',json('PATCH',{status:'disabled',reason:'Employment access is being suspended pending review.'},cookie))
+    assert.equal(response.status,200)
+    response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,401,'Disabling a staff account must revoke active sessions')
+    response=await request('/api/admin/users/'+managedStaff.id+'/status',json('PATCH',{status:'active',reason:'Access restored after review.'},cookie))
+    assert.equal(response.status,200)
     const createAsCeo = async (title, department) => {
       const result = await request('/api/tasks', json('POST', { title, department }, cookie))
       assert.equal(result.status, 201)
