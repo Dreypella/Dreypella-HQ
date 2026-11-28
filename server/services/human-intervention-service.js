@@ -242,7 +242,7 @@ export function resolveIntervention(interventionId, resolutionNote, actor, ident
     throw error
   }
 
-  return getIntervention(id)
+  return readIntervention(id)
 }
 
 function readIntervention(id) {
