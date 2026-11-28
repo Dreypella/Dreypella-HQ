@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AuthenticatedUser } from './auth/types'
+import WorkspaceModule from './modules/WorkspaceModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
@@ -19,7 +20,7 @@ const divisions = [
 
 const navigation = [
   { group: 'HEADQUARTERS', items: [{ name: 'CEO Dashboard', icon: '▦' }, { name: 'Executive Office', icon: '♙' }, { name: 'AI Workforce', icon: '◉' }, { name: 'Departments', icon: '♧' }, { name: 'Business Divisions', icon: '▣' }] },
-  { group: 'MANAGEMENT', items: [{ name: 'Tasks & Projects', icon: '☷' }, { name: 'Approvals', icon: '✓' }, { name: 'Finance', icon: '₦' }, { name: 'Sales & CRM', icon: '↗' }, { name: 'Marketing', icon: '◈' }] },
+  { group: 'MANAGEMENT', items: [{ name: 'Tasks & Projects', icon: '☷' }, { name: 'Approvals', icon: '✓' }, { name: 'Finance', icon: '₦' }, { name: 'Sales & CRM', icon: '↗' }, { name: 'Marketing', icon: '◈' }, { name: 'Human Resources', icon: '♙' }, { name: 'Operations', icon: '⚙' }, { name: 'Customer Relations', icon: '♡' }, { name: 'Notifications', icon: '♧' }] },
   { group: 'INTELLIGENCE', items: [{ name: 'CEO Command Centre', icon: '✳' }, { name: 'Research Centre', icon: '⌕' }, { name: 'Company Reports', icon: '▤' }, { name: 'Company Memory', icon: '◷' }, { name: 'Investment Intelligence', icon: '₦' }, { name: 'Legal & Compliance', icon: '⚖' }] },
 ]
 
@@ -495,7 +496,11 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             </div>
           )}
 
-          {active !== 'CEO Dashboard' && !['CEO Command Centre', 'Executive Office', 'AI Workforce', 'Departments', 'Business Divisions', 'Tasks & Projects', 'Investment Intelligence', 'Legal & Compliance'].includes(active) && (
+          {(['Executive Office','Finance','Sales & CRM','Marketing','Human Resources','Tasks & Projects','Research Centre','Company Reports','Company Memory','Investment Intelligence','Legal & Compliance','Business Divisions','Operations','Customer Relations','Approvals','Notifications'].includes(active)) && (
+            <WorkspaceModule active={active} user={user} />
+          )}
+
+          {active !== 'CEO Dashboard' && !['CEO Command Centre', 'Executive Office', 'AI Workforce', 'Departments', 'Business Divisions', 'Tasks & Projects', 'Investment Intelligence', 'Legal & Compliance', 'Finance', 'Sales & CRM', 'Marketing', 'Human Resources', 'Research Centre', 'Company Reports', 'Company Memory', 'Operations', 'Customer Relations', 'Approvals', 'Notifications'].includes(active) && (
             <div className="page-content"><div className="eyebrow">HEADQUARTERS MODULE</div><h1>{active}</h1><p className="page-subtitle">This module is part of the Dreypella HQ development roadmap.</p><div className="panel coming-soon"><div className="coming-icon">✳</div><h2>Module under development</h2><p>We are establishing the secure data layer and business integrations required to make this module operational.</p><span className="planned-badge">NOT YET CONNECTED</span></div></div>
           )}
 
