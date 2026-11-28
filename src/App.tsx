@@ -46,7 +46,6 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [messages, setMessages] = useState<AssistantMessage[]>([
     { from: 'AI Personal Assistant', text: 'Welcome to Dreypella HQ. I am your executive coordination point. Messages are saved here; live AI reasoning and task execution are not connected yet.' },
   ])
-  const [assistantLoading, setAssistantLoading] = useState(false)
   const [assistantSaving, setAssistantSaving] = useState(false)
   const [assistantError, setAssistantError] = useState('')
   const [mobileMenu, setMobileMenu] = useState(false)
@@ -319,7 +318,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 <div className="panel chat-panel">
                   <div className="chat-header"><div className="coo-avatar">✳</div><div><strong>AI Personal Assistant</strong><span>Persistent command log · rule-based routing · live AI pending</span></div><span className="status-dot" /></div>
                   <div className="chat-messages">{messages.map((message, index) => <div className={`message ${message.from === user.displayName ? 'ceo-message' : ''}`} key={message.id||index}><small>{message.from}</small><p>{message.text}</p>{message.metadata?.suggestedDepartment&&<span className="assistant-suggestion">Suggested department: {message.metadata.suggestedDepartment} · {message.metadata.priority} priority · human review required</span>}</div>)}</div>
-                  {assistantError&&<p className="task-error" role="alert">{assistantError}</p>}{assistantLoading&&<small>Loading saved instructions…</small>}<div className="chat-input"><textarea value={command} disabled={assistantSaving} onChange={e => setCommand(e.target.value)} placeholder="Give your executive team an instruction..." onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendCommand() } }} /><button disabled={assistantSaving||!command.trim()} onClick={()=>void sendCommand()}>{assistantSaving?'Saving…':'Send ↑'}</button></div>
+                  {assistantError&&<p className="task-error" role="alert">{assistantError}</p>}<div className="chat-input"><textarea value={command} disabled={assistantSaving} onChange={e => setCommand(e.target.value)} placeholder="Give your executive team an instruction..." onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendCommand() } }} /><button disabled={assistantSaving||!command.trim()} onClick={()=>void sendCommand()}>{assistantSaving?'Saving…':'Send ↑'}</button></div>
                   <small className="chat-disclaimer">Instructions are saved to the HQ database. Routing suggestions use transparent keyword rules; no AI model is connected and no task is assigned or executed.</small>
                 </div>
                 <div className="panel command-side"><h3>CEO command examples</h3>{['Prepare a growth strategy for Dreypella Campus.','Identify new revenue opportunities.','Review our marketing priorities.','Prepare a weekly executive report.'].map(example => <button key={example} onClick={() => setCommand(example)}>{example} <span>↗</span></button>)}</div>
