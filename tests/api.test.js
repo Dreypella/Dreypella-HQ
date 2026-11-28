@@ -305,6 +305,18 @@ test('isolated task API integration', async () => {
     assert.ok((await response.json()).notifications.some(item=>item.category==='human_intervention'&&item.message.includes('has been resolved')),'Intervention resolution must notify the responsible officer')
     response=await request('/api/tasks/'+assignmentTask.id,{headers:{Cookie:cookie}})
     assert.equal((await response.json()).task.status,'assigned','Resolving the intervention must restore the task to its prior state')
+    response=await request('/api/admin/users/'+managedStaff.id+'/departments',json('PUT',{memberships:[],reason:'The staff member has transferred out of Finance and no longer needs access to its tasks.'},cookie))
+    assert.equal(response.status,200,'Removing department membership must succeed')
+    response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,401,'Department membership removal must revoke the staff session')
+    managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
+    response=await request('/api/tasks',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,200)
+    assert.ok(!(await response.json()).tasks.some(task=>task.id===assignmentTask.id),'Staff must lose access to department tasks when membership is removed')
+    response=await request('/api/tasks/'+assignmentTask.id,{headers:{Cookie:cookie}})
+    const unassignedTask=(await response.json()).task
+    assert.equal(unassignedTask.status,'queued','Tasks must return to the queue when their assignee loses department access')
+    assert.equal(unassignedTask.assignment,null,'Out-of-scope task assignments must be revoked')
 
     db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
     db.prepare('INSERT INTO task_assignments (id,task_id,assignee_type,assignee_id,assigned_by_type,assigned_by_id,reason,assigned_at) VALUES (?,?,\x27human\x27,?,\x27human\x27,?,\x27API access test\x27,?)').run(randomUUID(), financeTask.id, assignee.id, userId, now)
