@@ -6,7 +6,7 @@ import {
   listWorkforcePositions,
 } from '../services/organization-service.js'
 import { createTask, getTask, listTasks, transitionTask } from '../services/task-service.js'
-import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments } from "../services/workforce-service.js"
+import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
 const SESSION_SECONDS = 8 * 60 * 60
@@ -292,6 +292,23 @@ export async function handleApiRequest(req, res, url) {
     }
     return handleProtectedRead(req, res, 'workforce.read', () => ({
       positions: listWorkforcePositions(),
+    }))
+  }
+
+  const positionReviewMatch = url.pathname.match(/^\/api\/workforce\/positions\/([^/]+)\/review$/)
+  if (positionReviewMatch) {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST')
+      return sendJson(res, 405, { error: 'Method not allowed.' })
+    }
+    let positionId
+    try {
+      positionId = decodeURIComponent(positionReviewMatch[1])
+    } catch {
+      return sendJson(res, 400, { error: 'Invalid workforce position ID.' })
+    }
+    return handleProtectedWrite(req, res, 'workforce.positions.approve', (body, identity) => ({
+      review: reviewWorkforcePosition(positionId, body, identity),
     }))
   }
 
