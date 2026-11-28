@@ -97,6 +97,62 @@ export function updateStaffPermissions(userId,input,identity) {
   } catch(error) { db.exec('ROLLBACK');throw error }
   return {userId:id,directPermissions:[...new Set(permissions)]}
 }
+export function listStaffDepartmentMemberships(userId) {
+  const id=required(userId,'Staff account ID',120),db=getDatabase()
+  assertStaff(db,id)
+  const departments=db.prepare('SELECT id,code,name,status FROM departments ORDER BY name COLLATE NOCASE').all()
+  const memberships=db.prepare(`SELECT id,department_id AS departmentId,membership_role AS membershipRole,status,created_at AS createdAt,updated_at AS updatedAt
+    FROM user_department_memberships WHERE user_id=? ORDER BY department_id`).all(id)
+  return {departments,memberships}
+}
+export function updateStaffDepartmentMemberships(userId,input,identity) {
+  const id=required(userId,'Staff account ID',120),actorId=actor(identity)
+  const reason=required(input.reason,'Department membership reason',1000),memberships=input.memberships
+  if(!Array.isArray(memberships)||memberships.length>100)throw new TypeError('Provide a valid list of department memberships.')
+  const seen=new Set()
+  for(const item of memberships){
+    const departmentId=required(item?.departmentId,'Department ID',120)
+    if(seen.has(departmentId))throw new TypeError('A department can appear only once in the membership list.')
+    seen.add(departmentId)
+    if(!['member','manager','head'].includes(item.membershipRole))throw new TypeError('Department role must be member, manager or head.')
+  }
+  const db=getDatabase(),now=new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    assertStaff(db,id)
+    const existing=db.prepare('SELECT * FROM user_department_memberships WHERE user_id=?').all(id)
+    const existingByDepartment=new Map(existing.map(item=>[item.department_id,item]))
+    const validDepartments=new Set(db.prepare('SELECT id FROM departments WHERE status=\'active\'').all().map(item=>item.id))
+    for(const item of memberships)if(!validDepartments.has(item.departmentId))throw new TypeError('Select an active registered department.')
+    let changed=false
+    for(const current of existing){
+      const next=memberships.find(item=>item.departmentId===current.department_id)
+      const nextRole=next?.membershipRole??current.membership_role
+      const nextStatus=next?'active':'suspended'
+      if(current.membership_role===nextRole&&current.status===nextStatus)continue
+      const nextState={departmentId:current.department_id,membershipRole:nextRole,status:nextStatus}
+      db.prepare('UPDATE user_department_memberships SET membership_role=?,status=?,updated_at=? WHERE id=?').run(nextRole,nextStatus,now,current.id)
+      db.prepare('INSERT INTO department_membership_events(id,membership_id,actor_type,actor_id,action,previous_state_json,new_state_json,reason,occurred_at) VALUES(?,? ,\'human\',?,?,?,?,?,?)')
+        .run(randomUUID(),current.id,actorId,nextStatus==='active'?'membership_updated':'membership_suspended',JSON.stringify({departmentId:current.department_id,membershipRole:current.membership_role,status:current.status}),JSON.stringify(nextState),reason,now)
+      changed=true
+    }
+    for(const item of memberships)if(!existingByDepartment.has(item.departmentId)){
+      const membershipId=randomUUID()
+      db.prepare('INSERT INTO user_department_memberships(id,user_id,department_id,membership_role,status,granted_by,created_at,updated_at) VALUES(?,?,?,? ,\'active\',?,?,?)')
+        .run(membershipId,id,item.departmentId,item.membershipRole,actorId,now,now)
+      db.prepare('INSERT INTO department_membership_events(id,membership_id,actor_type,actor_id,action,previous_state_json,new_state_json,reason,occurred_at) VALUES(?,? ,\'human\',?,?,?, ?,?,?)')
+        .run(randomUUID(),membershipId,actorId,'membership_created',null,JSON.stringify({departmentId:item.departmentId,membershipRole:item.membershipRole,status:'active'}),reason,now)
+      changed=true
+    }
+    if(changed){
+      db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now,id)
+      db.prepare('INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
+        .run(randomUUID(),'human',actorId,'staff_department_memberships_updated','success',JSON.stringify({userId:id,reason,memberships}),now)
+    }
+    db.exec('COMMIT')
+  } catch(error) {db.exec('ROLLBACK');throw error}
+  return {userId:id,...listStaffDepartmentMemberships(id)}
+}
 export function setStaffAccountStatus(userId,status,reason,identity) {
   const id=required(userId,'Staff account ID',120),actorId=actor(identity),note=required(reason,'Account status reason',1000)
   if(!['active','disabled'].includes(status))throw new TypeError('Staff account status must be active or disabled.')
