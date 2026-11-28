@@ -18,6 +18,7 @@ type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' 
 type TaskEvent={id:string;action:string;previous_status:string|null;new_status:string;occurred_at:string;details:Record<string,unknown>}
 type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; assignment?: {assigneeType:string;assigneeId:string;assigneeName:string;assignedAt:string;reason:string}|null; events?:TaskEvent[]; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
 type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
+type AssistantProviderStatus={provider:string;model:string;configured:boolean;mode:string;message:string}
 type DashboardActivity = { id:string; source:string; eventType:string; reason:string; occurredAt:string; actorId:string }
 const taskTransitions: Record<TaskStatus, TaskStatus[]> = { queued: ['assigned', 'cancelled'], assigned: ['queued', 'running', 'awaiting_approval', 'blocked_human_intervention', 'cancelled'], running: ['verifying', 'awaiting_approval', 'blocked_human_intervention', 'failed', 'cancelled'], verifying: ['running', 'completed', 'awaiting_approval', 'blocked_human_intervention', 'failed'], completed: [], awaiting_approval: ['assigned', 'running', 'blocked_human_intervention', 'cancelled'], blocked_human_intervention: [], failed: ['queued', 'cancelled'], cancelled: [] }
 const taskStatusLabel = (status: TaskStatus) => status.replaceAll('_', ' ')
@@ -77,10 +78,11 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [query, setQuery] = useState('')
   const [command, setCommand] = useState('')
   const [messages, setMessages] = useState<AssistantMessage[]>([
-    { from: 'AI Personal Assistant', text: 'Welcome to Dreypella HQ. I am your executive coordination point. Messages are saved here; live AI reasoning and task execution are not connected yet.' },
+    { from: 'AI Personal Assistant', text: 'Welcome to Dreypella HQ. I am your executive coordination point. Messages are saved securely. The live AI provider will be shown here when configured.' },
   ])
   const [assistantSaving, setAssistantSaving] = useState(false)
   const [assistantError, setAssistantError] = useState('')
+  const [assistantProviderStatus,setAssistantProviderStatus]=useState<AssistantProviderStatus|null>(null)
   const [mobileMenu, setMobileMenu] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [organizationUnits, setOrganizationUnits] = useState<OrganizationUnit[]>([])
@@ -154,8 +156,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
       try {
         const response = await fetch('/api/assistant/messages', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         if (!response.ok) throw new Error(response.status === 401 ? 'Your session has expired.' : response.status === 403 ? 'The executive assistant is restricted to the Group CEO account.' : 'Assistant history could not be loaded.')
-        const data = await response.json() as { messages: { id: string; senderType: string; senderName: string; body: string; metadata: AssistantMessage['metadata'] }[] }
-        if (activeRequest) setMessages(data.messages.length ? data.messages.map(message => ({ id: message.id, from: message.senderName, text: message.body, metadata: message.metadata })) : [{ from: 'AI Personal Assistant', text: 'Your executive coordination workspace is ready. Submit an instruction to save it and receive a transparent routing suggestion.' }])
+        const data = await response.json() as { messages: { id: string; senderType: string; senderName: string; body: string; metadata: AssistantMessage['metadata'] }[]; providerStatus?:AssistantProviderStatus }
+        if (activeRequest) {setAssistantProviderStatus(data.providerStatus||null);setMessages(data.messages.length ? data.messages.map(message => ({ id: message.id, from: message.senderName, text: message.body, metadata: message.metadata })) : [{ from: 'AI Personal Assistant', text: 'Your executive coordination workspace is ready. Submit an instruction to save it and receive a response.' }])}}
       } catch (error) {
         if (activeRequest) setAssistantError(error instanceof Error ? error.message : 'Assistant history could not be loaded.')
       }
@@ -350,7 +352,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     try {
       const response = await fetch('/api/assistant/messages', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ message: command.trim() }) })
       if (!response.ok) throw new Error(response.status === 401 ? 'Your session has expired.' : response.status === 403 ? 'The executive assistant is restricted to the Group CEO account.' : 'Your instruction could not be saved.')
-      const data = await response.json() as { messages: { id: string; senderType: string; senderName: string; body: string; metadata: AssistantMessage['metadata'] }[] }
+      const data = await response.json() as { messages: { id: string; senderType: string; senderName: string; body: string; metadata: AssistantMessage['metadata'] }[]; providerStatus?:AssistantProviderStatus }
+      setAssistantProviderStatus(data.providerStatus||null)
       setMessages(data.messages.map(message => ({ id: message.id, from: message.senderName, text: message.body, metadata: message.metadata })))
       setCommand('')
     } catch (error) {
@@ -598,10 +601,10 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               <div className="eyebrow">EXECUTIVE INTELLIGENCE</div><h1>CEO Command Centre</h1><p className="page-subtitle">Your communication interface with the Dreypella AI Personal Assistant.</p>
               <div className="command-layout">
                 <div className="panel chat-panel">
-                  <div className="chat-header"><div className="coo-avatar">✳</div><div><strong>AI Personal Assistant</strong><span>Persistent command log · rule-based routing · live AI pending</span></div><span className="status-dot" /></div>
+                  <div className="chat-header"><div className="coo-avatar">✳</div><div><strong>AI Personal Assistant</strong><span>Persistent executive conversation · {assistantProviderStatus?.configured?'OpenAI '+assistantProviderStatus.model:'AI provider not configured'}</span></div><span className="status-dot" /></div>
                   <div className="chat-messages">{messages.map((message, index) => <div className={`message ${message.from === user.displayName ? 'ceo-message' : ''}`} key={message.id||index}><small>{message.from}</small><p>{message.text}</p>{message.metadata?.suggestedDepartment&&<><span className="assistant-suggestion">Suggested department: {message.metadata.suggestedDepartment} · {message.metadata.priority} priority · human review required</span>{user.permissions.some(permission=>permission==='tasks.create_all'||permission==='tasks.create')&&<button className="assistant-task-draft" onClick={()=>{const source=messages[index-1];const department=departments.find(item=>item.name===message.metadata?.suggestedDepartment);setNewTaskTitle((source?.text||'Executive task').slice(0,200));setNewTaskDescription(source?.text||'');setNewTaskDepartment(department?.id||'');setNewTaskPriority((message.metadata?.priority||'normal') as Task['priority']);setActive('Tasks & Projects')}}>Prepare task draft →</button>}</>}</div>)}</div>
                   {assistantError&&<p className="task-error" role="alert">{assistantError}</p>}<div className="chat-input"><textarea value={command} disabled={assistantSaving} onChange={e => setCommand(e.target.value)} placeholder="Give your executive team an instruction..." onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendCommand() } }} /><button disabled={assistantSaving||!command.trim()} onClick={()=>void sendCommand()}>{assistantSaving?'Saving…':'Send ↑'}</button></div>
-                  <small className="chat-disclaimer">Instructions are saved to the HQ database. Routing suggestions use transparent keyword rules; no AI model is connected and no task is assigned or executed.</small>
+                  <small className="chat-disclaimer">{assistantProviderStatus?.message||'Checking AI provider configuration…'} No external task, financial, legal, HR or company action is executed automatically; human approval remains required.</small>
                 </div>
                 <div className="panel command-side"><h3>CEO command examples</h3>{['Prepare a growth strategy for Dreypella Campus.','Identify new revenue opportunities.','Review our marketing priorities.','Prepare a weekly executive report.'].map(example => <button key={example} onClick={() => setCommand(example)}>{example} <span>↗</span></button>)}</div>
               </div>
