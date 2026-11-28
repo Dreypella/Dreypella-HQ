@@ -117,6 +117,23 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 200)
     assert.equal((await response.json()).authenticated, true)
 
+    response = await request('/api/auth/login', json('POST', { email: founderEmail, password: founderPassword }))
+    assert.equal(response.status, 200, 'Protected Founder Authority must be able to authenticate separately')
+    const founderCookie = response.headers.get('set-cookie').split(';')[0]
+    response = await request('/api/auth/session', { headers: { Cookie: founderCookie } })
+    assert.equal(response.status, 200)
+    const founderSession = (await response.json()).user
+    assert.ok(founderSession.roles.includes('Founder Authority'))
+    assert.ok(!founderSession.roles.includes('Group CEO'))
+    response = await request('/api/hq/audit', { headers: { Cookie: founderCookie } })
+    assert.equal(response.status, 200, 'Founder Authority must have read-only governance oversight')
+    response = await request('/api/workspaces/finance/records', json('POST', { title: 'Founder must not create operational records.' }, founderCookie))
+    assert.equal(response.status, 403, 'Founder Authority must not receive operational write permissions')
+    response = await request('/api/assistant/messages', { headers: { Cookie: founderCookie } })
+    assert.equal(response.status, 403, 'Founder Authority must not impersonate the CEO command centre')
+    response = await request('/api/auth/logout', json('POST', {}, founderCookie))
+    assert.equal(response.status, 200)
+
     response = await request('/api/tasks', json('POST', {
       title: 'Isolated API integration task',
       department: 'Executive Office',
