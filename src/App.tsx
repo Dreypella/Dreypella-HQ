@@ -48,6 +48,31 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [workforce, setWorkforce] = useState<WorkforcePosition[]>([])
   const [registryLoading, setRegistryLoading] = useState(true)
   const [registryError, setRegistryError] = useState('')
+  const [pendingApprovals, setPendingApprovals] = useState(0)
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
+
+  useEffect(() => {
+    let activeRequest = true
+    async function loadGovernanceCounts() {
+      try {
+        const [approvalResponse, notificationResponse] = await Promise.all([
+          fetch('/api/hq/approvals?status=pending', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+          fetch('/api/hq/notifications?unread=true', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+        ])
+        if (!approvalResponse.ok || !notificationResponse.ok) return
+        const approvalData = await approvalResponse.json() as { approvals: unknown[] }
+        const notificationData = await notificationResponse.json() as { notifications: unknown[] }
+        if (activeRequest) {
+          setPendingApprovals(approvalData.approvals.length)
+          setUnreadNotifications(notificationData.notifications.length)
+        }
+      } catch {
+        // Dashboard counts remain unavailable rather than displaying invented values.
+      }
+    }
+    void loadGovernanceCounts()
+    return () => { activeRequest = false }
+  }, [])
 
   useEffect(() => {
     let activeRequest = true
@@ -172,7 +197,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           <div className="breadcrumb">Dreypella Group <span>/</span> <strong>{pageTitle()}</strong></div>
           <div className="top-actions">
             <span className="environment"><i /> DEVELOPMENT</span>
-            <button className="notification" title="Notifications" onClick={() => setActive("Notifications")}>♧</button>
+            <button className="notification" title="Notifications" onClick={() => setActive("Notifications")}>♧{unreadNotifications > 0 && <span className="notification-count">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}</button>
             <div className="top-avatar">{initials}</div>
           </div>
         </header>
@@ -209,7 +234,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 <div className="stat-card"><div className="stat-top"><span>Business divisions</span><b>▣</b></div><strong>06</strong><small>Defined divisions</small></div>
                 <div className="stat-card"><div className="stat-top"><span>AI executive roles</span><b>✳</b></div><strong>{workforce.length.toString().padStart(2, '0')}</strong><small>Proposed positions</small></div>
                 <div className="stat-card"><div className="stat-top"><span>Project tasks</span><b>☷</b></div><strong>{tasks.length.toString().padStart(2, '0')}</strong><small>{completed} completed in this prototype</small></div>
-                <div className="stat-card"><div className="stat-top"><span>Pending approvals</span><b>✓</b></div><strong>00</strong><small>No live approvals connected</small></div>
+                <div className="stat-card"><div className="stat-top"><span>Pending approvals</span><b>✓</b></div><strong>{pendingApprovals.toString().padStart(2, '0')}</strong><small>Awaiting human decision</small></div>
               </div>
 
               <div className="dashboard-grid">
