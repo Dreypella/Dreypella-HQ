@@ -1,4 +1,4 @@
-import { login, logout } from '../auth/auth-service.js'
+import { changePassword, login, logout } from '../auth/auth-service.js'
 import { authenticateSession } from '../auth/session-service.js'
 import { sendJson } from '../services/http-response.js'
 import {
@@ -270,6 +270,21 @@ export async function handleApiRequest(req, res, url) {
 
   if (url.pathname === '/api/auth/session' && req.method === 'GET') {
     return handleSession(req, res)
+  }
+
+  if (url.pathname === '/api/auth/change-password' && req.method === 'POST') {
+    if (!isSameOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin request blocked.' })
+    const token = getSessionToken(req)
+    const identity = token ? authenticateSession(token) : null
+    if (!identity) return sendJson(res, 401, { error: 'Authentication required.' })
+    let body
+    try { body = await readJsonBody(req) }
+    catch (error) { return sendJson(res, error.status || 400, { error: error.message }) }
+    try { return sendJson(res, 200, changePassword(body, identity)) }
+    catch (error) {
+      if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
+      throw error
+    }
   }
 
   if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
