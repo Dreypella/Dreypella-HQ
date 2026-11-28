@@ -253,6 +253,33 @@ export function resolveIntervention(interventionId, resolutionNote, actor, ident
   return readIntervention(id)
 }
 
+export function cancelIntervention(interventionId,cancellationReason,actor,identity) {
+  const id=requiredText(interventionId,'Intervention ID',120)
+  const reason=requiredText(cancellationReason,'Cancellation reason',2000)
+  const human=validateActor(actor,true),db=getDatabase(),now=new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const intervention=db.prepare('SELECT * FROM human_interventions WHERE id=?').get(id)
+    if(!intervention)throw new Error('Intervention not found.')
+    if(!['open','in_progress'].includes(intervention.status))throw new Error('Only an open intervention can be cancelled.')
+    const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(intervention.task_id)
+    if(!task||task.status!=='blocked_human_intervention')throw new Error('The associated task is not blocked by human intervention.')
+    assertCanUpdateTask(task,identity)
+    db.prepare("UPDATE human_interventions SET status='cancelled',resolution_note=? WHERE id=?").run(reason,id)
+    db.prepare("UPDATE tasks SET status='cancelled',updated_at=? WHERE id=?").run(now,task.id)
+    recordEvent(db,task.id,human,'human_intervention_cancelled',task.status,'cancelled',{interventionId:id,cancellationReason:reason})
+    for(const recipient of new Set([task.created_by,intervention.assigned_to].filter(userId=>userId&&userId!==human.id))){
+      db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(randomUUID(),recipient,'human_intervention','Intervention cancelled','The task '+task.title+' and its human intervention were cancelled. Reason: '+reason,'intervention',id,now)
+    }
+    db.exec('COMMIT')
+  } catch(error) {
+    try { db.exec('ROLLBACK') } catch(rollbackError) { console.error('[human-intervention] cancellation rollback failed',rollbackError) }
+    throw error
+  }
+  return getIntervention(id,identity)
+}
+
 function readIntervention(id) {
   return getDatabase().prepare(`SELECT i.*,t.title AS task_title,t.department AS task_department,t.status AS task_status,assigned_user.display_name AS assigned_to_name
     FROM human_interventions i JOIN tasks t ON t.id=i.task_id LEFT JOIN users assigned_user ON assigned_user.id=i.assigned_to WHERE i.id=?`).get(id)??null
