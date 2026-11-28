@@ -295,6 +295,8 @@ test('isolated task API integration', async () => {
     response=await request('/api/interventions/'+intervention.id+'/assign',json('POST',{assignedTo:managedStaff.id},cookie))
     assert.equal(response.status,200)
     assert.equal((await response.json()).intervention.assigned_to,managedStaff.id)
+    response=await request('/api/hq/notifications',{headers:{Cookie:managedStaffCookie}})
+    assert.ok((await response.json()).notifications.some(item=>item.category==='human_intervention'&&item.targetId===intervention.id),'Intervention assignment must notify the responsible officer')
     response=await request('/api/interventions/'+intervention.id+'/resolve',json('POST',{resolutionNote:'The approval was reviewed and confirmed by the responsible officer.'},cookie))
     const interventionResolutionResult=await response.json()
     assert.equal(response.status,200,'Intervention resolution failed: '+JSON.stringify(interventionResolutionResult))
