@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase } from '../database/connection.js'
-import { assertCanUpdateTask } from './task-access-service.js'
 import {
   assertCanCreateTask,
   assertCanReadTask,
