@@ -400,6 +400,8 @@ test('isolated task API integration', async () => {
     response = await request('/api/workspaces/finance/records/' + financeRecord.id + '/events', { headers: { Cookie: cookie } })
     assert.equal(response.status, 200)
     assert.ok((await response.json()).events.some(event => event.eventType === 'record_created'), 'Record history must include its creation event')
+    response = await request('/api/workspaces/finance/records/' + financeRecord.id + '/events', { headers: { Cookie: readerCookie } })
+    assert.equal(response.status, 403, 'Task read access must not grant HQ record history access')
 
     response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
       status: 'in_progress',
