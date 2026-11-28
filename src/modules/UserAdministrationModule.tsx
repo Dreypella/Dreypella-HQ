@@ -1,6 +1,5 @@
 import { useCallback,useEffect,useMemo,useState } from 'react'
 import type { FormEvent } from 'react'
-import type { AuthenticatedUser } from '../auth/types'
 import './UserAdministrationModule.css'
 
 type StaffUser={id:string;email:string;displayName:string;status:string;mustChangePassword:boolean;roles:string[];protected:boolean;directPermissions:string[]}
@@ -11,7 +10,7 @@ async function request<T>(url:string,options?:RequestInit):Promise<T>{
  return response.json() as Promise<T>
 }
 const permissionLabel=(id:string)=>id.split('.').join(' · ').replaceAll('_',' ')
-export default function UserAdministrationModule({user}:{user:AuthenticatedUser}){
+export default function UserAdministrationModule(){
  const [users,setUsers]=useState<StaffUser[]>([]),[permissions,setPermissions]=useState<Permission[]>([])
  const [selectedId,setSelectedId]=useState(''),[selectedPermissions,setSelectedPermissions]=useState<string[]>([])
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
