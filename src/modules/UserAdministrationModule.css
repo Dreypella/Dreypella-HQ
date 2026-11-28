@@ -17,3 +17,4 @@
 .user-admin-membership-row label strong{font-size:10px;color:#34415a}
 .user-admin-membership-row label small{font-size:9px;color:#8590a3}
 @media(max-width:560px){.user-admin-membership-row{grid-template-columns:1fr}.user-admin-membership-row select{width:100%}}
+.user-admin-password-reset{border-top:1px solid #e8ebf1;margin-top:20px;padding-top:12px;display:grid;gap:8px}.user-admin-password-reset>label{display:grid;gap:6px}.user-admin-password-reset>button{justify-self:start;background:#59677f}
