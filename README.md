@@ -7,7 +7,7 @@ Dreypella HQ is the headquarters operating platform for the Dreypella Group. The
 - Session authentication, password hashing, login throttling and security event history.
 - Organisation registry, department membership and workforce position approvals.
 - Workforce posts and appointments with approval and active-identity checks.
-- Task creation, scoped human task access, status transitions and immutable task events.
+- Task creation with due dates, scoped human task access, status filtering, full on-demand task event history, mandatory reasons for every status transition and immutable task events.
 - Fourteen persistent operating workspaces covering Executive Office, Finance, Sales & CRM, Marketing, HR, Projects, Research, Reports, Company Memory, Investment, Legal & Compliance, Business Divisions, Operations and Customer Relations. Each workspace supports module-specific metadata fields, input validation, record search, filtered CSV export, immutable per-record event history, status controls and approval links.
 - Immutable workspace and workforce event history, linked approval requests that lock records pending human decisions, mandatory reasoned status changes, personal notifications, searchable governance/security/workforce audit history and a persistent CEO assistant command log with transparent deterministic department suggestions.
 - AI employee identity registration, inactive by default, with supervised/assisted/bounded policy drafts, module allowlists, tool allowlists, server-side provider-secret variable references and reasoned CEO policy review. Approving a policy never activates an AI identity.
