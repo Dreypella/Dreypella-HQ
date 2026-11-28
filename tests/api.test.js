@@ -359,6 +359,19 @@ test('isolated task API integration', async () => {
     }, cookie))
     assert.equal(response.status, 201, 'An active AI employee may receive an approved post')
 
+    const activeAppointment = (await response.json()).appointment
+    response = await request('/api/workforce/appointments/' + activeAppointment.id + '/end', json('POST', {
+      reason: 'The temporary test appointment has concluded.',
+    }, cookie))
+    assert.equal(response.status, 200, 'An authorised officer may end an active appointment with a reason')
+    assert.equal((await response.json()).appointment.status, 'ended')
+    response = await request('/api/workforce/posts', { headers: { Cookie: cookie } })
+    assert.equal((await response.json()).posts.find(post => post.id === cooPost.id).status, 'vacant', 'Ending an appointment must return the post to vacancy')
+    response = await request('/api/workforce/appointments/' + activeAppointment.id + '/end', json('POST', {
+      reason: 'A second end operation must be blocked.',
+    }, cookie))
+    assert.equal(response.status, 400, 'An ended appointment cannot be ended again')
+
     db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
     const approvalEvent = db.prepare(`
       SELECT actor_id, reason, subject_type, event_type
