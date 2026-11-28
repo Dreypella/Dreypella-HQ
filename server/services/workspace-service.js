@@ -41,6 +41,10 @@ function recordEvent(db,itemId,actor,eventType,previousState,newState,reason='')
   db.prepare('INSERT INTO hq_work_item_events(id,work_item_id,actor_id,event_type,previous_state_json,new_state_json,reason,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
     .run(randomUUID(),itemId,actor,eventType,previousState===null?null:JSON.stringify(previousState),JSON.stringify(newState),reason,new Date().toISOString())
 }
+function recordGovernanceEvent(db,subjectType,subjectId,actor,eventType,details,occurredAt) {
+  db.prepare('INSERT INTO hq_governance_events(id,subject_type,subject_id,actor_id,event_type,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
+    .run(randomUUID(),subjectType,subjectId,actor,eventType,JSON.stringify(details),occurredAt)
+}
 function mapRecord(row) {
   const {payload_json,...rest}=row
   return {...rest,payload:JSON.parse(payload_json)}
@@ -109,6 +113,7 @@ export function createHqApproval(input,identity) {
     if(workItemId&&!db.prepare('SELECT id FROM hq_work_items WHERE id=? AND module_key=?').get(workItemId,moduleKey)) throw new TypeError('The linked work item does not exist in this module.')
     db.prepare("INSERT INTO hq_approval_requests(id,module_key,work_item_id,action_description,risk_level,requested_by,status,created_at) VALUES(?,?,?,?,?,?,'pending',?)")
       .run(id,moduleKey,workItemId,description,riskLevel,actor,now)
+    recordGovernanceEvent(db,'approval',id,actor,'approval_requested',{moduleKey,workItemId,description,riskLevel},now)
     notifyCeos(db,'approval_requested','Human approval required',description,'approval',id)
     return db.prepare('SELECT id,module_key AS moduleKey,work_item_id AS workItemId,action_description AS actionDescription,risk_level AS riskLevel,requested_by AS requestedBy,status,created_at AS createdAt FROM hq_approval_requests WHERE id=?').get(id)
   })
@@ -131,7 +136,9 @@ export function decideHqApproval(approvalId,decision,reason,identity) {
     if(!approval) throw new Error('HQ approval request not found.')
     if(approval.status!=='pending') throw new TypeError('This approval request has already been decided.')
     if(approval.requested_by===actor) throw new TypeError('The requester cannot approve their own request.')
-    db.prepare("UPDATE hq_approval_requests SET status=?,decision_reason=?,reviewed_by=?,reviewed_at=? WHERE id=? AND status='pending'").run(decision,note,actor,now,id)
+    const changed=db.prepare("UPDATE hq_approval_requests SET status=?,decision_reason=?,reviewed_by=?,reviewed_at=? WHERE id=? AND status='pending'").run(decision,note,actor,now,id)
+    if(!changed.changes) throw new TypeError('This approval request has already been decided.')
+    recordGovernanceEvent(db,'approval',id,actor,'approval_'+decision,{moduleKey:approval.module_key,reason:note,requestedBy:approval.requested_by},now)
     if(approval.work_item_id){
       const current=db.prepare('SELECT status FROM hq_work_items WHERE id=?').get(approval.work_item_id)
       if(current?.status==='awaiting_approval'){
@@ -157,6 +164,7 @@ export function markHqNotificationRead(notificationId,identity) {
 export function listHqAuditEvents(limit=100) {
   const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,200)):100
   return getDatabase().prepare(`SELECT id,'work_item' AS source,work_item_id AS subjectId,actor_id AS actorId,event_type AS eventType,reason,occurred_at AS occurredAt FROM hq_work_item_events
+    UNION ALL SELECT id,'governance' AS source,subject_id AS subjectId,actor_id AS actorId,event_type AS eventType,details_json AS reason,occurred_at AS occurredAt FROM hq_governance_events
     UNION ALL SELECT id,'security' AS source,event_type AS subjectId,COALESCE(actor_id,'') AS actorId,outcome AS eventType,details_json AS reason,occurred_at AS occurredAt FROM security_events
     ORDER BY occurredAt DESC LIMIT ?`).all(safeLimit)
 }
@@ -181,6 +189,7 @@ export function createAiEmployee(input,identity) {
   const actor=actorId(identity),id=randomUUID(),now=new Date().toISOString(),db=getDatabase()
   db.prepare("INSERT INTO ai_employees(id,employee_code,display_name,department,role_title,role_id,status,created_at,updated_at) VALUES(?,?,?,?,?,'ai_employee','inactive',?,?)")
     .run(id,employeeCode,displayName,department,roleTitle,now,now)
+  recordGovernanceEvent(db,'ai_employee',id,actor,'ai_employee_created',{employeeCode,displayName,department,roleTitle,status:'inactive'},now)
   notifyCeos(db,'ai_workforce','AI employee identity created',displayName+' is registered as inactive. Configure and review its policy before activation.','ai_employee',id)
   return {id,employeeCode,displayName,department,roleTitle,status:'inactive',createdAt:now,createdBy:actor}
 }
@@ -202,6 +211,8 @@ export function saveAiAgentPolicy(input,identity) {
       approval_boundaries_json=excluded.approval_boundaries_json,provider_key_name=excluded.provider_key_name,
       status='draft',updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
       .run(id,employeeId,autonomyLevel,JSON.stringify(allowedModules),JSON.stringify(allowedTools),JSON.stringify(BOUNDARIES),providerKeyName,actor,now,now)
-    return db.prepare('SELECT id,employee_id AS employeeId,autonomy_level AS autonomyLevel,status,updated_at AS updatedAt FROM ai_agent_policies WHERE employee_id=?').get(employeeId)
+    const policy=db.prepare('SELECT id,employee_id AS employeeId,autonomy_level AS autonomyLevel,status,updated_at AS updatedAt FROM ai_agent_policies WHERE employee_id=?').get(employeeId)
+    recordGovernanceEvent(db,'ai_policy',policy.id,actor,'ai_policy_saved',{employeeId,autonomyLevel,allowedModules,allowedTools,providerKeyName,status:'draft'},now)
+    return policy
   })
 }
