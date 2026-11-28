@@ -75,6 +75,19 @@ Copy `.env.example` to a protected server-side file such as `/etc/dreypella-hq/p
 
 The assistant sends its recent conversation context to the OpenAI Responses API with response storage disabled. Do not enter passwords, API keys, or information that the organisation is not authorised to send to its chosen provider. Configure data handling and billing limits in the provider account before enabling the key. Set `PORT` to the hosting platform's assigned port and `DREYPELLA_DATA_DIR` to a persistent private data volume. Place the service behind an HTTPS reverse proxy or hosting platform TLS termination; production mode sets the Secure cookie attribute. If the proxy forwards client IP addresses, set `DREYPELLA_TRUST_PROXY=true` only when that trusted proxy overwrites `X-Forwarded-For`; otherwise leave it unset so forwarded headers cannot be spoofed. Do not expose the service over public plain HTTP. Keep the SQLite volume private and backed up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
 
+### Render deployment
+
+A Render Blueprint is included in `render.yaml`. It defines a Docker web service, persistent disk mounted at `/data`, health check, server-side AI settings and manual deployment control (`autoDeploy: false`).
+
+1. Connect the GitHub repository to Render and select the reviewed release branch.
+2. Create the service from the Blueprint and review the service plan and persistent-disk cost before confirming.
+3. Add `OPENAI_API_KEY` as a protected secret in the Render environment settings. Do not paste it into GitHub or ChatGPT.
+4. Configure a separate off-site backup destination and test the restore procedure.
+5. Bootstrap the CEO and Founder Authority accounts only after the first healthy deployment.
+6. Keep automatic deployments disabled until a release process and rollback owner are established.
+
+The Blueprint does not deploy by itself. A Render account connection, service creation, billing approval and API secret are still required.
+
 ### Docker deployment
 
 Build the production image and run it with a persistent named data volume:
