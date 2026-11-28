@@ -239,7 +239,8 @@ async function handleProtectedWrite(req, res, permission, write, successStatus =
   }
 
   try {
-    return sendJson(res, successStatus, write(body, identity))
+    const result=await write(body,identity)
+    return sendJson(res, successStatus, result)
   } catch (error) {
     if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: error.message })
