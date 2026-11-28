@@ -1,7 +1,7 @@
 .hq-shell{min-height:100vh;background:#f5f6fa;color:#182033;display:flex;font-size:14px}
 .sidebar{width:258px;background:#081b5a;color:#fff;position:fixed;inset:0 auto 0 0;z-index:20;display:flex;flex-direction:column;padding:24px 16px 16px;box-sizing:border-box}
 .brand{height:53px;display:flex;align-items:center;gap:11px;padding:0 7px 22px;border-bottom:1px solid #ffffff20}
-.brand-symbol{height:37px;width:37px;border:1.5px solid #e31b23;border-radius:11px;display:grid;place-items:center;font-size:24px;font-weight:900;color:white}
+
 .brand strong{font-size:17px;letter-spacing:1.5px;display:block}.brand span{font-size:9px;letter-spacing:1.5px;color:#aab9df;display:block;margin-top:3px}
 .profile{margin:20px 3px 22px;background:#ffffff12;border:1px solid #ffffff15;border-radius:10px;padding:12px;display:flex;align-items:center;gap:10px;position:relative}
 .avatar,.top-avatar{height:34px;width:34px;border-radius:50%;display:grid;place-items:center;background:#e31b23;color:#fff;font-size:10px;font-weight:800}
