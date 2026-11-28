@@ -236,7 +236,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status,403,'Staff must not access user administration')
     response=await request('/api/workspaces/finance/records',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,403,'Staff must not access workspaces without an explicit grant')
-    response=await request('/api/admin/users/'+managedStaff.id+'/permissions',json('PUT',{permissions:['tasks.read','workspace.read'],reason:'Assigned finance and task visibility for the staff member.'},cookie))
+    response=await request('/api/admin/users/'+managedStaff.id+'/permissions',json('PUT',{permissions:['tasks.read','workspace.read','hq.notifications.read'],reason:'Assigned finance and task visibility for the staff member.'},cookie))
     assert.equal(response.status,200)
     response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,401,'Permission changes must revoke existing staff sessions')
@@ -265,6 +265,18 @@ test('isolated task API integration', async () => {
     }
     const financeTask = await createAsCeo('Finance-only task', 'finance-accounting')
     const executiveTask = await createAsCeo('Executive-only task', 'executive-office')
+    const assignmentTask = await createAsCeo('Finance staff assignment task', 'finance-accounting')
+    response=await request('/api/tasks/'+assignmentTask.id+'/assignees',{headers:{Cookie}})
+    assert.equal(response.status,200)
+    assert.ok((await response.json()).assignees.some(item=>item.id===managedStaff.id),'Only active department staff should be eligible assignees')
+    response=await request('/api/tasks/'+assignmentTask.id+'/assignment',json('POST',{assigneeId:managedStaff.id,reason:'Assign this finance review to the department member.'},cookie))
+    assert.equal(response.status,200)
+    const assignedTask=(await response.json()).task
+    assert.equal(assignedTask.status,'assigned')
+    assert.equal(assignedTask.assignment.assigneeId,managedStaff.id)
+    response=await request('/api/hq/notifications',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,200)
+    assert.ok((await response.json()).notifications.some(item=>item.category==='task_assignment'&&item.targetId===assignmentTask.id),'Task assignment must notify the assignee')
     response=await request('/api/tasks',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,200)
     const scopedStaffTasks=(await response.json()).tasks
