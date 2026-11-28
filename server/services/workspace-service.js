@@ -298,7 +298,7 @@ export function submitAssistantInstruction(input,identity) {
     const response=suggestion.suggestedDepartment
       ? 'I have recorded your instruction and prepared a possible routing suggestion for '+suggestion.suggestedDepartment+'. This is a deterministic keyword suggestion, not an AI-generated decision. The live AI model and task-routing integrations are not connected, so nothing has been assigned or executed.'
       : 'I have recorded your instruction. I could not confidently identify one responsible department using the current routing rules. The live AI model and task-routing integrations are not connected, so nothing has been assigned or executed. Please review the instruction and choose the responsible department manually.'
-    db.prepare("INSERT INTO hq_assistant_messages(id,conversation_id,sender_type,actor_id,body,metadata_json,created_at) VALUES(?,?,'human',?,'{}',?)")
+    db.prepare("INSERT INTO hq_assistant_messages(id,conversation_id,sender_type,actor_id,body,metadata_json,created_at) VALUES(?,?,'human',?,?,'{}',?)")
       .run(humanMessageId,conversationId,actor,body,now)
     db.prepare("INSERT INTO hq_assistant_messages(id,conversation_id,sender_type,actor_id,body,metadata_json,created_at) VALUES(?,?,'assistant',NULL,?,?,?)")
       .run(assistantMessageId,conversationId,response,JSON.stringify(suggestion),now)
