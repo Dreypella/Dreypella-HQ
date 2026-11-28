@@ -1,4 +1,5 @@
 import { changePassword, login, logout } from '../auth/auth-service.js'
+import { createStaffAccount, listAssignablePermissions, listManagedUsers, setStaffAccountStatus, updateStaffPermissions } from '../services/user-admin-service.js'
 import { authenticateSession } from '../auth/session-service.js'
 import { sendJson } from '../services/http-response.js'
 import {
@@ -201,7 +202,7 @@ function handleProtectedRead(req, res, permission, read) {
     return sendJson(res, 200, payload)
   } catch (error) {
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: 'Task not found.' })
-    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found.", "Staff account not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
     if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
 
     if (error.message === 'Permission denied.') return sendJson(res, 403, { error: 'Permission denied.' })
@@ -424,6 +425,28 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='POST') return handleProtectedWrite(req,res,'ai.policies.manage',(body,identity)=>({policy:saveAiAgentPolicy(body,identity)}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
+  if(url.pathname==='/api/admin/users') {
+    if(req.method==='GET') return handleProtectedRead(req,res,'users.manage',()=>({users:listManagedUsers()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({user:createStaffAccount(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/admin/permissions') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,'roles.manage',()=>({permissions:listAssignablePermissions()}))
+  }
+  const adminPermissionsMatch=url.pathname.match(/^\\/api\\/admin\\/users\\/([^/]+)\\/permissions$/)
+  if(adminPermissionsMatch) {
+    if(req.method!=='PUT'){res.setHeader('Allow','PUT');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(adminPermissionsMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    return handleProtectedWrite(req,res,'roles.manage',(body,identity)=>({user:updateStaffPermissions(id,body,identity)}))
+  }
+  const adminStatusMatch=url.pathname.match(/^\\/api\\/admin\\/users\\/([^/]+)\\/status$/)
+  if(adminStatusMatch) {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(adminStatusMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({user:setStaffAccountStatus(id,body.status,body.reason,identity)}))
+  }
+
   if(url.pathname==='/api/assistant/messages') {
     if(req.method==='GET') return handleProtectedRead(req,res,'assistant.use',identity=>({messages:listAssistantMessages(identity)}))
     if(req.method==='POST') return handleProtectedWrite(req,res,'assistant.use',(body,identity)=>submitAssistantInstruction(body,identity),201)
