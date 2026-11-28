@@ -435,7 +435,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           )}
 
           {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Approvals','Notifications','Audit & Governance'].includes(active)) && (
-            <WorkspaceModule active={active} user={user} />
+            <WorkspaceModule key={active} active={active} user={user} />
           )}
 
           {active !== 'CEO Dashboard' && !['CEO Command Centre', 'Executive Office', 'AI Workforce', 'Departments', 'Business Divisions', 'Tasks & Projects', 'Investment Intelligence', 'Legal & Compliance', 'Finance', 'Sales & CRM', 'Marketing', 'Human Resources', 'Research Centre', 'Company Reports', 'Company Memory', 'Operations', 'Customer Relations', 'Approvals', 'Notifications', 'Audit & Governance'].includes(active) && (
