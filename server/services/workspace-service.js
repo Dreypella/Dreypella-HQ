@@ -290,7 +290,7 @@ export function listAssistantMessages(identity,limit=100) {
 }
 export function submitAssistantInstruction(input,identity) {
   const actor=actorId(identity),body=requiredText(input.message,'Instruction',10000),db=getDatabase(),now=new Date().toISOString()
-  return transaction(db,()=>{
+  const result=transaction(db,()=>{
     const conversationId=getOrCreateAssistantConversation(db,actor,now)
     const humanMessageId=randomUUID(),assistantMessageId=randomUUID()
     const suggestion=classifyAssistantInstruction(body)
@@ -304,6 +304,7 @@ export function submitAssistantInstruction(input,identity) {
     db.prepare('UPDATE hq_assistant_conversations SET updated_at=? WHERE id=?').run(now,conversationId)
     db.prepare('INSERT INTO hq_assistant_events(id,conversation_id,actor_id,event_type,details_json,occurred_at) VALUES(?,?,?,?,?,?)')
       .run(randomUUID(),conversationId,actor,'instruction_recorded',JSON.stringify({humanMessageId,assistantMessageId,suggestion}),now)
-    return {messages:listAssistantMessages(identity),suggestion}
+    return {suggestion}
   })
+  return {...result,messages:listAssistantMessages(identity)}
 }
