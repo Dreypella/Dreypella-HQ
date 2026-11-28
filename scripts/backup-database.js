@@ -1,5 +1,4 @@
 import { access, chmod, mkdir } from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import { closeDatabase, DATA_DIRECTORY, getDatabase, initializeDatabase } from '../server/database/connection.js'
 
