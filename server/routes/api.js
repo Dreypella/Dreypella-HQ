@@ -566,13 +566,14 @@ export async function handleApiRequest(req, res, url) {
     }
     return handleProtectedWrite(req, res, ['tasks.update_assigned', 'tasks.update_department', 'tasks.update_all'], (body, identity) => {
       if (typeof body.status !== 'string') throw new TypeError('A task status is required.')
+      if (typeof body.reason !== 'string' || !body.reason.trim()) throw new TypeError('A reason is required for every task status change.')
       return {
         task: transitionTask(
           taskId,
           body.status,
           { type: 'human', id: identity.user.id },
           identity,
-          body.details ?? {},
+          { ...(body.details ?? {}), reason: body.reason },
         ),
       }
     })
