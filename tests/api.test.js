@@ -397,6 +397,9 @@ test('isolated task API integration', async () => {
     assert.equal(financeRecord.createdBy, userId)
     assert.equal(financeRecord.payload.amount, '15000.50')
     assert.equal(financeRecord.payload.currency, 'NGN')
+    response = await request('/api/workspaces/finance/records/' + financeRecord.id + '/events', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    assert.ok((await response.json()).events.some(event => event.eventType === 'record_created'), 'Record history must include its creation event')
 
     response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
       status: 'in_progress',
