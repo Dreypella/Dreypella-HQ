@@ -26,7 +26,7 @@ test('isolated task API integration', async () => {
 
     child = spawn(process.execPath, ['server/index.js'], {
       cwd: process.cwd(),
-      env: { ...process.env, PORT: String(port), DREYPELLA_DATA_DIR: dataDir },
+      env: { ...process.env, PORT: String(port), DREYPELLA_DATA_DIR: dataDir, DREYPELLA_COOKIE_SECURE: 'true' },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.stdout.on('data', chunk => { output += chunk })
@@ -111,6 +111,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 200, 'Temporary test account login must succeed')
     const setCookie = response.headers.get('set-cookie')
     assert.ok(setCookie, 'Login must issue a session cookie')
+    assert.match(setCookie, /;\s*Secure(?:;|$)/i, 'Secure cookies must be available when production TLS is configured')
     const cookie = setCookie.split(';')[0]
 
     response = await request('/api/auth/session', { headers: { Cookie: cookie } })
