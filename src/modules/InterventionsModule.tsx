@@ -31,7 +31,7 @@ export default function InterventionsModule({user}:{user:AuthenticatedUser}){
   }catch(e){setError(e instanceof Error?e.message:'Human interventions could not be loaded.')}
   finally{setLoading(false)}
  },[status,canReadTasks,taskId])
- useEffect(()=>{void load()},[load])
+ useEffect(()=>{const timer=window.setTimeout(()=>{void load()},0);return()=>window.clearTimeout(timer)},[load])
  async function create(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(!taskId||!blocker.trim()||!actionRequired.trim()||saving)return
   setSaving(true);setError('');setNotice('')
