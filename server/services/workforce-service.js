@@ -156,9 +156,16 @@ export function createWorkforcePost(input, identity) {
   const now = new Date().toISOString()
 
   transaction(db, () => {
-    const position = db.prepare('SELECT status FROM workforce_positions WHERE id = ?').get(positionId)
+    const position = db.prepare(`
+      SELECT wp.status, r.decision AS reviewDecision
+      FROM workforce_positions wp
+      LEFT JOIN workforce_position_reviews r ON r.position_id = wp.id
+      WHERE wp.id = ?
+    `).get(positionId)
     if (!position) throw new Error('Workforce position not found.')
-    if (position.status !== 'approved') throw new TypeError('Only approved workforce positions can have authorised posts.')
+    if (position.status !== 'approved' || position.reviewDecision !== 'approved') {
+      throw new TypeError('Only positions with an approved catalogue status and recorded human approval can have authorised posts.')
+    }
     const unit = db.prepare('SELECT status FROM organization_units WHERE id = ?').get(organizationUnitId)
     if (!unit) throw new Error('Organisation unit not found.')
     if (unit.status !== 'active') throw new TypeError('The organisation unit must be active.')
@@ -206,20 +213,24 @@ export function createWorkforceAppointment(input, identity) {
     if (employeeType === 'human' && employee.status !== 'active') {
       throw new TypeError('Only active human users can receive appointments.')
     }
-    if (employeeType === 'ai_employee' && employee.status === 'suspended') {
-      throw new TypeError('A suspended AI employee cannot receive an appointment.')
+    if (employeeType === 'ai_employee' && employee.status !== 'active') {
+      throw new TypeError('Only active AI employees can receive appointments.')
     }
 
     const post = db.prepare(`
-      SELECT p.status, wp.status AS positionStatus, u.status AS unitStatus
+      SELECT p.status, wp.status AS positionStatus,
+        r.decision AS positionReviewDecision, u.status AS unitStatus
       FROM workforce_posts p
       JOIN workforce_positions wp ON wp.id = p.position_id
+      LEFT JOIN workforce_position_reviews r ON r.position_id = wp.id
       JOIN organization_units u ON u.id = p.organization_unit_id
       WHERE p.id = ?
     `).get(postId)
     if (!post) throw new Error('Workforce post not found.')
     if (post.status !== 'vacant') throw new TypeError('The post is not vacant.')
-    if (post.positionStatus !== 'approved') throw new TypeError('The workforce position is not approved.')
+    if (post.positionStatus !== 'approved' || post.positionReviewDecision !== 'approved') {
+      throw new TypeError('The workforce position does not have a recorded human approval.')
+    }
     if (post.unitStatus !== 'active') throw new TypeError('The organisation unit is not active.')
 
     db.prepare(`
@@ -239,4 +250,61 @@ export function createWorkforceAppointment(input, identity) {
       { status: 'occupied', appointmentId: id }, reason)
   })
   return listWorkforceAppointments().find(appointment => appointment.id === id)
+}
+
+
+export function reviewWorkforcePosition(positionIdInput, input, identity) {
+  const positionId = requiredText(positionIdInput, 'Position ID', 120)
+  const decision = input.decision
+  if (!['approved', 'rejected'].includes(decision)) {
+    throw new TypeError('Decision must be approved or rejected.')
+  }
+  const reason = requiredText(input.reason, 'Review reason', 1000)
+  const reviewerId = actorId(identity)
+  const db = getDatabase()
+  const id = randomUUID()
+  const decidedAt = new Date().toISOString()
+
+  return transaction(db, () => {
+    const position = db.prepare(
+      'SELECT id, status FROM workforce_positions WHERE id = ?'
+    ).get(positionId)
+    if (!position) throw new Error('Workforce position not found.')
+    if (position.status === 'retired') {
+      throw new TypeError('A retired workforce position cannot be reviewed.')
+    }
+
+    const existing = db.prepare(
+      'SELECT id FROM workforce_position_reviews WHERE position_id = ?'
+    ).get(positionId)
+    if (existing) {
+      const error = new Error('This workforce position already has an immutable review.')
+      error.code = 'SQLITE_CONSTRAINT_UNIQUE'
+      throw error
+    }
+
+    db.prepare(`
+      INSERT INTO workforce_position_reviews
+        (id, position_id, decision, reviewed_by, reason, decided_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(id, positionId, decision, reviewerId, reason, decidedAt)
+
+    const nextStatus = decision === 'approved' ? 'approved' : position.status
+    if (decision === 'approved') {
+      db.prepare(`
+        UPDATE workforce_positions SET status = 'approved', updated_at = ?
+        WHERE id = ?
+      `).run(decidedAt, positionId)
+    }
+
+    recordEvent(
+      db, 'position', positionId, reviewerId,
+      decision === 'approved' ? 'position_approved' : 'position_rejected',
+      { status: position.status, reviewDecision: null },
+      { status: nextStatus, reviewDecision: decision, reviewerId, reason },
+      reason,
+    )
+
+    return { id, positionId, decision, reviewedBy: reviewerId, reason, decidedAt }
+  })
 }
