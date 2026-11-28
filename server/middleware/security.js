@@ -1,4 +1,5 @@
 import { sendJson } from '../services/http-response.js'
+import { getClientAddress } from './client-address.js'
 
 const WINDOW_MS = 60_000
 const configuredLimit = Number(process.env.DREYPELLA_RATE_LIMIT_MAX ?? 60)
@@ -6,7 +7,7 @@ const MAX_REQUESTS = Number.isInteger(configuredLimit) && configuredLimit >= 1 &
 const clients = new Map()
 
 export function applyRateLimit(req, res) {
-  const address = req.socket.remoteAddress || 'unknown'
+  const address = getClientAddress(req)
   const now = Date.now()
   let client = clients.get(address)
 
