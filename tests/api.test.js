@@ -365,6 +365,11 @@ test('isolated task API integration', async () => {
     }, cookie))
     assert.equal(response.status, 200, 'An authorised officer may end an active appointment with a reason')
     assert.equal((await response.json()).appointment.status, 'ended')
+    response = await request('/api/hq/audit', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    const workforceAudit = (await response.json()).events
+    assert.ok(workforceAudit.some(event => event.source === 'workforce' && event.eventType === 'appointment_ended'), 'Appointment termination must appear in the central audit history')
+    assert.ok(workforceAudit.some(event => event.source === 'workforce' && event.eventType === 'post_vacated'), 'Post vacancy restoration must appear in the central audit history')
     response = await request('/api/workforce/posts', { headers: { Cookie: cookie } })
     assert.equal((await response.json()).posts.find(post => post.id === cooPost.id).status, 'vacant', 'Ending an appointment must return the post to vacancy')
     response = await request('/api/workforce/appointments/' + activeAppointment.id + '/end', json('POST', {
