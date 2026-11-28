@@ -64,7 +64,7 @@ npm run build
 DREYPELLA_HOST=0.0.0.0 NODE_ENV=production npm start
 ```
 
-The integrated server serves the built React application, client-side routes, static assets and authenticated `/api/` endpoints from one origin. Set `PORT` to the hosting platform's assigned port and `DREYPELLA_DATA_DIR` to a persistent private data volume. Place the service behind an HTTPS reverse proxy or hosting platform TLS termination; production mode sets the Secure cookie attribute. Do not expose the service over public plain HTTP. Keep the SQLite volume private and backed up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
+The integrated server serves the built React application, client-side routes, static assets and authenticated `/api/` endpoints from one origin. Set `PORT` to the hosting platform's assigned port and `DREYPELLA_DATA_DIR` to a persistent private data volume. Place the service behind an HTTPS reverse proxy or hosting platform TLS termination; production mode sets the Secure cookie attribute. If the proxy forwards client IP addresses, set `DREYPELLA_TRUST_PROXY=true` only when that trusted proxy overwrites `X-Forwarded-For`; otherwise leave it unset so forwarded headers cannot be spoofed. Do not expose the service over public plain HTTP. Keep the SQLite volume private and backed up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
 
 ## Protected account bootstrap
 
