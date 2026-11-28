@@ -242,6 +242,7 @@ async function handleProtectedWrite(req, res, permission, write, successStatus =
     const result=await write(body,identity)
     return sendJson(res, successStatus, result)
   } catch (error) {
+    if (error.status===429) return sendJson(res,429,{error:error.message},{'Retry-After':'300'})
     if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: error.message })
     if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
