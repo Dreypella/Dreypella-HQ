@@ -95,8 +95,7 @@ export function updateWorkspaceRecord(moduleKey,itemId,input,identity) {
   const id=requiredText(itemId,'Record ID',120),actor=actorId(identity)
   const nextStatus=input.status
   if(!STATUSES.has(nextStatus)) throw new TypeError('A valid record status is required.')
-  const reason=typeof input.reason==='string'?input.reason.trim():''
-  if(reason.length>1000) throw new TypeError('Reason must be at most 1000 characters.')
+  const reason=requiredText(input.reason,'Change reason',1000)
   const allowed={open:['in_progress','blocked','archived'],in_progress:['open','blocked','completed','archived'],blocked:['open','in_progress','archived'],awaiting_approval:[],completed:['archived'],archived:[]}
   const db=getDatabase()
   return transaction(db,()=>{
