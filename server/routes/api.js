@@ -6,7 +6,7 @@ import {
   listWorkforcePositions,
 } from '../services/organization-service.js'
 import { createTask, getTask, listTasks, transitionTask } from '../services/task-service.js'
-import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
@@ -331,6 +331,12 @@ export async function handleApiRequest(req, res, url) {
   }
 
 
+  const workspaceEventsMatch = url.pathname.match(/^\/api\/workspaces\/([a-z-]+)\/records\/([^/]+)\/events$/)
+  if(workspaceEventsMatch) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(workspaceEventsMatch[2])}catch{return sendJson(res,400,{error:'Invalid HQ record ID.'})}
+    return handleProtectedRead(req,res,['workspace.read','workspace.manage'],()=>({events:listWorkspaceRecordEvents(workspaceEventsMatch[1],id)}))
+  }
   const workspaceMatch = url.pathname.match(/^\/api\/workspaces\/([a-z-]+)\/records(?:\/([^/]+))?$/)
   if (workspaceMatch) {
     const moduleKey=workspaceMatch[1]
