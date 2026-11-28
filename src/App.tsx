@@ -72,6 +72,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('normal')
   const [newTaskDueAt,setNewTaskDueAt]=useState('')
   const [taskStatusFilter,setTaskStatusFilter]=useState<TaskStatus|'all'>('all')
+  const [expandedTaskHistory,setExpandedTaskHistory]=useState<Record<string,boolean>>({})
   const [query, setQuery] = useState('')
   const [command, setCommand] = useState('')
   const [messages, setMessages] = useState<AssistantMessage[]>([
@@ -775,7 +776,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 {tasksLoading ? <p>Loading tasks...</p> : filteredTasks.length === 0 ? <p>No matching tasks.</p> : filteredTasks.map(task => (
                   <div className="task-row" key={task.id}>
                     <div className="task-info"><strong>{task.title}</strong><span>{task.department} · {task.priority} · {taskStatusLabel(task.status)}{task.assignment?.assigneeName ? ' · Assigned to '+task.assignment.assigneeName : ''}{task.due_at ? ' · Due '+new Date(task.due_at).toLocaleDateString() : ''}</span></div>
-                    {task.events&&task.events.length>0&&<div className="task-event-summary">{task.events.slice(-2).map(event=><small key={event.id}>{event.action.replaceAll('_',' ')} · {new Date(event.occurred_at).toLocaleString()}</small>)}</div>}
+                    {task.events&&task.events.length>0&&<div className="task-event-summary">{(expandedTaskHistory[task.id]?task.events:task.events.slice(-2)).map(event=><small key={event.id}>{event.action.replaceAll('_',' ')} · {new Date(event.occurred_at).toLocaleString()}</small>)}{task.events.length>2&&<button type="button" className="task-history-toggle" aria-expanded={Boolean(expandedTaskHistory[task.id])} onClick={()=>setExpandedTaskHistory(current=>({...current,[task.id]:!current[task.id]}))}>{expandedTaskHistory[task.id]?'Show recent history':`View all ${task.events.length} events`}</button>}</div>}
                     {user.permissions.some(permission => ["tasks.update_assigned", "tasks.update_department", "tasks.update_all"].includes(permission)) && taskTransitions[task.status].length > 0 && (
                       <select className="task-status-select" value={task.status} disabled={taskSaving} onChange={event => void updateTaskStatus(task.id, event.target.value as TaskStatus)}>
                         <option value={task.status}>{taskStatusLabel(task.status)}</option>
