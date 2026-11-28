@@ -7,7 +7,7 @@ import {
 } from '../services/organization-service.js'
 import { createTask, getTask, listTasks, transitionTask } from '../services/task-service.js'
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
-import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, reviewWorkforcePosition } from "../services/workforce-service.js"
+import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
 const SESSION_SECONDS = 8 * 60 * 60
@@ -310,6 +310,16 @@ export async function handleApiRequest(req, res, url) {
     }
     return handleProtectedWrite(req, res, 'workforce.positions.approve', (body, identity) => ({
       review: reviewWorkforcePosition(positionId, body, identity),
+    }))
+  }
+
+  if (url.pathname === "/api/workforce/eligible-employees") {
+    if (req.method !== "GET") {
+      res.setHeader("Allow", "GET")
+      return sendJson(res, 405, { error: "Method not allowed." })
+    }
+    return handleProtectedRead(req, res, "workforce.read", () => ({
+      employees: listEligibleHumanEmployees(),
     }))
   }
 
