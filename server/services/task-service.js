@@ -246,6 +246,7 @@ export function assignTask(taskId,input,identity) {
   try {
     const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(id)
     if(!task)throw new Error('Task not found.')
+    if(!['queued','assigned','running'].includes(task.status))throw new TypeError('Only queued, assigned or running tasks can be assigned.')
     const assignee=db.prepare(`
       SELECT u.id,u.display_name AS displayName
       FROM users u JOIN user_roles ur ON ur.user_id=u.id AND ur.role_id='staff'
