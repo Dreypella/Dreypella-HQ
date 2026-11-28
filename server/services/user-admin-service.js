@@ -176,6 +176,25 @@ export function updateStaffDepartmentMemberships(userId,input,identity) {
   } catch(error) {db.exec('ROLLBACK');throw error}
   return {userId:id,...listStaffDepartmentMemberships(id)}
 }
+export function resetStaffPassword(userId,input,identity) {
+  const id=required(userId,'Staff account ID',120),actorId=actor(identity)
+  const temporaryPassword=required(input.temporaryPassword,'Temporary password',256)
+  const reason=required(input.reason,'Password reset reason',1000)
+  if(temporaryPassword.length<12)throw new TypeError('Temporary password must contain at least 12 characters.')
+  const credentials=hashPassword(temporaryPassword),db=getDatabase(),now=new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    assertStaff(db,id)
+    db.prepare(`UPDATE users SET password_hash=?,password_salt=?,password_algorithm='scrypt',
+      must_change_password=1,failed_login_count=0,locked_until=NULL,updated_at=? WHERE id=?`)
+      .run(credentials.hash,credentials.salt,now,id)
+    db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now,id)
+    db.prepare('INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
+      .run(randomUUID(),'human',actorId,'staff_password_reset','success',JSON.stringify({userId:id,reason}),now)
+    db.exec('COMMIT')
+  } catch(error) {db.exec('ROLLBACK');throw error}
+  return {userId:id,mustChangePassword:true}
+}
 export function setStaffAccountStatus(userId,status,reason,identity) {
   const id=required(userId,'Staff account ID',120),actorId=actor(identity),note=required(reason,'Account status reason',1000)
   if(!['active','disabled'].includes(status))throw new TypeError('Staff account status must be active or disabled.')
