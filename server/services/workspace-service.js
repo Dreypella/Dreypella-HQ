@@ -24,6 +24,16 @@ function requiredText(value,field,max=500) {
   return value.trim()
 }
 function validateModulePayload(moduleKey,payload) {
+  const enumRules={
+    marketing:{channel:['social_media','email','events','search','partnerships','other'],campaignType:['brand_awareness','lead_generation','product_launch','retention','community']},
+    hr:{recordType:['recruitment','onboarding','performance_review','leave_request','training','disciplinary_review','offboarding']},
+    investment:{riskLevel:['low','moderate','high','critical'],investmentStage:['idea','research','due_diligence','approval','monitoring','exited']},
+    'legal-compliance':{documentType:['contract','policy','regulatory_filing','license','tax','other']},
+    'customer-relations':{channel:['email','phone','chat','social_media','in_person'],caseType:['complaint','inquiry','refund','technical','support','feedback']},
+  }
+  for(const [field,allowed] of Object.entries(enumRules[moduleKey]||{}))if(payload[field]!==undefined&&payload[field]!==''&&!allowed.includes(String(payload[field])))throw new TypeError('Select a valid '+field+' value.')
+  const moneyField=moduleKey==='finance'?'amount':moduleKey==='investment'?'amount':moduleKey==='marketing'?'budget':moduleKey==='sales-crm'?'dealValue':null
+  if(moneyField&&payload[moneyField]!==undefined&&payload[moneyField]!==null&&payload[moneyField]!==''&&(!payload.currency||!/^[A-Za-z]{3}$/.test(String(payload.currency).trim())))throw new TypeError('A three-letter currency code is required when a financial amount is recorded.')
   if(moduleKey==='finance'){
     const entryType=payload.entryType
     if(entryType!==undefined&&entryType!==''&&!['income','expense','budget','payable','receivable','transfer','journal_entry'].includes(String(entryType)))throw new TypeError('Select a valid finance entry type.')
