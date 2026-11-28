@@ -252,8 +252,8 @@ export function listInterventions(status='open',limit=50,identity) {
   const db=getDatabase(),scope=taskReadScope(identity)
   const conditions=[scope.sql],params=[...scope.params]
   if(status!=='all'){conditions.push('i.status=?');params.push(status)}
-  return db.prepare(`SELECT i.*,t.title AS task_title,t.department AS task_department,t.status AS task_status
-    FROM human_interventions i JOIN tasks t ON t.id=i.task_id
+  return db.prepare(`SELECT i.*,tasks.title AS task_title,tasks.department AS task_department,tasks.status AS task_status
+    FROM human_interventions i JOIN tasks ON tasks.id=i.task_id
     WHERE ${conditions.map(value=>'('+value+')').join(' AND ')}
     ORDER BY i.created_at DESC LIMIT ?`).all(...params,safeLimit)
 }
