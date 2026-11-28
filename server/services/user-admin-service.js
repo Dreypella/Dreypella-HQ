@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { getDatabase } from '../database/connection.js'
 import { hashPassword } from '../auth/crypto.js'
 
+const WORKSPACE_MODULES=['executive-office','finance','sales-crm','marketing','hr','projects','research','reports','company-memory','investment','legal-compliance','business-divisions','operations','customer-relations']
 const ASSIGNABLE_PERMISSIONS = new Set([
   'dashboard.read','tasks.read','tasks.create','tasks.update_assigned','tasks.update_department',
   'approvals.read','approvals.request','approvals.decide',
   'interventions.read','interventions.create','interventions.resolve',
-  'departments.read','workforce.read','workspace.read','workspace.create','workspace.manage',
+  'departments.read','workforce.read',
   'hq.approvals.read','hq.approvals.request','hq.approvals.decide',
   'hq.notifications.read','hq.notifications.manage','hq.audit.read','ai.policies.read',
+  ...WORKSPACE_MODULES.flatMap(moduleKey=>['read','create','manage'].map(action=>'workspace.'+moduleKey+'.'+action)),
 ])
 function required(value,label,max=500) {
   if(typeof value!=='string'||!value.trim()||value.trim().length>max)throw new TypeError(label+' is required and must not exceed '+max+' characters.')
