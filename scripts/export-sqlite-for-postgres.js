@@ -34,13 +34,33 @@ try {
 
   const exportedTables = tables.map(({ name, sql }) => {
     const rows = db.prepare(`SELECT * FROM ${quoteIdentifier(name)}`).all()
+    const columns = db.prepare(`PRAGMA table_xinfo(${quoteIdentifier(name)})`).all()
+    const foreignKeys = db.prepare(`PRAGMA foreign_key_list(${quoteIdentifier(name)})`).all()
+    const indexes = db.prepare(`
+      SELECT name, sql
+      FROM sqlite_master
+      WHERE type = 'index' AND tbl_name = ?
+      ORDER BY name
+    `).all(name)
+
     return {
       name,
       createSql: sql,
+      columns,
+      foreignKeys,
+      indexes,
       rowCount: rows.length,
       rows,
     }
   })
+
+  const schemaObjects = db.prepare(`
+    SELECT type, name, tbl_name AS tableName, sql
+    FROM sqlite_master
+    WHERE type IN ('index', 'trigger', 'view')
+      AND sql IS NOT NULL
+    ORDER BY type, name
+  `).all()
 
   await mkdir(outputDirectory, { recursive: true, mode: 0o700 })
   await chmod(outputDirectory, 0o700)
@@ -58,6 +78,7 @@ try {
       migrationCount: db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count ?? 0,
     },
     tables: exportedTables,
+    schemaObjects,
   }
 
   await writeFile(destination, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600, flag: 'wx' })
