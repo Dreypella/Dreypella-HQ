@@ -510,7 +510,7 @@ test('isolated task API integration', async () => {
       title: 'Quarterly finance review',
       summary: 'Review cash flow, liabilities and runway.',
       priority: 'high',
-      payload: { amount: '15000.50', currency: 'NGN', reference: 'FIN-REV-2026-001' },
+      payload: { entryType: 'income', amount: '15000.50', currency: 'NGN', reference: 'FIN-REV-2026-001' },
     }, cookie))
     assert.equal(response.status, 201, 'CEO must be able to create a workspace record')
     const financeRecord = (await response.json()).record
@@ -518,6 +518,24 @@ test('isolated task API integration', async () => {
     assert.equal(financeRecord.createdBy, userId)
     assert.equal(financeRecord.payload.amount, '15000.50')
     assert.equal(financeRecord.payload.currency, 'NGN')
+    assert.equal(financeRecord.payload.entryType, 'income')
+    response = await request('/api/workspaces/finance/records', json('POST', {
+      title: 'Office operating expense',
+      payload: { entryType: 'expense', amount: '2500.00', currency: 'NGN' },
+    }, cookie))
+    assert.equal(response.status,201,'Finance expense records must accept a standard entry type and currency')
+    const expenseRecord=(await response.json()).record
+    assert.equal(expenseRecord.payload.entryType,'expense')
+    response = await request('/api/workspaces/finance/records', json('POST', {
+      title: 'Expense without currency',
+      payload: { entryType: 'expense', amount: '500.00' },
+    }, cookie))
+    assert.equal(response.status,400,'Financial amounts must include a currency code')
+    response = await request('/api/workspaces/finance/records', json('POST', {
+      title: 'Invalid finance entry type',
+      payload: { entryType: 'unclassified', amount: '500.00', currency: 'NGN' },
+    }, cookie))
+    assert.equal(response.status,400,'Finance entry types must use the controlled list')
     response = await request('/api/workspaces/finance/records/' + financeRecord.id + '/events', { headers: { Cookie: cookie } })
     assert.equal(response.status, 200)
     assert.ok((await response.json()).events.some(event => event.eventType === 'record_created'), 'Record history must include its creation event')
