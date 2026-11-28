@@ -322,6 +322,18 @@ test('isolated task API integration', async () => {
     const unassignedTask=(await response.json()).task
     assert.equal(unassignedTask.status,'queued','Tasks must return to the queue when their assignee loses department access')
     assert.equal(unassignedTask.assignment,null,'Out-of-scope task assignments must be revoked')
+    const resetTemporaryPassword='ResetStaffPassword-2026-Strong'
+    response=await request('/api/admin/users/'+managedStaff.id+'/password',json('POST',{temporaryPassword:resetTemporaryPassword,reason:'The employee requested a credential reset after losing access to the previous password.'},cookie))
+    assert.equal(response.status,200,'CEO must be able to reset an ordinary staff password')
+    response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
+    assert.equal(response.status,401,'Password reset must revoke active staff sessions')
+    response=await request('/api/auth/login',json('POST',{email:managedStaffEmail,password:managedStaffPassword}))
+    assert.equal(response.status,401,'The previous password must no longer authenticate')
+    const resetLogin=await request('/api/auth/login',json('POST',{email:managedStaffEmail,password:resetTemporaryPassword}))
+    assert.equal(resetLogin.status,200,'The new temporary password must authenticate')
+    const resetCookie=resetLogin.headers.get('set-cookie').split(';')[0]
+    response=await request('/api/auth/session',{headers:{Cookie:resetCookie}})
+    assert.equal((await response.json()).user.mustChangePassword,true,'A reset password must require a first-login password change')
 
     db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
     db.prepare('INSERT INTO task_assignments (id,task_id,assignee_type,assignee_id,assigned_by_type,assigned_by_id,reason,assigned_at) VALUES (?,?,\x27human\x27,?,\x27human\x27,?,\x27API access test\x27,?)').run(randomUUID(), financeTask.id, assignee.id, userId, now)
