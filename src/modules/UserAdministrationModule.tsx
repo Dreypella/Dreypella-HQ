@@ -4,6 +4,8 @@ import './UserAdministrationModule.css'
 
 type StaffUser={id:string;email:string;displayName:string;status:string;mustChangePassword:boolean;roles:string[];protected:boolean;directPermissions:string[]}
 type Permission={id:string;description:string}
+type Department={id:string;code:string;name:string;status:string}
+type DepartmentMembership={id:string;departmentId:string;membershipRole:'member'|'manager'|'head';status:string}
 async function request<T>(url:string,options?:RequestInit):Promise<T>{
  const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json',...(options?.headers||{})},...options})
  if(!response.ok){let message='The request could not be completed.';try{message=(await response.json()).error||message}catch{};throw new Error(message)}
@@ -16,6 +18,8 @@ export default function UserAdministrationModule(){
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [name,setName]=useState(''),[email,setEmail]=useState(''),[temporaryPassword,setTemporaryPassword]=useState(''),[initialPermissions,setInitialPermissions]=useState<string[]>([])
  const [permissionReason,setPermissionReason]=useState(''),[statusReason,setStatusReason]=useState('')
+ const [departments,setDepartments]=useState<Department[]>([]),[selectedMemberships,setSelectedMemberships]=useState<Record<string,'member'|'manager'|'head'>>({})
+ const [membershipLoading,setMembershipLoading]=useState(false),[membershipSaving,setMembershipSaving]=useState(false),[membershipReason,setMembershipReason]=useState('')
  const [search,setSearch]=useState(''),[statusFilter,setStatusFilter]=useState('all')
  const load=useCallback(async()=>{
   try{const [u,p]=await Promise.all([request<{users:StaffUser[]}>('/api/admin/users'),request<{permissions:Permission[]}>('/api/admin/permissions')]);setUsers(u.users);setPermissions(p.permissions)}
@@ -24,7 +28,17 @@ export default function UserAdministrationModule(){
  useEffect(()=>{void load()},[load])
  const selected=users.find(item=>item.id===selectedId)
  const visible=useMemo(()=>users.filter(item=>(statusFilter==='all'||item.status===statusFilter)&&(item.displayName+' '+item.email+' '+item.roles.join(' ')).toLowerCase().includes(search.toLowerCase())),[users,statusFilter,search])
- function choose(item:StaffUser){setSelectedId(item.id);setSelectedPermissions(item.directPermissions);setPermissionReason('');setStatusReason('');setError('');setNotice('')}
+ async function choose(item:StaffUser){
+  setSelectedId(item.id);setSelectedPermissions(item.directPermissions);setPermissionReason('');setStatusReason('');setMembershipReason('');setSelectedMemberships({});setError('');setNotice('')
+  if(item.protected){setDepartments([]);return}
+  setMembershipLoading(true)
+  try{
+   const data=await request<{departments:Department[];memberships:DepartmentMembership[]}>('/api/admin/users/'+encodeURIComponent(item.id)+'/departments')
+   setDepartments(data.departments)
+   setSelectedMemberships(Object.fromEntries(data.memberships.filter(membership=>membership.status==='active').map(membership=>[membership.departmentId,membership.membershipRole])) as Record<string,'member'|'manager'|'head'>)
+  }catch(e){setError(e instanceof Error?e.message:'Department memberships could not be loaded.')}
+  finally{setMembershipLoading(false)}
+ }
  function togglePermission(id:string,enabled:boolean,initial=false){const setter=initial?setInitialPermissions:setSelectedPermissions;setter(current=>enabled?[...new Set([...current,id])]:current.filter(value=>value!==id))}
  async function create(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(saving)return;setSaving(true);setError('');setNotice('')
@@ -35,6 +49,16 @@ export default function UserAdministrationModule(){
   if(!selected||saving||!permissionReason.trim())return;setSaving(true);setError('');setNotice('')
   try{await request('/api/admin/users/'+encodeURIComponent(selected.id)+'/permissions',{method:'PUT',body:JSON.stringify({permissions:selectedPermissions,reason:permissionReason})});setPermissionReason('');await load();setNotice('Staff permissions updated. The changes take effect at the next sign-in.')}
   catch(e){setError(e instanceof Error?e.message:'Permissions could not be updated.')}finally{setSaving(false)}
+ }
+ async function saveMemberships(){
+  if(!selected||membershipSaving||!membershipReason.trim())return
+  setMembershipSaving(true);setError('');setNotice('')
+  try{
+   await request('/api/admin/users/'+encodeURIComponent(selected.id)+'/departments',{method:'PUT',body:JSON.stringify({memberships:Object.entries(selectedMemberships).map(([departmentId,membershipRole])=>({departmentId,membershipRole})),reason:membershipReason})})
+   setMembershipReason('')
+   setNotice('Department memberships updated. The staff member must sign in again for the revised task scope.')
+  }catch(e){setError(e instanceof Error?e.message:'Department memberships could not be updated.')}
+  finally{setMembershipSaving(false)}
  }
  async function changeStatus(status:'active'|'disabled'){
   if(!selected||saving||!statusReason.trim())return;setSaving(true);setError('');setNotice('')
@@ -72,6 +96,15 @@ export default function UserAdministrationModule(){
       <div className="user-admin-check-groups">{Object.entries(grouped).map(([group,items])=><fieldset key={group}><legend>{group.replaceAll('_',' ')}</legend>{items.map(item=><label key={item.id}><input type="checkbox" checked={selectedPermissions.includes(item.id)} onChange={e=>togglePermission(item.id,e.target.checked)}/><span>{permissionLabel(item.id)}</span></label>)}</fieldset>)}</div>
       <label className="user-admin-reason">Reason for permission changes<textarea value={permissionReason} onChange={e=>setPermissionReason(e.target.value)} maxLength={1000} placeholder="Explain why this access is needed or being removed…"/></label>
       <button onClick={()=>void savePermissions()} disabled={saving||!permissionReason.trim()}>Save permissions</button>
+      <div className="user-admin-membership-control">
+       <h3>Department membership & task scope</h3><p>Active membership controls which department tasks this staff account can view and, where separately permitted, update or create.</p>
+       {membershipLoading?<p>Loading department memberships…</p>:<div className="user-admin-membership-list">{departments.filter(department=>department.status==='active').map(department=><div className="user-admin-membership-row" key={department.id}>
+        <label><input type="checkbox" checked={Boolean(selectedMemberships[department.id])} onChange={event=>setSelectedMemberships(current=>{const next={...current};if(event.target.checked)next[department.id]='member';else delete next[department.id];return next})}/><span><strong>{department.name}</strong><small>{department.code}</small></span></label>
+        <select aria-label={'Membership role for '+department.name} disabled={!selectedMemberships[department.id]} value={selectedMemberships[department.id]||'member'} onChange={event=>setSelectedMemberships(current=>({...current,[department.id]:event.target.value as 'member'|'manager'|'head'}))}><option value="member">Member</option><option value="manager">Manager</option><option value="head">Head</option></select>
+       </div>)}</div>}
+       <label className="user-admin-reason">Reason for department membership changes<textarea value={membershipReason} onChange={event=>setMembershipReason(event.target.value)} maxLength={1000} placeholder="Explain the employee's department responsibilities and scope…"/></label>
+       <button onClick={()=>void saveMemberships()} disabled={membershipSaving||membershipLoading||!membershipReason.trim()}>Save department memberships</button>
+      </div>
       <div className="user-admin-status-control"><h3>Account status</h3><p>{selected.status==='disabled'?'This account is disabled. Re-enabling permits the user to sign in.':'Disabling blocks sign-in and revokes active sessions.'}</p><textarea value={statusReason} onChange={e=>setStatusReason(e.target.value)} maxLength={1000} placeholder="Reason for account status change…"/><button className={selected.status==='disabled'?'':'danger'} disabled={saving||!statusReason.trim()} onClick={()=>void changeStatus(selected.status==='disabled'?'active':'disabled')}>{selected.status==='disabled'?'Re-enable account':'Disable account'}</button></div>
      </>}
      {selected.mustChangePassword&&<p className="user-admin-hint">This account must change its temporary password before accessing HQ.</p>}
