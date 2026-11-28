@@ -253,7 +253,7 @@ test('isolated task API integration', async () => {
     }
     const managedStaffEmail=`managed-staff-${randomUUID()}@example.test`
     let managedStaffPassword=randomBytes(18).toString('base64url')
-    response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.create','tasks.assign','tasks.update_department'],reason:'The employee is joining the Finance team as a task coordinator.'},cookie))
+    response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.create','tasks.assign'],reason:'The employee is joining the Finance team as a task coordinator.'},cookie))
     assert.equal(response.status,201,'CEO must be able to create a staff account')
     const managedStaff=(await response.json()).user
     assert.equal(managedStaff.mustChangePassword,true)
@@ -277,7 +277,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status,403,'Staff must not access user administration')
     response=await request('/api/workspaces/finance/records',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,403,'Staff must not access workspaces without an explicit grant')
-    response=await request('/api/admin/users/'+managedStaff.id+'/permissions',json('PUT',{permissions:['tasks.create','tasks.assign','tasks.update_department','workspace.finance.create','hq.notifications.read','interventions.read'],reason:'Assigned finance and task visibility for the staff member.'},cookie))
+    response=await request('/api/admin/users/'+managedStaff.id+'/permissions',json('PUT',{permissions:['tasks.create','tasks.assign','workspace.finance.create','hq.notifications.read','interventions.read'],reason:'Assigned finance and task visibility for the staff member.'},cookie))
     assert.equal(response.status,200)
     assert.ok((await request('/api/admin/users',{headers:{Cookie:cookie}}).then(result=>result.json())).users.find(item=>item.id===managedStaff.id).directPermissions.includes('workspace.finance.read'),'Workspace creation access must automatically include read access')
     response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
@@ -319,7 +319,9 @@ test('isolated task API integration', async () => {
     response=await request('/api/tasks/'+executiveTask.id+'/assignees',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,404,'A department manager must not enumerate assignees for another department')
     response=await request('/api/tasks/'+managerAssignedTask.id+'/assignment',json('POST',{assigneeId:managedStaff.id,reason:'The department coordinator is taking responsibility for this task.'},managedStaffCookie))
-    assert.equal(response.status,200,'A department manager must be able to assign tasks within their own department')
+    assert.equal(response.status,200,'A department coordinator must be able to assign tasks within their own department')
+    response=await request('/api/tasks/'+managerAssignedTask.id+'/status',json('PATCH',{status:'running'},managedStaffCookie))
+    assert.equal(response.status,403,'Assignment authority alone must not grant task status-update authority')
     response=await request('/api/tasks/'+assignmentTask.id+'/assignees',{headers:{Cookie:cookie}})
     assert.equal(response.status,200)
     assert.ok((await response.json()).assignees.some(item=>item.id===managedStaff.id),'Only active department staff should be eligible assignees')
