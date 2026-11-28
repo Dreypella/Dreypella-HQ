@@ -241,7 +241,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status,403,'Staff must not access user administration')
     response=await request('/api/workspaces/finance/records',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,403,'Staff must not access workspaces without an explicit grant')
-    response=await request('/api/admin/users/'+managedStaff.id+'/permissions',json('PUT',{permissions:['tasks.create','workspace.finance.create','hq.notifications.read','interventions.read'],reason:'Assigned finance and task visibility for the staff member.'},cookie))
+    response=await request('/api/admin/users/'+managedStaff.id+'/permissions',json('PUT',{permissions:['tasks.create','tasks.assign','tasks.update_department','workspace.finance.create','hq.notifications.read','interventions.read'],reason:'Assigned finance and task visibility for the staff member.'},cookie))
     assert.equal(response.status,200)
     assert.ok((await request('/api/admin/users',{headers:{Cookie:cookie}}).then(result=>result.json())).users.find(item=>item.id===managedStaff.id).directPermissions.includes('workspace.finance.read'),'Workspace creation access must automatically include read access')
     response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
