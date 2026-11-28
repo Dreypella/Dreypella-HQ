@@ -77,6 +77,8 @@ test('isolated task API integration', async () => {
     assert.throws(() => db.prepare("DELETE FROM user_roles WHERE user_id=? AND role_id='founder_authority'").run(founderId), /cannot be removed/)
     assert.throws(() => db.prepare("UPDATE user_roles SET role_id='staff' WHERE user_id=? AND role_id='founder_authority'").run(founderId), /cannot be changed/)
     assert.throws(() => db.prepare("UPDATE user_roles SET role_id='founder_authority' WHERE user_id=? AND role_id='ceo'").run(userId), /cannot be changed/)
+    assert.throws(() => db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(userId), /cannot be disabled/)
+    assert.throws(() => db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(founderId), /cannot be disabled/)
     assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='users.manage'").get(), undefined)
     assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='workspace.manage'").get(), undefined)
     db.close()
