@@ -7,7 +7,7 @@ import {
 } from '../services/organization-service.js'
 import { createTask, getTask, listTasks, transitionTask } from '../services/task-service.js'
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
-import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
+import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
 const SESSION_SECONDS = 8 * 60 * 60
@@ -310,6 +310,20 @@ export async function handleApiRequest(req, res, url) {
     }
     return handleProtectedWrite(req, res, 'workforce.positions.approve', (body, identity) => ({
       review: reviewWorkforcePosition(positionId, body, identity),
+    }))
+  }
+
+  const appointmentEndMatch = url.pathname.match(/^\/api\/workforce\/appointments\/([^/]+)\/end$/)
+  if (appointmentEndMatch) {
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST")
+      return sendJson(res, 405, { error: "Method not allowed." })
+    }
+    let appointmentId
+    try { appointmentId = decodeURIComponent(appointmentEndMatch[1]) }
+    catch { return sendJson(res, 400, { error: "Invalid workforce appointment ID." }) }
+    return handleProtectedWrite(req, res, "workforce.appointments.manage", (body, identity) => ({
+      appointment: endWorkforceAppointment(appointmentId, body, identity),
     }))
   }
 
