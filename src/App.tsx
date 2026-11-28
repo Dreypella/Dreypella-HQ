@@ -837,7 +837,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             <div className="page-content"><div className="eyebrow">HEADQUARTERS MODULE</div><h1>{active}</h1><p className="page-subtitle">This module is part of the Dreypella HQ development roadmap.</p><div className="panel coming-soon"><div className="coming-icon">✳</div><h2>Module under development</h2><p>We are establishing the secure data layer and business integrations required to make this module operational.</p><span className="planned-badge">NOT YET CONNECTED</span></div></div>
           )}
 
-          <footer className="footer"><span>© 2026 DREYPELLA GROUP</span><span>MOVE. DELIVER. SHOP. EARN. BUILD.</span><span>HQ DEVELOPMENT EDITION</span></footer>
+          <footer className="footer"><span>© 2026 DREYPELLA GROUP</span><span>MOVE. DELIVER. SHOP. EARN.</span><span>HQ DEVELOPMENT EDITION</span></footer>
         </div>
       </main>
       {mobileMenu && <button className="mobile-overlay" onClick={() => setMobileMenu(false)} aria-label="Close menu" />}
