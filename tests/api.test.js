@@ -547,6 +547,16 @@ test('isolated task API integration', async () => {
       payload: { documentType: 'unapproved_type' },
     }, cookie))
     assert.equal(response.status,400,'Legal document types must use the controlled list')
+    response = await request('/api/workspaces/projects/records', json('POST', {
+      title: 'Invalid project dates',
+      payload: { startDate: '2026-02-30', targetDate: '2026-03-01' },
+    }, cookie))
+    assert.equal(response.status,400,'Workspace dates must be valid calendar dates')
+    response = await request('/api/workspaces/projects/records', json('POST', {
+      title: 'Reversed project dates',
+      payload: { startDate: '2026-12-01', targetDate: '2026-11-30' },
+    }, cookie))
+    assert.equal(response.status,400,'Project target dates cannot precede their start dates')
 
     response = await request('/api/workspaces/finance/records', json('POST', {
       title: 'Quarterly finance review',
