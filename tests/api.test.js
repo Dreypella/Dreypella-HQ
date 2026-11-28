@@ -217,12 +217,12 @@ test('isolated task API integration', async () => {
     }
     const managedStaffEmail=`managed-staff-${randomUUID()}@example.test`
     let managedStaffPassword=randomBytes(18).toString('base64url')
-    response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.create']},cookie))
+    response=await request('/api/admin/users',json('POST',{displayName:'Managed Staff Member',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:['tasks.create'],reason:'The employee is joining the Finance team and requires task access.'},cookie))
     assert.equal(response.status,201,'CEO must be able to create a staff account')
     const managedStaff=(await response.json()).user
     assert.equal(managedStaff.mustChangePassword,true)
     assert.ok(managedStaff.roles.includes('Staff'))
-    response=await request('/api/admin/users',json('POST',{displayName:'Duplicate Staff',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:[]},cookie))
+    response=await request('/api/admin/users',json('POST',{displayName:'Duplicate Staff',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:[],reason:'Duplicate test account.'},cookie))
     assert.equal(response.status,400,'Duplicate staff email addresses must be rejected cleanly')
     let managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
     response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
