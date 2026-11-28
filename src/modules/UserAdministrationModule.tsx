@@ -47,7 +47,7 @@ export default function UserAdministrationModule(){
  }
  async function savePermissions(){
   if(!selected||saving||!permissionReason.trim())return;setSaving(true);setError('');setNotice('')
-  try{await request('/api/admin/users/'+encodeURIComponent(selected.id)+'/permissions',{method:'PUT',body:JSON.stringify({permissions:selectedPermissions,reason:permissionReason})});setPermissionReason('');await load();setNotice('Staff permissions updated. The changes take effect at the next sign-in.')}
+  try{const result=await request<{user:{directPermissions:string[]}}>('/api/admin/users/'+encodeURIComponent(selected.id)+'/permissions',{method:'PUT',body:JSON.stringify({permissions:selectedPermissions,reason:permissionReason})});setSelectedPermissions(result.user.directPermissions);setPermissionReason('');await load();setNotice('Staff permissions updated. The changes take effect at the next sign-in.')}
   catch(e){setError(e instanceof Error?e.message:'Permissions could not be updated.')}finally{setSaving(false)}
  }
  async function saveMemberships(){
