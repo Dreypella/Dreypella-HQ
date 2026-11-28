@@ -66,6 +66,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [taskAssignmentReasons,setTaskAssignmentReasons]=useState<Record<string,string>>({})
   const [taskAssignmentLoading,setTaskAssignmentLoading]=useState<Record<string,boolean>>({})
   const [taskAssignmentSaving,setTaskAssignmentSaving]=useState(false)
+  const [taskStatusReasons,setTaskStatusReasons]=useState<Record<string,string>>({})
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskDepartment, setNewTaskDepartment] = useState('')
   const [newTaskDescription, setNewTaskDescription] = useState('')
@@ -395,12 +396,14 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   }
 
   async function updateTaskStatus(id: string, status: TaskStatus) {
+    const reason=taskStatusReasons[id]?.trim()
+    if(!reason){setTasksError('Enter a reason before changing the task status.');return}
     if (taskSaving) return
     setTaskSaving(true); setTasksError('')
     try {
-      const response = await fetch("/api/tasks/" + encodeURIComponent(id) + "/status", { method: 'PATCH', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+      const response = await fetch("/api/tasks/" + encodeURIComponent(id) + "/status", { method: 'PATCH', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason }) })
       if (response.ok === false) throw new Error(response.status === 401 ? 'Your session has expired. Sign in again.' : response.status === 403 ? 'You are not authorised to update this task.' : response.status === 409 ? 'That status change is not allowed.' : 'The task status could not be updated.')
-      const data = await response.json() as { task: Task }; setTasks(previous => previous.map(task => task.id === id ? data.task : task))
+      const data = await response.json() as { task: Task }; setTasks(previous => previous.map(task => task.id === id ? data.task : task)); setTaskStatusReasons(current=>({...current,[id]:''}))
     } catch (error) { setTasksError(error instanceof Error ? error.message : 'The task status could not be updated.') }
     finally { setTaskSaving(false) }
   }
@@ -778,10 +781,10 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                     <div className="task-info"><strong>{task.title}</strong><span>{task.department} · {task.priority} · {taskStatusLabel(task.status)}{task.assignment?.assigneeName ? ' · Assigned to '+task.assignment.assigneeName : ''}{task.due_at ? ' · Due '+new Date(task.due_at).toLocaleDateString() : ''}</span></div>
                     {task.events&&task.events.length>0&&<div className="task-event-summary">{(expandedTaskHistory[task.id]?task.events:task.events.slice(-2)).map(event=><small key={event.id}>{event.action.replaceAll('_',' ')} · {new Date(event.occurred_at).toLocaleString()}</small>)}{task.events.length>2&&<button type="button" className="task-history-toggle" aria-expanded={Boolean(expandedTaskHistory[task.id])} onClick={()=>setExpandedTaskHistory(current=>({...current,[task.id]:!current[task.id]}))}>{expandedTaskHistory[task.id]?'Show recent history':`View all ${task.events.length} events`}</button>}</div>}
                     {user.permissions.some(permission => ["tasks.update_assigned", "tasks.update_department", "tasks.update_all"].includes(permission)) && taskTransitions[task.status].length > 0 && (
-                      <select className="task-status-select" value={task.status} disabled={taskSaving} onChange={event => void updateTaskStatus(task.id, event.target.value as TaskStatus)}>
+                      <div className="task-status-controls"><input className="task-status-reason" value={taskStatusReasons[task.id]||''} onChange={event=>setTaskStatusReasons(current=>({...current,[task.id]:event.target.value}))} placeholder="Reason for status change" maxLength={1000} aria-label="Reason for task status change"/><select className="task-status-select" value={task.status} disabled={taskSaving} onChange={event => void updateTaskStatus(task.id, event.target.value as TaskStatus)}>
                         <option value={task.status}>{taskStatusLabel(task.status)}</option>
                         {taskTransitions[task.status].map(status => <option key={status} value={status}>{taskStatusLabel(status)}</option>)}
-                      </select>
+                      </select></div>
                     )}
                     {user.permissions.includes('tasks.assign')&&['queued','assigned','running'].includes(task.status)&&(
                       <div className="task-assignment-controls">
