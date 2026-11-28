@@ -75,9 +75,8 @@ export function createIntervention({
 
   if (!urgencies.has(urgency)) throw new TypeError('Invalid intervention urgency.')
 
-  const assignee = assignedTo == null
-    ? null
-    : requiredText(assignedTo, 'Assignee', 120)
+  if(assignedTo!==null)throw new TypeError('Create the intervention first, then assign an officer through the controlled assignment workflow.')
+  const assignee = null
 
   if (deadline !== null && (typeof deadline !== 'string' || !Number.isFinite(Date.parse(deadline)))) {
     throw new TypeError('Deadline must be a valid date string.')
