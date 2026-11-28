@@ -6,7 +6,7 @@ import {
   listDepartments,
   listWorkforcePositions,
 } from '../services/organization-service.js'
-import { createTask, getTask, listTasks, transitionTask } from '../services/task-service.js'
+import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
@@ -493,6 +493,19 @@ export async function handleApiRequest(req, res, url) {
     }
     res.setHeader('Allow', 'GET, POST')
     return sendJson(res, 405, { error: 'Method not allowed.' })
+  }
+
+  const taskAssigneesMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/assignees$/)
+  if(taskAssigneesMatch) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(taskAssigneesMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
+    return handleProtectedRead(req,res,'tasks.assign',()=>({assignees:listEligibleTaskAssignees(id,authenticateSession(getSessionToken(req)))}))
+  }
+  const taskAssignmentMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/assignment$/)
+  if(taskAssignmentMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(taskAssignmentMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
+    return handleProtectedWrite(req,res,'tasks.assign',(body,identity)=>({task:assignTask(id,body,identity)}))
   }
 
   const taskStatusMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/status$/)
