@@ -222,6 +222,8 @@ test('isolated task API integration', async () => {
     const managedStaff=(await response.json()).user
     assert.equal(managedStaff.mustChangePassword,true)
     assert.ok(managedStaff.roles.includes('Staff'))
+    response=await request('/api/admin/users',json('POST',{displayName:'Duplicate Staff',email:managedStaffEmail,temporaryPassword:managedStaffPassword,permissions:[]},cookie))
+    assert.equal(response.status,400,'Duplicate staff email addresses must be rejected cleanly')
     let managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
     response=await request('/api/auth/session',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,200)
