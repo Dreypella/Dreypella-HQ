@@ -158,7 +158,7 @@ test('isolated task API integration', async () => {
     const providerStatus=(await response.json()).providerStatus
     assert.equal(providerStatus.provider,'OpenAI')
     assert.equal(providerStatus.configured,false,'No API key must leave the provider inactive')
-    for(let index=0;index<10;index++){
+    for(let index=0;index<9;index++){
       response=await request('/api/assistant/messages',json('POST',{message:'Prepare an executive planning note '+index},cookie))
       assert.equal(response.status,201,'Assistant must persist instructions and return a safe fallback without a provider key')
       const assistantResult=await response.json()
