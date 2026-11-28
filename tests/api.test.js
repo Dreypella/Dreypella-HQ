@@ -293,6 +293,8 @@ test('isolated task API integration', async () => {
     const scopedStaffTasks=(await response.json()).tasks
     assert.ok(scopedStaffTasks.some(task=>task.id===financeTask.id),'Department member must see tasks in the assigned department')
     assert.ok(!scopedStaffTasks.some(task=>task.id===executiveTask.id),'Department member must not see tasks from other departments')
+    response=await request('/api/interventions',json('POST',{taskId:assignmentTask.id,blocker:'A required financial approval is missing.',actionRequired:'A human officer must review and confirm the supporting approval.',urgency:'high',assignedTo:managedStaff.id},cookie))
+    assert.equal(response.status,400,'Intervention creation must not bypass the controlled assignee workflow')
     response=await request('/api/interventions',json('POST',{taskId:assignmentTask.id,blocker:'A required financial approval is missing.',actionRequired:'A human officer must review and confirm the supporting approval.',urgency:'high'},cookie))
     assert.equal(response.status,201,'CEO must be able to raise a human intervention')
     const intervention=(await response.json()).intervention
