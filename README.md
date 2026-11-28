@@ -97,6 +97,16 @@ docker exec dreypella-hq npm run backup:db
 
 Backups are written to the mounted `/backups` volume. Copy them to a separate protected off-host location on a regular schedule; a second volume on the same machine is not an off-site backup.
 
+For a restore, stop the application first so SQLite has no active writer. Replace `<backup-file>.sqlite` with the exact snapshot filename:
+
+```sh
+docker stop dreypella-hq
+docker run --rm -v dreypella-hq-data:/data -v dreypella-hq-backups:/backups alpine sh -c 'test -f "/backups/<backup-file>.sqlite" && rm -f /data/dreypella-hq.sqlite-wal /data/dreypella-hq.sqlite-shm && cp "/backups/<backup-file>.sqlite" /data/dreypella-hq.sqlite && chown 10001:10001 /data/dreypella-hq.sqlite && chmod 600 /data/dreypella-hq.sqlite'
+docker start dreypella-hq
+```
+
+Keep off-host copies encrypted and access-restricted. Test restore procedures against a separate environment before relying on them for a live incident.
+
 
 ## Protected account bootstrap
 
