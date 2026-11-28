@@ -111,6 +111,18 @@ export function taskReadScope(identity) {
   }
 }
 
+export function canAssignTask(task,identity) {
+  const userId=requireHuman(identity),permissions=permissionsOf(identity)
+  if(!permissions.has('tasks.assign'))return false
+  if(permissions.has('tasks.scope_all'))return true
+  if(!task?.department_id)return false
+  return Boolean(getDatabase().prepare(`SELECT 1 FROM user_department_memberships
+    WHERE user_id=? AND department_id=? AND status='active'`).get(userId,task.department_id))
+}
+export function assertCanAssignTask(task,identity) {
+  if(!canAssignTask(task,identity))throw new Error('Task not found.')
+}
+
 export function assertCanReadTask(task, identity) {
   if (!canReadTask(task, identity)) throw new Error('Task not found.')
 }
