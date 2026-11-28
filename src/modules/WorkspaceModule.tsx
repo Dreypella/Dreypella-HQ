@@ -7,6 +7,7 @@ type ModuleKey = 'executive-office'|'finance'|'sales-crm'|'marketing'|'hr'|'proj
 type RecordItem = { id:string; title:string; summary:string; status:string; priority:string; ownerId:string|null; createdAt:string; updatedAt:string; payload:Record<string,unknown> }
 type Approval = { id:string; moduleKey:string; actionDescription:string; riskLevel:string; requestedBy:string; requesterName:string; status:string; decisionReason:string; createdAt:string; reviewedAt:string|null; reviewerName:string|null }
 type Notification = { id:string; title:string; message:string; category:string; createdAt:string; readAt:string|null }
+type AuditEvent = { id:string; source:string; subjectId:string; actorId:string; eventType:string; reason:string; occurredAt:string }
 
 const modules: Record<string,ModuleKey> = {
   'Executive Office':'executive-office','Finance':'finance','Sales & CRM':'sales-crm','Marketing':'marketing','Human Resources':'hr',
@@ -43,16 +44,19 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   const canDecide=user.permissions.includes('hq.approvals.decide')
   const isApprovals=active==='Approvals'
   const isNotifications=active==='Notifications'
+  const isAudit=active==='Audit & Governance'
+  const [audit,setAudit]=useState<AuditEvent[]>([])
 
   const load=useCallback(async()=>{
     setLoading(true);setError('')
     try{
       if(isApprovals){const data=await api<{approvals:Approval[]}('/api/hq/approvals?status='+filter);setApprovals(data.approvals)}
       else if(isNotifications){const data=await api<{notifications:Notification[]}>('/api/hq/notifications');setNotifications(data.notifications)}
+      else if(isAudit){const data=await api<{events:AuditEvent[]}>('/api/hq/audit');setAudit(data.events)}
       else if(key){const data=await api<{records:RecordItem[]}>('/api/workspaces/'+key+'/records');setRecords(data.records)}
     }catch(e){setError(e instanceof Error?e.message:'Unable to load this workspace.')}
     finally{setLoading(false)}
-  },[key,isApprovals,isNotifications,filter])
+  },[key,isApprovals,isNotifications,isAudit,filter])
   useEffect(()=>{void load()},[load])
 
   async function createRecord(event:FormEvent){
@@ -86,7 +90,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   return <section className="hq-module">
     <div className="hq-module-heading"><div><span className="eyebrow">DREYPELLA GROUP · OPERATING WORKSPACE</span><h1>{active}</h1><p>Structured records, accountable ownership and traceable decisions across the group.</p></div><button className="hq-refresh" onClick={()=>void load()} disabled={loading}>↻ Refresh</button></div>
     {error&&<div className="hq-module-error" role="alert">{error}</div>}
-    {isApprovals?<>
+    {isAudit?<><div className="hq-module-toolbar"><div><strong>Immutable activity history</strong><p>Workspace changes, approval decisions, AI governance and security events.</p></div></div>{loading?<p className="hq-empty">Loading audit events…</p>:audit.length===0?<div className="hq-empty">No audit events recorded yet.</div>:<div className="hq-record-list">{audit.map(event=><article className="hq-record" key={event.id}><div className="hq-record-top"><span className="hq-state">{label(event.source)}</span><small>{dateLabel(event.occurredAt)}</small></div><h3>{label(event.eventType)}</h3><p>Subject: {event.subjectId} · Actor: {event.actorId||'System'}</p>{event.reason&&<small>{event.reason}</small>}</article>)}</div>}</>:isApprovals?<>
       <div className="hq-module-toolbar"><div><strong>Human approval queue</strong><p>High-impact actions remain blocked until an authorised human decides.</p></div><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="pending">Pending</option><option value="all">All requests</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
       {loading?<p className="hq-empty">Loading approval requests…</p>:approvals.length===0?<div className="hq-empty">No approval requests in this view.</div>:<div className="hq-record-list">{approvals.map(item=><article className="hq-record" key={item.id}><div className="hq-record-top"><span className={'hq-risk risk-'+item.riskLevel}>{item.riskLevel} risk</span><span className={'hq-state state-'+item.status}>{label(item.status)}</span></div><h3>{item.actionDescription}</h3><p>Module: {label(item.moduleKey)} · Requested by {item.requesterName||'HQ user'} · {dateLabel(item.createdAt)}</p>{item.status==='pending'&&canDecide?<div className="hq-decision"><input value={decisionReason[item.id]||''} onChange={e=>setDecisionReason(v=>({...v,[item.id]:e.target.value}))} placeholder="Decision reason (required)"/><button disabled={saving} onClick={()=>void decide(item.id,'approved')}>Approve</button><button className="danger" disabled={saving} onClick={()=>void decide(item.id,'rejected')}>Reject</button></div>:item.decisionReason&&<small>Decision: {item.decisionReason}</small>}</article>)}</div>}
     </>:isNotifications?<><div className="hq-module-toolbar"><div><strong>Your notifications</strong><p>Personal alerts and approval outcomes.</p></div></div>{loading?<p className="hq-empty">Loading notifications…</p>:notifications.length===0?<div className="hq-empty">No notifications yet.</div>:<div className="hq-record-list">{notifications.map(n=><article className={'hq-record '+(!n.readAt?'unread':'')} key={n.id}><div className="hq-record-top"><span>{label(n.category)}</span><small>{dateLabel(n.createdAt)}</small></div><h3>{n.title}</h3><p>{n.message}</p>{!n.readAt&&<button className="hq-secondary" onClick={()=>void markRead(n.id)}>Mark as read</button>}</article>)}</div>}</>
