@@ -63,8 +63,17 @@ function readTask(id) {
     ...event,
     details: JSON.parse(event.details_json),
   }))
+  const assignment=db.prepare(`
+    SELECT a.assignee_type AS assigneeType,a.assignee_id AS assigneeId,
+      COALESCE(u.display_name,ai.display_name) AS assigneeName,
+      a.assigned_at AS assignedAt,a.reason
+    FROM task_assignments a
+    LEFT JOIN users u ON a.assignee_type='human' AND u.id=a.assignee_id
+    LEFT JOIN ai_employees ai ON a.assignee_type='ai_employee' AND ai.id=a.assignee_id
+    WHERE a.task_id=? AND a.revoked_at IS NULL
+  `).get(id)||null
 
-  return { ...task, events }
+  return { ...task, assignment, events }
 }
 
 export function createTask(input) {
@@ -200,11 +209,61 @@ export function listTasks(filters = {}, identity) {
     ? Math.max(1, Math.min(filters.limit, 100))
     : 50
 
-  return db.prepare(`
+  const rows=db.prepare(`
     SELECT tasks.*
     FROM tasks
     WHERE ${conditions.join(' AND ')}
     ORDER BY tasks.created_at DESC
     LIMIT ?
   `).all(...values, limit)
+  return rows.map(row=>readTask(row.id))
+}
+
+function requireAssignmentPermission(identity) {
+  if(!identity?.user?.id||identity.user.status!=='active')throw new Error('Authentication required.')
+  if(!identity.user.permissions?.includes('tasks.assign'))throw new Error('Permission denied.')
+  return identity.user.id
+}
+export function listEligibleTaskAssignees(taskId,identity) {
+  requireAssignmentPermission(identity)
+  const id=requiredText(taskId,'Task ID',120),db=getDatabase()
+  const task=db.prepare('SELECT id,department_id FROM tasks WHERE id=?').get(id)
+  if(!task)throw new Error('Task not found.')
+  return db.prepare(`
+    SELECT u.id,u.display_name AS displayName
+    FROM users u
+    JOIN user_roles ur ON ur.user_id=u.id AND ur.role_id='staff'
+    JOIN user_department_memberships m ON m.user_id=u.id AND m.department_id=? AND m.status='active'
+    WHERE u.status='active'
+    ORDER BY u.display_name COLLATE NOCASE
+  `).all(task.department_id)
+}
+export function assignTask(taskId,input,identity) {
+  const actorId=requireAssignmentPermission(identity),id=requiredText(taskId,'Task ID',120)
+  const assigneeId=requiredText(input.assigneeId,'Assignee ID',120),reason=requiredText(input.reason,'Assignment reason',1000)
+  const db=getDatabase(),now=new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(id)
+    if(!task)throw new Error('Task not found.')
+    const assignee=db.prepare(`
+      SELECT u.id,u.display_name AS displayName
+      FROM users u JOIN user_roles ur ON ur.user_id=u.id AND ur.role_id='staff'
+      JOIN user_department_memberships m ON m.user_id=u.id AND m.department_id=? AND m.status='active'
+      WHERE u.id=? AND u.status='active'
+    `).get(task.department_id,assigneeId)
+    if(!assignee)throw new TypeError('Select an active Staff member assigned to this task department.')
+    const current=db.prepare('SELECT assignee_type,assignee_id FROM task_assignments WHERE task_id=? AND revoked_at IS NULL').get(id)
+    if(current?.assignee_type==='human'&&current.assignee_id===assigneeId){db.exec('COMMIT');return readTask(id)}
+    if(current)db.prepare('UPDATE task_assignments SET revoked_at=? WHERE task_id=? AND revoked_at IS NULL').run(now,id)
+    db.prepare(`INSERT INTO task_assignments(id,task_id,assignee_type,assignee_id,assigned_by_type,assigned_by_id,reason,assigned_at)
+      VALUES(?,?,'human',?,'human',?,?,?)`).run(randomUUID(),id,assigneeId,actorId,reason,now)
+    const nextStatus=task.status==='queued'?'assigned':task.status
+    if(nextStatus!==task.status)db.prepare('UPDATE tasks SET status=?,updated_at=? WHERE id=?').run(nextStatus,now,id)
+    recordEvent(db,id,{type:'human',id:actorId},current?'task_reassigned':'task_assigned',task.status,nextStatus,{assigneeId,assigneeName:assignee.displayName,reason})
+    db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(randomUUID(),assigneeId,'task_assignment','New task assigned',task.title+' has been assigned to you. Review the task and its due date in HQ.','task',id,now)
+    db.exec('COMMIT')
+  } catch(error) {db.exec('ROLLBACK');throw error}
+  return readTask(id)
 }
