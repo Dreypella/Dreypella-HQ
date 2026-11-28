@@ -75,6 +75,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   const isAudit=active==='Audit & Governance'
   const [audit,setAudit]=useState<AuditEvent[]>([])
   const [expandedRecordId,setExpandedRecordId]=useState('')
+  const [statusReasons,setStatusReasons]=useState<Record<string,string>>({})
   const [recordEvents,setRecordEvents]=useState<RecordEvent[]>([])
   const [eventsLoading,setEventsLoading]=useState(false)
   const visibleRecords=useMemo(()=>records.filter(record=>(record.title+' '+record.summary+' '+record.status+' '+record.priority+' '+JSON.stringify(record.payload)).toLowerCase().includes(query.toLowerCase())),[records,query])
@@ -100,9 +101,14 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
     catch(e){setError(e instanceof Error?e.message:'Record creation failed.')}finally{setSaving(false)}
   }
   async function changeStatus(record:RecordItem,status:string){
+    const reason=statusReasons[record.id]?.trim()
+    if(!reason){setError('Enter a specific reason before changing a record status.');return}
     setSaving(true);setError('')
-    try{await api('/api/workspaces/'+key+'/'+ 'records/'+encodeURIComponent(record.id),{method:'PATCH',body:JSON.stringify({status,reason:'Updated by authorised HQ user.'})});await load()}
-    catch(e){setError(e instanceof Error?e.message:'Status update failed.')}finally{setSaving(false)}
+    try{
+      await api('/api/workspaces/'+key+'/records/'+encodeURIComponent(record.id),{method:'PATCH',body:JSON.stringify({status,reason})})
+      setStatusReasons(v=>({...v,[record.id]:''}))
+      await load()
+    }catch(e){setError(e instanceof Error?e.message:'Status update failed.')}finally{setSaving(false)}
   }
   function exportRecords(){
     if(!key||visibleRecords.length===0)return
@@ -163,7 +169,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
               <div className="hq-record-actions">
                 <button className="hq-secondary" onClick={() => void toggleRecordHistory(record)}>{expandedRecordId === record.id ? 'Hide history' : 'View history'}</button>
                 {canRequest && <button className="hq-secondary" onClick={() => { setApprovalWorkItemId(record.id); setApprovalText('Approval requested for: ' + record.title + '. '); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Request approval</button>}
-                {canManage && <select value={record.status} disabled={saving || record.status === 'archived'} onChange={e => void changeStatus(record, e.target.value)}>{['open', 'in_progress', 'blocked', 'awaiting_approval', 'completed', 'archived'].map(status => <option key={status} value={status}>{label(status)}</option>)}</select>}
+                {canManage && record.status !== 'archived' && record.status !== 'awaiting_approval' && <><input className="hq-status-reason" aria-label={'Reason for changing '+record.title} value={statusReasons[record.id]||''} onChange={e=>setStatusReasons(v=>({...v,[record.id]:e.target.value}))} placeholder="Reason required for status change" maxLength={1000}/><select value={record.status} disabled={saving || !statusReasons[record.id]?.trim()} onChange={e => void changeStatus(record, e.target.value)} aria-label={'Change status for '+record.title}>{['open', 'in_progress', 'blocked', 'completed', 'archived'].map(status => <option key={status} value={status}>{label(status)}</option>)}</select></>}
               </div>
               {expandedRecordId === record.id ? (
                 <div className="hq-record-history">
