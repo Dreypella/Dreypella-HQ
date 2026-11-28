@@ -86,6 +86,15 @@ export function getWorkspaceRecord(moduleKey,itemId) {
   return mapRecord(row)
 }
 
+export function listWorkspaceRecordEvents(moduleKey,itemId) {
+  if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
+  const id=requiredText(itemId,'Record ID',120),db=getDatabase()
+  if(!db.prepare('SELECT id FROM hq_work_items WHERE id=? AND module_key=?').get(id,moduleKey)) throw new Error('HQ work item not found.')
+  return db.prepare(`SELECT id,actor_id AS actorId,event_type AS eventType,previous_state_json AS previousStateJson,
+    new_state_json AS newStateJson,reason,occurred_at AS occurredAt
+    FROM hq_work_item_events WHERE work_item_id=? ORDER BY occurred_at DESC,rowid DESC LIMIT 100`).all(id)
+    .map(event=>({...event,previousState:event.previousStateJson?JSON.parse(event.previousStateJson):null,newState:JSON.parse(event.newStateJson)}))
+}
 export function createWorkspaceRecord(moduleKey,input,identity) {
   if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
   const title=requiredText(input.title,'Title',180)
