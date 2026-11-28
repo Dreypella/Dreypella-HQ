@@ -266,7 +266,7 @@ test('isolated task API integration', async () => {
     const financeTask = await createAsCeo('Finance-only task', 'finance-accounting')
     const executiveTask = await createAsCeo('Executive-only task', 'executive-office')
     const assignmentTask = await createAsCeo('Finance staff assignment task', 'finance-accounting')
-    response=await request('/api/tasks/'+assignmentTask.id+'/assignees',{headers:{Cookie}})
+    response=await request('/api/tasks/'+assignmentTask.id+'/assignees',{headers:{Cookie:cookie}})
     assert.equal(response.status,200)
     assert.ok((await response.json()).assignees.some(item=>item.id===managedStaff.id),'Only active department staff should be eligible assignees')
     response=await request('/api/tasks/'+assignmentTask.id+'/assignment',json('POST',{assigneeId:managedStaff.id,reason:'Assign this finance review to the department member.'},cookie))
