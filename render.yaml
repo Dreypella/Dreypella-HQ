@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: dreypella-hq
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    autoDeploy: false
+    healthCheckPath: /api/health
+    disk:
+      name: dreypella-hq-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DREYPELLA_HOST
+        value: 0.0.0.0
+      - key: DREYPELLA_DATA_DIR
+        value: /data
+      - key: DREYPELLA_BACKUP_DIR
+        value: /data/backups
+      - key: DREYPELLA_AI_MODEL
+        value: gpt-6.2-astra
+      - key: DREYPELLA_AI_RATE_LIMIT
+        value: 10
+      - key: OPENAI_API_KEY
+        sync: false
