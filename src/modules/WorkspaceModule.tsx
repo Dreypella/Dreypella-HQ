@@ -117,7 +117,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   }
   async function toggleRecordHistory(record:RecordItem){
     if(expandedRecordId===record.id){setExpandedRecordId('');setRecordEvents([]);return}
-    setExpandedRecordId(record.id);setEventsLoading(true);setError('')
+    setExpandedRecordId(record.id);setEventsLoading(true);setRecordEvents([]);setError('')
     try{const data=await api<{events:RecordEvent[]}>('/api/workspaces/'+key+'/records/'+encodeURIComponent(record.id)+'/events');setRecordEvents(data.events)}
     catch(e){setError(e instanceof Error?e.message:'Record history could not be loaded.')}
     finally{setEventsLoading(false)}
