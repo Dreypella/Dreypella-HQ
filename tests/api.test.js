@@ -257,6 +257,7 @@ test('isolated task API integration', async () => {
     assert.equal(response.status,401,'Disabling a staff account must revoke active sessions')
     response=await request('/api/admin/users/'+managedStaff.id+'/status',json('PATCH',{status:'active',reason:'Access restored after review.'},cookie))
     assert.equal(response.status,200)
+    managedStaffCookie=await loginStaff({email:managedStaffEmail,password:managedStaffPassword})
     const createAsCeo = async (title, department) => {
       const result = await request('/api/tasks', json('POST', { title, department }, cookie))
       assert.equal(result.status, 201)
