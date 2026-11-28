@@ -434,13 +434,13 @@ export async function handleApiRequest(req, res, url) {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     return handleProtectedRead(req,res,'roles.manage',()=>({permissions:listAssignablePermissions()}))
   }
-  const adminPermissionsMatch=url.pathname.match(/^\\/api\\/admin\\/users\\/([^/]+)\\/permissions$/)
+  const adminPermissionsMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/permissions$/)
   if(adminPermissionsMatch) {
     if(req.method!=='PUT'){res.setHeader('Allow','PUT');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(adminPermissionsMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
     return handleProtectedWrite(req,res,'roles.manage',(body,identity)=>({user:updateStaffPermissions(id,body,identity)}))
   }
-  const adminStatusMatch=url.pathname.match(/^\\/api\\/admin\\/users\\/([^/]+)\\/status$/)
+  const adminStatusMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/status$/)
   if(adminStatusMatch) {
     if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(adminStatusMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
