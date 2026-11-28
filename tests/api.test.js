@@ -619,12 +619,15 @@ test('isolated task API integration', async () => {
     db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
     assert.throws(() => db.prepare("UPDATE hq_assistant_messages SET body='tampered'").run(), /immutable/)
     assert.throws(() => db.prepare("DELETE FROM hq_assistant_messages").run(), /immutable/)
+    assert.throws(() => db.prepare("UPDATE user_permission_events SET reason='tampered'").run(), /immutable/)
+    assert.throws(() => db.prepare("DELETE FROM user_permission_events").run(), /immutable/)
     db.close()
     db = null
 
     response = await request('/api/hq/audit', { headers: { Cookie: cookie } })
     assert.equal(response.status, 200)
     assert.ok((await response.json()).events.some(event => event.source === 'assistant' && event.eventType === 'instruction_recorded'), 'Assistant instructions must appear in the audit trail')
+    assert.ok((await request('/api/hq/audit',{headers:{Cookie:cookie}}).then(result=>result.json())).events.some(event=>event.source==='user_admin'&&event.eventType==='permission_granted'),'Staff permission grants must appear in the central audit trail')
 
     response = await request('/api/auth/change-password', json('POST', {
       currentPassword: 'incorrect-current-password',
