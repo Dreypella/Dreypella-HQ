@@ -426,18 +426,18 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             const access:Record<string,string[]> = {
               'AI Workforce':['ai_employees.manage','ai.policies.read','ai.policies.manage'],
               'Departments':['departments.read','workforce.read','workforce.positions.approve','workforce.structure.manage'],
-              'Business Divisions':['workforce.read','workforce.structure.manage'],
-              'Tasks & Projects':['tasks.read'],
+              'Business Divisions':['workforce.read','workforce.structure.manage','workspace.business-divisions.read','workspace.business-divisions.manage'],
+              'Tasks & Projects':['tasks.read','workspace.projects.read','workspace.projects.manage'],
               'Human Interventions':['interventions.read','interventions.create','interventions.resolve'],
               'Approvals':['hq.approvals.read','hq.approvals.decide','hq.approvals.request','approvals.read','approvals.decide','approvals.request'],
               'Notifications':['hq.notifications.read'],
               'Audit & Governance':['hq.audit.read','security.audit.read'],
-              'Finance':['workspace.read','workspace.manage'],'Sales & CRM':['workspace.read','workspace.manage'],
-              'Marketing':['workspace.read','workspace.manage'],'Human Resources':['workspace.read','workspace.manage'],
-              'Operations':['workspace.read','workspace.manage'],'Customer Relations':['workspace.read','workspace.manage'],
-              'Research Centre':['workspace.read','workspace.manage'],'Company Reports':['workspace.read','workspace.manage'],
-              'Company Memory':['workspace.read','workspace.manage'],'Investment Intelligence':['workspace.read','workspace.manage'],
-              'Legal & Compliance':['workspace.read','workspace.manage'],
+              'Finance':['workspace.finance.read','workspace.finance.manage'],'Sales & CRM':['workspace.sales-crm.read','workspace.sales-crm.manage'],
+              'Marketing':['workspace.marketing.read','workspace.marketing.manage'],'Human Resources':['workspace.hr.read','workspace.hr.manage'],
+              'Operations':['workspace.operations.read','workspace.operations.manage'],'Customer Relations':['workspace.customer-relations.read','workspace.customer-relations.manage'],
+              'Research Centre':['workspace.research.read','workspace.research.manage'],'Company Reports':['workspace.reports.read','workspace.reports.manage'],
+              'Company Memory':['workspace.company-memory.read','workspace.company-memory.manage'],'Investment Intelligence':['workspace.investment.read','workspace.investment.manage'],
+              'Legal & Compliance':['workspace.legal-compliance.read','workspace.legal-compliance.manage'],
             }
             return (access[item.name]||[]).some(permission=>user.permissions.includes(permission))
           })}))).filter(group => group.items.length > 0).map(group => (
@@ -507,8 +507,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                   {name:'Departments',permission:'departments.read',description:'View department structure and positions',also:'workforce.read'},
                   {name:'Approvals',permission:'hq.approvals.read',description:'Review approval requests assigned to your access',also:'hq.approvals.decide'},
                   {name:'Notifications',permission:'hq.notifications.read',description:'Read your personal company alerts'},
-                  {name:'Finance',permission:'workspace.read',description:'Open authorised finance records'},
-                  {name:'Sales & CRM',permission:'workspace.read',description:'Open authorised customer and sales records'},
+                  {name:'Finance',permission:'workspace.finance.read',description:'Open authorised finance records'},
+                  {name:'Sales & CRM',permission:'workspace.sales-crm.read',description:'Open authorised customer and sales records'},
                   {name:'User Administration',permission:'users.manage',description:'Manage staff accounts and permissions'},
                 ].filter(item=>user.permissions.includes(item.permission)||(item.also&&user.permissions.includes(item.also))).map(item=><button className="panel" key={item.name} onClick={()=>setActive(item.name)}><strong>{item.name}</strong><small>{item.description}</small></button>)}
               </div>
