@@ -461,7 +461,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
         <div className="sidebar-bottom">
       <button className="logout-button" onClick={onLogout}>Sign out</button>
           <div className="system-status"><span className="status-dot" /> HQ interface online <small>AI engine pending</small></div>
-          <div className="version">DREYPELLA HQ · VERSION 1.0</div>
+          <div className="version">DREYPELLA HQ · DEVELOPMENT BUILD</div>
         </div>
       </aside>
 
