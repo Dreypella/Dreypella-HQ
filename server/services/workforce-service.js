@@ -266,6 +266,38 @@ export function createWorkforceAppointment(input, identity) {
 }
 
 
+export function endWorkforceAppointment(appointmentIdInput, input, identity) {
+  const appointmentId = requiredText(appointmentIdInput, 'Appointment ID', 120)
+  const reason = requiredText(input.reason, 'Appointment end reason', 1000)
+  const actor = actorId(identity)
+  const db = getDatabase()
+  const endedAt = new Date().toISOString()
+
+  transaction(db, () => {
+    const appointment = db.prepare(
+      'SELECT id, post_id AS postId, status, end_at AS endAt FROM workforce_appointments WHERE id = ?'
+    ).get(appointmentId)
+    if (!appointment) throw new Error('Workforce appointment not found.')
+    if (appointment.status !== 'active' || appointment.endAt !== null) {
+      throw new TypeError('Only an active appointment can be ended.')
+    }
+
+    db.prepare("UPDATE workforce_appointments SET status='ended', end_at=?, updated_at=? WHERE id=? AND status='active' AND end_at IS NULL")
+      .run(endedAt, endedAt, appointmentId)
+    db.prepare("UPDATE workforce_posts SET status='vacant', updated_at=? WHERE id=? AND status='occupied'")
+      .run(endedAt, appointment.postId)
+
+    recordEvent(db, 'appointment', appointmentId, actor, 'appointment_ended',
+      { status: 'active', endAt: null },
+      { status: 'ended', endAt: endedAt, postId: appointment.postId }, reason)
+    recordEvent(db, 'post', appointment.postId, actor, 'post_vacated',
+      { status: 'occupied', appointmentId },
+      { status: 'vacant' }, reason)
+  })
+
+  return listWorkforceAppointments().find(appointment => appointment.id === appointmentId)
+}
+
 export function reviewWorkforcePosition(positionIdInput, input, identity) {
   const positionId = requiredText(positionIdInput, 'Position ID', 120)
   const decision = input.decision
