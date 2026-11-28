@@ -7,7 +7,7 @@ import {
   listWorkforcePositions,
 } from '../services/organization-service.js'
 import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
-import { assignIntervention, createIntervention, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
+import { assignIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
@@ -473,6 +473,12 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='GET')return handleProtectedRead(req,res,'interventions.read',identity=>({interventions:listInterventions(url.searchParams.get('status')??'open',Number(url.searchParams.get('limit')??50),identity)}))
     if(req.method==='POST')return handleProtectedWrite(req,res,'interventions.create',(body,identity)=>({intervention:createIntervention({...body,actor:{type:'human',id:identity.user.id},identity})}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const interventionAssigneesMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/assignees$/)
+  if(interventionAssigneesMatch) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(interventionAssigneesMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
+    return handleProtectedRead(req,res,'interventions.resolve',identity=>({assignees:listEligibleInterventionAssignees(id,identity)}))
   }
   const interventionAssignMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/assign$/)
   if(interventionAssignMatch) {
