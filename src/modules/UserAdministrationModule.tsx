@@ -17,6 +17,7 @@ export default function UserAdministrationModule(){
  const [selectedId,setSelectedId]=useState(''),[selectedPermissions,setSelectedPermissions]=useState<string[]>([])
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [name,setName]=useState(''),[email,setEmail]=useState(''),[temporaryPassword,setTemporaryPassword]=useState(''),[initialPermissions,setInitialPermissions]=useState<string[]>([])
+ const [creationReason,setCreationReason]=useState('')
  const [permissionReason,setPermissionReason]=useState(''),[statusReason,setStatusReason]=useState('')
  const [resetPasswordValue,setResetPasswordValue]=useState(''),[resetPasswordReason,setResetPasswordReason]=useState('')
  const [departments,setDepartments]=useState<Department[]>([]),[selectedMemberships,setSelectedMemberships]=useState<Record<string,'member'|'manager'|'head'>>({})
@@ -43,7 +44,7 @@ export default function UserAdministrationModule(){
  function togglePermission(id:string,enabled:boolean,initial=false){const setter=initial?setInitialPermissions:setSelectedPermissions;setter(current=>enabled?[...new Set([...current,id])]:current.filter(value=>value!==id))}
  async function create(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(saving)return;setSaving(true);setError('');setNotice('')
-  try{const result=await request<{user:StaffUser}>('/api/admin/users',{method:'POST',body:JSON.stringify({displayName:name,email,temporaryPassword,permissions:initialPermissions})});setName('');setEmail('');setTemporaryPassword('');setInitialPermissions([]);await load();setSelectedId(result.user.id);setSelectedPermissions(result.user.directPermissions);setNotice('Staff account created. Share the temporary password securely; the user must change it at first sign-in.')}
+  try{const result=await request<{user:StaffUser}>('/api/admin/users',{method:'POST',body:JSON.stringify({displayName:name,email,temporaryPassword,permissions:initialPermissions,reason:creationReason})});setName('');setEmail('');setTemporaryPassword('');setCreationReason('');setInitialPermissions([]);await load();setSelectedId(result.user.id);setSelectedPermissions(result.user.directPermissions);setNotice('Staff account created. Share the temporary password securely; the user must change it at first sign-in.')}
   catch(e){setError(e instanceof Error?e.message:'Staff account could not be created.')}finally{setSaving(false)}
  }
  async function savePermissions(){
@@ -83,10 +84,11 @@ export default function UserAdministrationModule(){
    <form onSubmit={create}>
     <div className="user-admin-create-fields"><label>Full name<input value={name} onChange={e=>setName(e.target.value)} required maxLength={120}/></label><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required maxLength={254}/></label><label>Temporary password<input type="password" value={temporaryPassword} onChange={e=>setTemporaryPassword(e.target.value)} required minLength={12} maxLength={256}/></label></div>
     <p className="user-admin-hint">Use at least 12 characters. The temporary password is never displayed again after this form is cleared. Deliver it to the employee through a secure channel; email delivery is not connected.</p>
+    <label className="user-admin-reason">Reason for creating this staff account<textarea value={creationReason} onChange={e=>setCreationReason(e.target.value)} required maxLength={1000} placeholder="Record the employee’s role and why HQ access is required…"/></label>
     <details className="user-admin-permissions"><summary>Assign initial permissions ({initialPermissions.length} selected)</summary>
      {Object.entries(grouped).map(([group,items])=><fieldset key={group}><legend>{group.replaceAll('_',' ')}</legend><div className="user-admin-check-grid">{items.map(item=><label key={item.id}><input type="checkbox" checked={initialPermissions.includes(item.id)} onChange={e=>togglePermission(item.id,e.target.checked,true)}/><span><strong>{permissionLabel(item.id)}</strong><small>{item.description}</small></span></label>)}</div></fieldset>)}
     </details>
-    <button disabled={saving||!name.trim()||!email.trim()||temporaryPassword.length<12}>{saving?'Creating account…':'Create staff account'}</button>
+    <button disabled={saving||!name.trim()||!email.trim()||temporaryPassword.length<12||!creationReason.trim()}>{saving?'Creating account…':'Create staff account'}</button>
    </form>
   </section>
   <div className="user-admin-layout">
