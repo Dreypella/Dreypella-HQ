@@ -419,7 +419,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     <div className="hq-shell">
       <aside className={`sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>
         <div className="brand">
-          <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="brand-logo"/>
+          <div className="brand-identity"><img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="brand-logo"/><span>GROUP HEADQUARTERS</span></div>
           <button className="close-menu" onClick={() => setMobileMenu(false)}>×</button>
         </div>
 
