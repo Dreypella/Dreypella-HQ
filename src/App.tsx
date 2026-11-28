@@ -13,7 +13,7 @@ type WorkforcePost = { id: string; postCode: string; positionId: string; positio
 type WorkforceAppointment = { id: string; employeeName: string|null; postCode: string; positionTitle: string; departmentName: string; organizationUnitName: string; appointmentType: string; status: string; startAt: string; endAt: string|null; reason: string }
 type EligibleEmployee = { id: string; displayName: string }
 type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' | 'awaiting_approval' | 'blocked_human_intervention' | 'failed' | 'cancelled'
-type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
+type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; assignment?: {assigneeType:string;assigneeId:string;assigneeName:string;assignedAt:string;reason:string}|null; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
 type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
 type DashboardActivity = { id:string; source:string; eventType:string; reason:string; occurredAt:string; actorId:string }
 const taskTransitions: Record<TaskStatus, TaskStatus[]> = { queued: ['assigned', 'cancelled'], assigned: ['queued', 'running', 'awaiting_approval', 'blocked_human_intervention', 'cancelled'], running: ['verifying', 'awaiting_approval', 'blocked_human_intervention', 'failed', 'cancelled'], verifying: ['running', 'completed', 'awaiting_approval', 'blocked_human_intervention', 'failed'], completed: [], awaiting_approval: ['assigned', 'running', 'blocked_human_intervention', 'cancelled'], blocked_human_intervention: ['assigned', 'running', 'cancelled'], failed: ['queued', 'cancelled'], cancelled: [] }
@@ -57,6 +57,11 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [tasksLoading, setTasksLoading] = useState(true)
   const [tasksError, setTasksError] = useState('')
   const [taskSaving, setTaskSaving] = useState(false)
+  const [taskAssignees,setTaskAssignees]=useState<Record<string,EligibleEmployee[]>>({})
+  const [taskAssigneeSelections,setTaskAssigneeSelections]=useState<Record<string,string>>({})
+  const [taskAssignmentReasons,setTaskAssignmentReasons]=useState<Record<string,string>>({})
+  const [taskAssignmentLoading,setTaskAssignmentLoading]=useState<Record<string,boolean>>({})
+  const [taskAssignmentSaving,setTaskAssignmentSaving]=useState(false)
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskDepartment, setNewTaskDepartment] = useState('')
   const [newTaskDescription, setNewTaskDescription] = useState('')
@@ -354,6 +359,32 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
       const data = await response.json() as { task: Task }; setTasks(previous => [data.task, ...previous]); setNewTaskTitle(''); setNewTaskDepartment(''); setNewTaskDescription(''); setNewTaskPriority('normal')
     } catch (error) { setTasksError(error instanceof Error ? error.message : 'The task could not be created.') }
     finally { setTaskSaving(false) }
+  }
+
+  async function loadTaskAssignees(id:string) {
+    setTaskAssignmentLoading(current=>({...current,[id]:true}));setTasksError('')
+    try{
+      const response=await fetch('/api/tasks/'+encodeURIComponent(id)+'/assignees',{credentials:'same-origin',headers:{Accept:'application/json'}})
+      if(!response.ok)throw new Error(response.status===401?'Your session has expired.':response.status===403?'You are not authorised to assign tasks.':'Eligible staff could not be loaded.')
+      const data=await response.json() as {assignees:EligibleEmployee[]}
+      setTaskAssignees(current=>({...current,[id]:data.assignees}))
+      setTaskAssigneeSelections(current=>({...current,[id]:current[id]||data.assignees[0]?.id||''}))
+    }catch(error){setTasksError(error instanceof Error?error.message:'Eligible staff could not be loaded.')}
+    finally{setTaskAssignmentLoading(current=>({...current,[id]:false}))}
+  }
+
+  async function assignTaskToStaff(id:string) {
+    const assigneeId=taskAssigneeSelections[id],reason=taskAssignmentReasons[id]?.trim()
+    if(!assigneeId||!reason||taskAssignmentSaving)return
+    setTaskAssignmentSaving(true);setTasksError('')
+    try{
+      const response=await fetch('/api/tasks/'+encodeURIComponent(id)+'/assignment',{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({assigneeId,reason})})
+      if(!response.ok)throw new Error(response.status===401?'Your session has expired.':response.status===403?'You are not authorised to assign this task.':response.status===400?'Select an eligible staff member and provide a valid reason.':'Task assignment could not be completed.')
+      const data=await response.json() as {task:Task}
+      setTasks(current=>current.map(task=>task.id===id?data.task:task))
+      setTaskAssignmentReasons(current=>({...current,[id]:''}))
+    }catch(error){setTasksError(error instanceof Error?error.message:'Task assignment could not be completed.')}
+    finally{setTaskAssignmentSaving(false)}
   }
 
   async function updateTaskStatus(id: string, status: TaskStatus) {
@@ -737,6 +768,17 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                         <option value={task.status}>{taskStatusLabel(task.status)}</option>
                         {taskTransitions[task.status].map(status => <option key={status} value={status}>{taskStatusLabel(status)}</option>)}
                       </select>
+                    )}
+                    {user.permissions.includes('tasks.assign')&&(
+                      <div className="task-assignment-controls">
+                        <small>Assigned to: {task.assignment?.assigneeName||'Unassigned'}</small>
+                        <button className="task-assignment-toggle" disabled={taskAssignmentLoading[task.id]} onClick={()=>void loadTaskAssignees(task.id)}>{taskAssignmentLoading[task.id]?'Loading staff…':'Assign / reassign'}</button>
+                        {taskAssignees[task.id]&&<div className="task-assignment-form">
+                          <select value={taskAssigneeSelections[task.id]||''} onChange={event=>setTaskAssigneeSelections(current=>({...current,[task.id]:event.target.value}))}><option value="">Select eligible staff</option>{taskAssignees[task.id].map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}</select>
+                          <input value={taskAssignmentReasons[task.id]||''} onChange={event=>setTaskAssignmentReasons(current=>({...current,[task.id]:event.target.value}))} placeholder="Reason for assignment" maxLength={1000}/>
+                          <button disabled={taskAssignmentSaving||!taskAssigneeSelections[task.id]||!taskAssignmentReasons[task.id]?.trim()} onClick={()=>void assignTaskToStaff(task.id)}>{taskAssignmentSaving?'Assigning…':'Confirm assignment'}</button>
+                        </div>}
+                      </div>
                     )}
                   </div>
                 ))}
