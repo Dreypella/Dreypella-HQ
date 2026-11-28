@@ -483,6 +483,23 @@ test('isolated task API integration', async () => {
     const aiPolicy = (await response.json()).policy
     assert.equal(aiPolicy.status, 'draft', 'AI policies must require separate review before activation')
 
+    response = await request('/api/ai/agent-policies/' + aiPolicy.id + '/review', json('POST', {
+      decision: 'active',
+      reason: 'The policy scope and human approval boundaries were reviewed.',
+    }, hqApproverCookie))
+    assert.equal(response.status, 403, 'A generic approval officer must not approve AI operating policies')
+    response = await request('/api/ai/agent-policies/' + aiPolicy.id + '/review', json('POST', {
+      decision: 'active',
+      reason: 'The permitted modules, tools and human approval boundaries were reviewed.',
+    }, cookie))
+    assert.equal(response.status, 200)
+    const policyReview = (await response.json()).review
+    assert.equal(policyReview.status, 'active')
+    assert.equal(policyReview.employeeRemainsInactive, true)
+    response = await request('/api/ai/employees', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).employees.find(employee => employee.id === aiEmployee.id).status, 'inactive', 'Policy approval must not activate an AI identity')
+
     response = await request('/api/ai/agent-policies', { headers: { Cookie: cookie } })
     assert.equal(response.status, 200)
     assert.ok((await response.json()).policies.some(policy => policy.employeeId === aiEmployee.id))
