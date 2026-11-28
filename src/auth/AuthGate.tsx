@@ -149,14 +149,14 @@ export default function AuthGate() {
   }
 
   if (status === 'checking') {
-    return <main className="auth-screen"><section className="auth-card"><div className="auth-kicker">GROUP HEADQUARTERS</div><p>Verifying your secure session...</p></section></main>
+    return <main className="auth-screen"><section className="auth-card"><img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/><p>Verifying your secure session...</p></section></main>
   }
 
   if (status === 'error') {
     return (
       <main className="auth-screen">
         <section className="auth-card">
-          <div className="auth-kicker">GROUP HEADQUARTERS</div>
+          <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
           <h1>Connection unavailable</h1>
           <p>{error}</p>
           <button className="auth-submit" onClick={restoreSession}>Retry connection</button>
@@ -170,7 +170,7 @@ export default function AuthGate() {
       return (
         <main className="auth-screen">
           <section className="auth-card">
-            <div className="auth-kicker">GROUP HEADQUARTERS</div>
+            <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
             <h1>Access not authorised</h1>
             <p>This account is authenticated, but it does not have an authorised headquarters role.</p>
             <p className="auth-identity">{user.displayName} · {user.email}</p>
@@ -185,7 +185,7 @@ export default function AuthGate() {
       return (
         <main className="auth-screen">
           <section className="auth-card">
-            <div className="auth-kicker">GROUP HEADQUARTERS</div>
+            <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
             <div className="auth-kicker">ACCOUNT SECURITY</div>
             <h1>Change your temporary password</h1>
             <p>Set a private password before entering headquarters. Use at least 12 characters and do not share it with anyone.</p>
@@ -211,7 +211,7 @@ export default function AuthGate() {
   return (
     <main className="auth-screen">
       <section className="auth-card">
-        <div className="auth-kicker">GROUP HEADQUARTERS</div>
+        <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
         <div className="auth-kicker">SECURE ACCESS</div>
         <h1>Welcome back</h1>
         <p className="auth-intro">Sign in with your authorised Dreypella HQ account.</p>
