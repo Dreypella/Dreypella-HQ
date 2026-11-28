@@ -154,6 +154,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   useEffect(() => {
     let activeRequest = true
     async function loadTasks() {
+      if(!user.permissions.includes('tasks.read')){setTasks([]);setTasksLoading(false);setTasksError('');return}
       try {
         const response = await fetch('/api/tasks', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         if (response.ok === false) throw new Error(response.status === 401 ? 'Your session has expired. Sign in again to view tasks.' : response.status === 403 ? 'Your account is not authorised to view tasks.' : 'Tasks could not be loaded. Please try again.')
@@ -164,38 +165,48 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     }
     void loadTasks()
     return () => { activeRequest = false }
-  }, [])
+  }, [user.permissions])
 
   useEffect(() => {
     let activeRequest = true
     async function loadRegistry() {
+      const canReadDepartments=user.permissions.includes('departments.read')
+      const canReadWorkforce=user.permissions.includes('workforce.read')
+      if(!canReadDepartments&&!canReadWorkforce){setRegistryLoading(false);setRegistryError('');return}
       try {
-        const [departmentResponse, workforceResponse, unitResponse, postResponse, appointmentResponse, employeeResponse] = await Promise.all([
-          fetch('/api/departments', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
-          fetch('/api/workforce/positions', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
-          fetch('/api/workforce/units', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
-          fetch('/api/workforce/posts', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
-          fetch('/api/workforce/appointments', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
-          fetch('/api/workforce/eligible-employees', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+        const [departmentResponse,workforceResponse,unitResponse,postResponse,appointmentResponse,employeeResponse]=await Promise.all([
+          canReadDepartments?fetch('/api/departments',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
+          canReadWorkforce?fetch('/api/workforce/positions',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
+          canReadWorkforce?fetch('/api/workforce/units',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
+          canReadWorkforce?fetch('/api/workforce/posts',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
+          canReadWorkforce?fetch('/api/workforce/appointments',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
+          canReadWorkforce?fetch('/api/workforce/eligible-employees',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
         ])
-        if (!departmentResponse.ok || !workforceResponse.ok || !unitResponse.ok || !postResponse.ok || !appointmentResponse.ok || !employeeResponse.ok) {
-          const failed = [departmentResponse,workforceResponse,unitResponse,postResponse,appointmentResponse,employeeResponse].find(response=>!response.ok)!
-          throw new Error(failed.status === 401 ? 'Your session has expired. Sign in again to view the organisation registry.' : failed.status === 403 ? 'Your account is not authorised to view the organisation registry.' : 'The organisation registry could not be loaded. Please try again.')
+        const responses=[departmentResponse,workforceResponse,unitResponse,postResponse,appointmentResponse,employeeResponse].filter((response):response is Response=>response!==null)
+        const failed=responses.find(response=>!response.ok)
+        if(failed)throw new Error(failed.status===401?'Your session has expired. Sign in again to view the organisation registry.':failed.status===403?'Your account is not authorised to view the organisation registry.':'The organisation registry could not be loaded. Please try again.')
+        const departmentData=departmentResponse?.ok?await departmentResponse.json() as {departments:Department[]}:null
+        const workforceData=workforceResponse?.ok?await workforceResponse.json() as {positions:WorkforcePosition[]}:null
+        const unitData=unitResponse?.ok?await unitResponse.json() as {units:OrganizationUnit[]}:null
+        const postData=postResponse?.ok?await postResponse.json() as {posts:WorkforcePost[]}:null
+        const appointmentData=appointmentResponse?.ok?await appointmentResponse.json() as {appointments:WorkforceAppointment[]}:null
+        const employeeData=employeeResponse?.ok?await employeeResponse.json() as {employees:EligibleEmployee[]}:null
+        if(activeRequest){
+          if(departmentData)setDepartments(departmentData.departments)
+          if(workforceData)setWorkforce(workforceData.positions)
+          if(unitData)setOrganizationUnits(unitData.units)
+          if(postData)setWorkforcePosts(postData.posts)
+          if(appointmentData)setWorkforceAppointments(appointmentData.appointments)
+          if(employeeData)setEligibleEmployees(employeeData.employees)
+          setRegistryError('')
         }
-        const departmentData = await departmentResponse.json() as { departments: Department[] }
-        const workforceData = await workforceResponse.json() as { positions: WorkforcePosition[] }
-        const unitData = await unitResponse.json() as { units: OrganizationUnit[] }
-        const postData = await postResponse.json() as { posts: WorkforcePost[] }
-        const appointmentData = await appointmentResponse.json() as { appointments: WorkforceAppointment[] }
-        const employeeData = await employeeResponse.json() as { employees: EligibleEmployee[] }
-        if (activeRequest) { setDepartments(departmentData.departments); setWorkforce(workforceData.positions); setOrganizationUnits(unitData.units); setWorkforcePosts(postData.posts); setWorkforceAppointments(appointmentData.appointments); setEligibleEmployees(employeeData.employees); setRegistryError('') }
-      } catch (error) {
-        if (activeRequest) setRegistryError(error instanceof Error ? error.message : 'The organisation registry could not be loaded.')
-      } finally { if (activeRequest) setRegistryLoading(false) }
+      } catch(error) {
+        if(activeRequest)setRegistryError(error instanceof Error?error.message:'The organisation registry could not be loaded.')
+      } finally {if(activeRequest)setRegistryLoading(false)}
     }
     void loadRegistry()
-    return () => { activeRequest = false }
-  }, [])
+    return()=>{activeRequest=false}
+  },[user.permissions])
 
   const completed = tasks.filter(task => task.status === 'completed').length
   const taskProgress = tasks.length ? Math.round(completed / tasks.length * 100) : 0
