@@ -27,9 +27,10 @@ const navigation = [
 
 
 function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void }) {
+  const isFounderAuthority = user.roles.includes('Founder Authority')
   const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || 'HQ'
   const firstName = user.displayName.trim().split(/\s+/)[0] || 'there'
-  const [active, setActive] = useState('CEO Dashboard')
+  const [active, setActive] = useState(isFounderAuthority ? 'Founder Oversight' : 'CEO Dashboard')
   const [tasks, setTasks] = useState<Task[]>([])
   const [tasksLoading, setTasksLoading] = useState(true)
   const [tasksError, setTasksError] = useState('')
@@ -171,7 +172,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
         </div>
 
         <nav>
-          {navigation.map(group => (
+          {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : navigation).map(group => (
             <div className="nav-group" key={group.group}>
               <p>{group.group}</p>
               {group.items.map(item => (
@@ -204,7 +205,23 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
         </header>
 
         <div className="workspace">
-          {active === 'CEO Dashboard' && (
+          {active === 'Founder Oversight' && isFounderAuthority && (
+            <div className="page-content">
+              <div className="eyebrow">PROTECTED FOUNDER AUTHORITY</div>
+              <h1>Founder Oversight</h1>
+              <p className="page-subtitle">Independent, read-only visibility across Dreypella Group governance and operations.</p>
+              <div className="founder-oversight-banner"><strong>Protected oversight identity · Read only</strong><span>This account is separate from the Group CEO. It can inspect authorised company records, approvals, AI policies and audit history, but it cannot direct staff, approve its own requests, manage accounts or execute operational changes.</span></div>
+              <div className="founder-oversight-grid">
+                <button className="panel" onClick={() => setActive('Audit & Governance')}><span>⌑</span><strong>Audit & Governance</strong><small>Inspect immutable activity and security history</small></button>
+                <button className="panel" onClick={() => setActive('Approvals')}><span>✓</span><strong>Approval Oversight</strong><small>Review pending, approved and rejected decisions</small></button>
+                <button className="panel" onClick={() => setActive('AI Workforce')}><span>◉</span><strong>AI Workforce</strong><small>Inspect registered AI identities and policy status</small></button>
+                <button className="panel" onClick={() => setActive('Notifications')}><span>♧</span><strong>Notifications</strong><small>Read governance and company alerts</small></button>
+              </div>
+              <div className="panel founder-oversight-note"><strong>Separation of authority</strong><p>The Group CEO retains executive management authority. Founder Authority is an independent oversight identity and cannot be used to impersonate, replace or remove the CEO.</p></div>
+            </div>
+          )}
+
+          {active === 'CEO Dashboard' && !isFounderAuthority && (
             <>
               <div className="welcome-row">
                 <div><div className="eyebrow">EXECUTIVE OVERVIEW</div><h1>Good day, {firstName}.</h1>
@@ -268,7 +285,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             </>
           )}
 
-          {active === 'CEO Command Centre' && (
+          {active === 'CEO Command Centre' && !isFounderAuthority && (
             <div className="page-content">
               <div className="eyebrow">EXECUTIVE INTELLIGENCE</div><h1>CEO Command Centre</h1><p className="page-subtitle">Your communication interface with the Dreypella AI Personal Assistant.</p>
               <div className="command-layout">
@@ -284,7 +301,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           )}
 
 
-          {active === 'Executive Office' && (
+          {active === 'Executive Office' && !isFounderAuthority && (
             <div className="page-content">
               <div className="eyebrow">GROUP CEO SUPPORT</div>
               <h1>Executive Office</h1>
