@@ -157,7 +157,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
         const response = await fetch('/api/assistant/messages', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         if (!response.ok) throw new Error(response.status === 401 ? 'Your session has expired.' : response.status === 403 ? 'The executive assistant is restricted to the Group CEO account.' : 'Assistant history could not be loaded.')
         const data = await response.json() as { messages: { id: string; senderType: string; senderName: string; body: string; metadata: AssistantMessage['metadata'] }[]; providerStatus?:AssistantProviderStatus }
-        if (activeRequest) {setAssistantProviderStatus(data.providerStatus||null);setMessages(data.messages.length ? data.messages.map(message => ({ id: message.id, from: message.senderName, text: message.body, metadata: message.metadata })) : [{ from: 'AI Personal Assistant', text: 'Your executive coordination workspace is ready. Submit an instruction to save it and receive a response.' }])}}
+        if (activeRequest) {setAssistantProviderStatus(data.providerStatus||null);setMessages(data.messages.length ? data.messages.map(message => ({ id: message.id, from: message.senderName, text: message.body, metadata: message.metadata })) : [{ from: 'AI Personal Assistant', text: 'Your executive coordination workspace is ready. Submit an instruction to save it and receive a response.' }])}
       } catch (error) {
         if (activeRequest) setAssistantError(error instanceof Error ? error.message : 'Assistant history could not be loaded.')
       }
