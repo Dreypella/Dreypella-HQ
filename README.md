@@ -30,7 +30,7 @@ AI identities and policy drafts do not connect to a model or execute tools. The 
 
 The CEO remains the final executive decision-maker. Staff accounts receive only explicitly granted individual permissions; new accounts must change their temporary password before entering HQ. Permission changes revoke existing sessions so users must sign in again. Founder Authority is a separate protected oversight identity and does not inherit CEO execution permissions. Neither AI employees nor staff may use the Founder Authority or CEO role as an impersonation path. Human approval remains required for spending, fund transfers, contracts, legal commitments, sensitive external communications, production/security changes and sensitive employment actions.
 
-No external services, financial accounts, production systems or deployments have been connected or changed by this development work. The approved Dreypella logo artwork has not been reattached to this build; template and substitute marks were removed rather than redrawing the official identity. Add the approved image asset before the final branding pass.
+The OpenAI Responses API integration is implemented but remains inactive until an authorised operator supplies an API key through a protected server-side environment file. The CEO assistant uses a safe deterministic fallback when the provider is not configured or unavailable. It cannot execute external actions.
 
 ## Requirements and local setup
 
@@ -65,7 +65,15 @@ npm run build
 DREYPELLA_HOST=0.0.0.0 NODE_ENV=production npm start
 ```
 
-The integrated server serves the built React application, client-side routes, static assets and authenticated `/api/` endpoints from one origin. Set `PORT` to the hosting platform's assigned port and `DREYPELLA_DATA_DIR` to a persistent private data volume. Place the service behind an HTTPS reverse proxy or hosting platform TLS termination; production mode sets the Secure cookie attribute. If the proxy forwards client IP addresses, set `DREYPELLA_TRUST_PROXY=true` only when that trusted proxy overwrites `X-Forwarded-For`; otherwise leave it unset so forwarded headers cannot be spoofed. Do not expose the service over public plain HTTP. Keep the SQLite volume private and backed up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
+The integrated server serves the built React application, client-side routes, static assets and authenticated `/api/` endpoints from one origin.
+
+### AI Personal Assistant configuration
+
+The CEO assistant uses the OpenAI Responses API with `gpt-6.2-astra` by default. It falls back to deterministic department suggestions when no provider key is configured or the provider is unavailable. It does not have autonomous tools or permission to execute company actions.
+
+Copy `.env.example` to a protected server-side file such as `/etc/dreypella-hq/production.env`, then set `OPENAI_API_KEY` there. Restrict the file to the service operator (for example, mode `0600`) and never commit it, paste it into chat, place it in frontend variables, or expose it in logs. Set `DREYPELLA_AI_MODEL` only to a model enabled for the API account. The default per-user request limit is 10 requests per five minutes; `DREYPELLA_AI_RATE_LIMIT` can tune this between 1 and 100.
+
+The assistant sends its recent conversation context to the OpenAI Responses API with response storage disabled. Do not enter passwords, API keys, or information that the organisation is not authorised to send to its chosen provider. Configure data handling and billing limits in the provider account before enabling the key. Set `PORT` to the hosting platform's assigned port and `DREYPELLA_DATA_DIR` to a persistent private data volume. Place the service behind an HTTPS reverse proxy or hosting platform TLS termination; production mode sets the Secure cookie attribute. If the proxy forwards client IP addresses, set `DREYPELLA_TRUST_PROXY=true` only when that trusted proxy overwrites `X-Forwarded-For`; otherwise leave it unset so forwarded headers cannot be spoofed. Do not expose the service over public plain HTTP. Keep the SQLite volume private and backed up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
 
 ### Docker deployment
 
@@ -75,7 +83,7 @@ Build the production image and run it with a persistent named data volume:
 docker build -t dreypella-hq .
 docker volume create dreypella-hq-data
 docker volume create dreypella-hq-backups
-docker run -d --name dreypella-hq --restart unless-stopped -p 8787:8787 -v dreypella-hq-data:/data -v dreypella-hq-backups:/backups -e NODE_ENV=production -e DREYPELLA_HOST=0.0.0.0 -e PORT=8787 -e DREYPELLA_DATA_DIR=/data -e DREYPELLA_BACKUP_DIR=/backups dreypella-hq
+docker run -d --name dreypella-hq --restart unless-stopped -p 8787:8787 -v dreypella-hq-data:/data -v dreypella-hq-backups:/backups --env-file /etc/dreypella-hq/production.env dreypella-hq
 ```
 
 The container runs as an unprivileged user and includes an HTTP health check. Put HTTPS termination in front of the published port before making the service publicly accessible. Use a trusted reverse proxy configuration before enabling `DREYPELLA_TRUST_PROXY=true`.
