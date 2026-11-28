@@ -338,9 +338,10 @@ export async function handleApiRequest(req, res, url) {
     try { recordId=workspaceMatch[2]?decodeURIComponent(workspaceMatch[2]):null }
     catch { return sendJson(res,400,{error:'Invalid HQ record ID.'}) }
     if(!recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.read','workspace.manage'],()=>({records:listWorkspaceRecords(moduleKey,{status:url.searchParams.get('status')||undefined,limit:Number(url.searchParams.get('limit')??100)})}))
+    if(recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.read','workspace.manage'],()=>({record:getWorkspaceRecord(moduleKey,recordId)}))
     if(!recordId&&req.method==='POST') return handleProtectedWrite(req,res,['workspace.create','workspace.manage'],(body,identity)=>({record:createWorkspaceRecord(moduleKey,body,identity)}),201)
     if(recordId&&req.method==='PATCH') return handleProtectedWrite(req,res,'workspace.manage',(body,identity)=>({record:updateWorkspaceRecord(moduleKey,recordId,body,identity)}))
-    res.setHeader('Allow',recordId?'PATCH':'GET, POST'); return sendJson(res,405,{error:'Method not allowed.'})
+    res.setHeader('Allow',recordId?'GET, PATCH':'GET, POST'); return sendJson(res,405,{error:'Method not allowed.'})
   }
 
   if(url.pathname==='/api/hq/approvals') {
