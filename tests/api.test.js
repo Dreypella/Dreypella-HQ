@@ -328,9 +328,16 @@ test('isolated task API integration', async () => {
     const assignedTask=(await response.json()).task
     assert.equal(assignedTask.status,'assigned')
     assert.equal(assignedTask.assignment.assigneeId,managedStaff.id)
+    const taskReturnedToQueue=await createAsCeo('Assigned task returned to queue','finance-accounting')
+    response=await request('/api/tasks/'+taskReturnedToQueue.id+'/assignment',json('POST',{assigneeId:managedStaff.id,reason:'Assign this task to the Finance coordinator.'},cookie))
+    assert.equal(response.status,200)
+    response=await request('/api/tasks/'+taskReturnedToQueue.id+'/status',json('PATCH',{status:'queued'},cookie))
+    assert.equal(response.status,200)
+    assert.equal((await response.json()).task.assignment,null,'Returning a task to the queue must revoke its active assignment')
     response=await request('/api/hq/notifications',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,200)
     assert.ok((await response.json()).notifications.some(item=>item.category==='task_assignment'&&item.targetId===assignmentTask.id),'Task assignment must notify the assignee')
+    assert.ok((await request('/api/hq/notifications',{headers:{Cookie:managedStaffCookie}}).then(result=>result.json())).notifications.some(item=>item.category==='task_status'&&item.targetId===taskReturnedToQueue.id),'Returning an assigned task to the queue must notify its previous assignee')
     response=await request('/api/tasks',{headers:{Cookie:managedStaffCookie}})
     assert.equal(response.status,200)
     const scopedStaffTasks=(await response.json()).tasks
