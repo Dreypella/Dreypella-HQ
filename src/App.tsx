@@ -14,6 +14,7 @@ type EligibleEmployee = { id: string; displayName: string }
 type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' | 'awaiting_approval' | 'blocked_human_intervention' | 'failed' | 'cancelled'
 type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
 type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
+type DashboardActivity = { id:string; source:string; eventType:string; reason:string; occurredAt:string; actorId:string }
 const taskTransitions: Record<TaskStatus, TaskStatus[]> = { queued: ['assigned', 'cancelled'], assigned: ['queued', 'running', 'awaiting_approval', 'blocked_human_intervention', 'cancelled'], running: ['verifying', 'awaiting_approval', 'blocked_human_intervention', 'failed', 'cancelled'], verifying: ['running', 'completed', 'awaiting_approval', 'blocked_human_intervention', 'failed'], completed: [], awaiting_approval: ['assigned', 'running', 'blocked_human_intervention', 'cancelled'], blocked_human_intervention: ['assigned', 'running', 'cancelled'], failed: ['queued', 'cancelled'], cancelled: [] }
 const taskStatusLabel = (status: TaskStatus) => status.replaceAll('_', ' ')
 const divisions = [
@@ -86,21 +87,29 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [registryError, setRegistryError] = useState('')
   const [pendingApprovals, setPendingApprovals] = useState(0)
   const [unreadNotifications, setUnreadNotifications] = useState(0)
+  const [recentActivity, setRecentActivity] = useState<DashboardActivity[]>([])
+  const [activityUnavailable, setActivityUnavailable] = useState(false)
 
   useEffect(() => {
     let activeRequest = true
     async function loadGovernanceCounts() {
       try {
-        const [approvalResponse, notificationResponse] = await Promise.all([
+        const [approvalResponse, notificationResponse, auditResponse] = await Promise.all([
           fetch('/api/hq/approvals?status=pending', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
           fetch('/api/hq/notifications?unread=true', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+          user.permissions.includes('hq.audit.read')
+            ? fetch('/api/hq/audit?limit=8', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            : Promise.resolve(null),
         ])
         if (!approvalResponse.ok || !notificationResponse.ok) return
         const approvalData = await approvalResponse.json() as { approvals: unknown[] }
         const notificationData = await notificationResponse.json() as { notifications: unknown[] }
+        const auditData = auditResponse?.ok ? await auditResponse.json() as { events: DashboardActivity[] } : null
         if (activeRequest) {
           setPendingApprovals(approvalData.approvals.length)
           setUnreadNotifications(notificationData.notifications.length)
+          setRecentActivity(auditData?.events.slice(0, 6) || [])
+          setActivityUnavailable(Boolean(auditResponse && !auditResponse.ok))
         }
       } catch {
         // Dashboard counts remain unavailable rather than displaying invented values.
@@ -450,10 +459,13 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
 
                 <section className="panel activity-panel">
                   <div className="panel-heading"><div><h3>Executive activity</h3><p>Headquarters activity monitor.</p></div><span className="live-indicator">● LOCAL</span></div>
-                  <div className="activity-item"><div className="activity-icon blue">⌘</div><div><strong>Technology foundation</strong><p>React application initialized.</p><small>Just now · Development</small></div></div>
-                  <div className="activity-item"><div className="activity-icon red">▣</div><div><strong>Group structure</strong><p>Six business divisions defined.</p><small>Project setup · Planning</small></div></div>
-                  <div className="activity-item"><div className="activity-icon gold">♙</div><div><strong>Executive workforce</strong><p>AI workforce roles proposed across executive and specialist departments.</p><small>Project setup · Planning</small></div></div>
-                  <div className="activity-note">This feed currently displays development activity, not live company transactions.</div>
+                  {activityUnavailable ? <p className="activity-note">Governance activity is not available to this account.</p> : recentActivity.length === 0 ? <p className="activity-note">No recorded governance activity is available yet. New approvals, workforce changes and executive instructions will appear here.</p> : recentActivity.map((event, index) => (
+                    <div className="activity-item" key={event.id}>
+                      <div className={'activity-icon '+(index%3===0?'blue':index%3===1?'red':'gold')}>{event.source==='assistant'?'✳':event.source==='workforce'?'♙':'⌑'}</div>
+                      <div><strong>{event.eventType.replaceAll('_',' ')}</strong><p>{event.reason || 'A recorded company governance event.'}</p><small>{event.source.replaceAll('_',' ')} · {new Date(event.occurredAt).toLocaleString()}</small></div>
+                    </div>
+                  ))}
+                  <div className="activity-note">Live feed of records returned by the headquarters audit service. This is not a feed of external company transactions.</div>
                 </section>
               </div>
 
