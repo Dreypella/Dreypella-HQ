@@ -91,6 +91,7 @@ test('isolated task API integration', async () => {
 
     const origin = base
     const request = (url, options = {}) => fetch(`${base}${url}`, options)
+    let staticResponse
     const builtFrontendAvailable=await access(path.join(process.cwd(),'dist','index.html')).then(()=>true).catch(()=>false)
     if(builtFrontendAvailable){
       staticResponse=await request('/')
