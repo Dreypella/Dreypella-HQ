@@ -181,6 +181,8 @@ export function assignIntervention(interventionId, assignedTo, actor, identity) 
         interventionId: id,
         assignedTo: assignee,
       })
+    db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(randomUUID(),assignee,'human_intervention','Human intervention assigned','You have been assigned to resolve a blocker on task: '+task.title+'. Review the intervention register in HQ.','intervention',id,new Date().toISOString())
 
     db.exec('COMMIT')
   } catch (error) {
@@ -235,6 +237,10 @@ export function resolveIntervention(interventionId, resolutionNote, actor, ident
         interventionId: id,
         resolutionNote: note,
       })
+    for(const recipient of new Set([task.created_by,intervention.assigned_to].filter(userId=>userId&&userId!==human.id))){
+      db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(randomUUID(),recipient,'human_intervention','Human intervention resolved','The blocker on task '+task.title+' has been resolved. Resolution: '+note,'intervention',id,now)
+    }
 
     db.exec('COMMIT')
   } catch (error) {
