@@ -594,6 +594,24 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 200)
     assert.ok((await response.json()).events.some(event => event.source === 'assistant' && event.eventType === 'instruction_recorded'), 'Assistant instructions must appear in the audit trail')
 
+    response = await request('/api/auth/change-password', json('POST', {
+      currentPassword: 'incorrect-current-password',
+      newPassword: 'NewSecureTestPassword-2026',
+    }, cookie))
+    assert.equal(response.status, 400, 'Password change must verify the current password')
+    response = await request('/api/auth/change-password', json('POST', {
+      currentPassword: password,
+      newPassword: 'NewSecureTestPassword-2026',
+    }, cookie))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).success, true)
+    response = await request('/api/auth/session', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200, 'The current session must remain active after a password change')
+    response = await request('/api/auth/login', json('POST', { email, password }))
+    assert.equal(response.status, 401, 'The old password must stop authenticating after a password change')
+    response = await request('/api/auth/login', json('POST', { email, password: 'NewSecureTestPassword-2026' }))
+    assert.equal(response.status, 200, 'The new password must authenticate successfully')
+
     response = await request('/api/auth/logout', json('POST', {}, cookie))
     assert.equal(response.status, 200)
 
