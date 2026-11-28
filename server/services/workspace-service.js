@@ -335,7 +335,7 @@ function getOrCreateAssistantConversation(db,userId,now) {
   return conversation.id
 }
 export function getAssistantProviderStatus() {
-  const configured=Boolean(process.env.OPENAI_API_KEY)
+  const configured=Boolean(process.env.OPENAI_API_KEY?.trim())
   return {
     provider:'OpenAI',
     model:process.env.DREYPELLA_AI_MODEL||'gpt-6.2-astra',
@@ -348,11 +348,11 @@ async function generateAssistantReply(db,conversationId) {
   const status=getAssistantProviderStatus()
   if(!status.configured)return null
   const history=db.prepare(`SELECT sender_type AS senderType,body FROM hq_assistant_messages
-    WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 12`).all(conversationId).reverse()
-  const input=history.map(item=>({role:item.senderType==='human'?'user':'assistant',content:item.body}))
+    WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 10`).all(conversationId).reverse()
+  const input=history.map(item=>({role:item.senderType==='human'?'user':'assistant',content:item.body.slice(-2500)}))
   const response=await fetch('https://api.openai.com/v1/responses',{
     method:'POST',
-    headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
+    headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY.trim(),'Content-Type':'application/json'},
     signal:AbortSignal.timeout(30000),
     body:JSON.stringify({
       model:status.model,
