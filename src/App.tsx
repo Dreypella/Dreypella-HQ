@@ -470,13 +470,13 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               <div className="founder-oversight-grid">
                 {[
                   {name:'Tasks & Projects',permission:'tasks.read',description:'View tasks in your authorised scope'},
-                  {name:'Departments',permission:'departments.read',description:'View department structure and positions'},
-                  {name:'Approvals',permission:'hq.approvals.read',description:'Review approval requests assigned to your access'},
+                  {name:'Departments',permission:'departments.read',description:'View department structure and positions',also:'workforce.read'},
+                  {name:'Approvals',permission:'hq.approvals.read',description:'Review approval requests assigned to your access',also:'hq.approvals.decide'},
                   {name:'Notifications',permission:'hq.notifications.read',description:'Read your personal company alerts'},
                   {name:'Finance',permission:'workspace.read',description:'Open authorised finance records'},
                   {name:'Sales & CRM',permission:'workspace.read',description:'Open authorised customer and sales records'},
                   {name:'User Administration',permission:'users.manage',description:'Manage staff accounts and permissions'},
-                ].filter(item=>user.permissions.includes(item.permission)).map(item=><button className="panel" key={item.name} onClick={()=>setActive(item.name)}><strong>{item.name}</strong><small>{item.description}</small></button>)}
+                ].filter(item=>user.permissions.includes(item.permission)||(item.also&&user.permissions.includes(item.also))).map(item=><button className="panel" key={item.name} onClick={()=>setActive(item.name)}><strong>{item.name}</strong><small>{item.description}</small></button>)}
               </div>
               {tasksError&&user.permissions.includes('tasks.read')&&<p className="task-error">{tasksError}</p>}
               {!user.permissions.some(permission=>['tasks.read','departments.read','workforce.read','workspace.read','hq.notifications.read','users.manage'].includes(permission))&&<div className="panel founder-oversight-note"><strong>No workspace permissions assigned</strong><p>Contact the Group CEO or authorised administrator to request access to the tools required for your role.</p></div>}
