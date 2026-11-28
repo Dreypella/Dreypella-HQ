@@ -403,7 +403,6 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                   </div>
                 ))}
               </div>
-            </div>
               <WorkspaceModule key="projects" active="Tasks & Projects" user={user} />
             </div>
           )}{active === 'Investment Intelligence' && (
