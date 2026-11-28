@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { access, mkdtemp, rm } from 'node:fs/promises'
+import { access, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:net'
@@ -886,6 +886,24 @@ test('isolated task API integration', async () => {
     response = await request('/api/auth/session', { headers: { Cookie: cookie } })
     assert.equal(response.status, 401, 'Revoked session must no longer authenticate')
 
+    const backupDirectory=path.join(dataDir,'backups')
+    const backupChild=spawn(process.execPath,['scripts/backup-database.js'],{env:{...process.env,DREYPELLA_DATA_DIR:dataDir,DREYPELLA_BACKUP_DIR:backupDirectory},stdio:['ignore','pipe','pipe']})
+    let backupStdout='',backupStderr=''
+    backupChild.stdout.setEncoding('utf8');backupChild.stderr.setEncoding('utf8')
+    backupChild.stdout.on('data',chunk=>{backupStdout+=chunk});backupChild.stderr.on('data',chunk=>{backupStderr+=chunk})
+    const backupExit=await new Promise(resolve=>backupChild.once('close',(code,signal)=>resolve({code,signal})))
+    assert.equal(backupExit.code,0,'Database backup command must succeed: '+backupStderr)
+    const backupFiles=await readdir(backupDirectory)
+    assert.equal(backupFiles.length,1,'Backup command must create one snapshot')
+    const backupPath=path.join(backupDirectory,backupFiles[0])
+    const backupInfo=await stat(backupPath)
+    assert.equal(backupInfo.mode&0o777,0o600,'Database backup must have private file permissions')
+    const backupDb=new DatabaseSync(backupPath)
+    assert.equal(backupDb.prepare('PRAGMA integrity_check').get().integrity_check,'ok','Database backup must pass SQLite integrity check')
+    assert.ok(backupDb.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get().count>=17,'Backup must include all applied database migrations')
+    backupDb.close()
+
+    console.log('PASS: secure SQLite snapshot backup and integrity verification.')
     console.log('PASS: staff department isolation, assigned-task access, restricted updates and global task creation.')
     console.log('PASS: isolated API authentication, origin protection, task CRUD reads, transitions, validation and logout.')
     console.log('PASS: HQ workspace CRUD, immutable approvals, personal notifications, governance audit and inactive-by-default AI policies.')
