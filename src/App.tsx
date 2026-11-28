@@ -407,7 +407,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               'Legal & Compliance':['workspace.read','workspace.manage'],
             }
             return (access[item.name]||[]).some(permission=>user.permissions.includes(permission))
-          })}))).map(group => (
+          })}))).filter(group => group.items.length > 0).map(group => (
             <div className="nav-group" key={group.group}>
               <p>{group.group}</p>
               {group.items.map(item => (
