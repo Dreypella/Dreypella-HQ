@@ -8,11 +8,11 @@ Dreypella HQ is the headquarters operating platform for the Dreypella Group. The
 - Organisation registry, department membership and workforce position approvals.
 - Workforce posts and appointments with approval and active-identity checks.
 - Task creation, scoped human task access, status transitions and immutable task events.
-- Fourteen persistent operating workspaces covering Executive Office, Finance, Sales & CRM, Marketing, HR, Projects, Research, Reports, Company Memory, Investment, Legal & Compliance, Business Divisions, Operations and Customer Relations.
+- Fourteen persistent operating workspaces covering Executive Office, Finance, Sales & CRM, Marketing, HR, Projects, Research, Reports, Company Memory, Investment, Legal & Compliance, Business Divisions, Operations and Customer Relations. Each workspace supports structured metadata fields, record search, status history and approval links.
 - Immutable workspace event history, approval requests, one-decision human approval controls, personal notifications and combined governance/security audit history.
-- AI employee identity registration, inactive by default, with supervised/assisted/bounded policy drafts, module allowlists, tool allowlists and server-side provider-secret variable references.
+- AI employee identity registration, inactive by default, with supervised/assisted/bounded policy drafts, module allowlists, tool allowlists, server-side provider-secret variable references and reasoned CEO policy review. Approving a policy never activates an AI identity.
 - Separate protected Founder Authority role with read-only oversight permissions, a one-time account bootstrap and database safeguards preventing CEO/Founder Authority role collision or protected role removal.
-- Responsive headquarters navigation, module workspaces, approval queue, audit view and AI workforce policy interface.
+- Responsive headquarters navigation, separate read-only Founder Oversight dashboard, module workspaces, approval queue, searchable audit history, unread notification filters and AI workforce policy review interface.
 
 ## Important operational boundaries
 
@@ -76,7 +76,7 @@ A GitHub Actions workflow is configured to run dependency installation, lint, fr
 
 By default, SQLite data is stored outside the repository at `~/.local/share/dreypella-hq/dreypella-hq.sqlite`. Set `DREYPELLA_DATA_DIR` to override the storage directory. Keep database files and backups outside source control.
 
-Numbered SQL migrations are applied automatically in order. Do not edit or rerun migrations already applied; use a new migration for future schema changes. The current branch includes migrations through 012, including immutable approval decisions and safeguards that keep CEO and Founder Authority as separate, protected identities. Protected accounts retain authentication lockout protections but cannot be disabled through ordinary account updates.
+Numbered SQL migrations are applied automatically in order. Do not edit or rerun migrations already applied; use a new migration for future schema changes. The current branch includes migrations through 014, including linked approval gates for workspace records, reasoned AI policy reviews, and safeguards that keep CEO and Founder Authority as separate protected identities. Founder Authority is restricted to read-only oversight and cannot inherit additional roles or permissions. Protected accounts retain authentication lockout protections but cannot be disabled through ordinary account updates.
 
 ## Security and deployment
 
