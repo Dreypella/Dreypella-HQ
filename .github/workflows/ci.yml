@@ -55,3 +55,22 @@ jobs:
         env:
           DREYPELLA_RATE_LIMIT_MAX: 250
         run: npm run test:api
+      - name: Verify private SQLite to PostgreSQL export
+        run: |
+          set -e
+          export_root="$(mktemp -d)"
+          trap 'rm -rf "$export_root"' EXIT
+          DREYPELLA_DATA_DIR="$export_root/data" DREYPELLA_EXPORT_DIR="$export_root/export" npm run export:postgres
+          node --input-type=module - "$export_root/export" <<'NODE'
+          import { readdir, readFile } from 'node:fs/promises'
+          import path from 'node:path'
+          const directory = process.argv[2]
+          const files = (await readdir(directory)).filter(name => name.endsWith('.json'))
+          if (files.length !== 1) throw new Error('Expected exactly one migration export.')
+          const snapshot = JSON.parse(await readFile(path.join(directory, files[0]), 'utf8'))
+          if (snapshot.format !== 'dreypella-hq-sqlite-export' || snapshot.formatVersion !== 1) throw new Error('Unexpected export format.')
+          if (snapshot.source.integrityCheck !== 'ok' || snapshot.source.foreignKeyViolations !== 0) throw new Error('Export integrity metadata is invalid.')
+          if (!Array.isArray(snapshot.tables) || snapshot.tables.length === 0) throw new Error('No database tables were exported.')
+          if (!Array.isArray(snapshot.schemaObjects)) throw new Error('Schema object metadata is missing.')
+          console.log(`Verified ${snapshot.tables.length} tables and ${snapshot.schemaObjects.length} schema objects.`)
+          NODE
