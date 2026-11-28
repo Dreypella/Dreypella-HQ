@@ -69,10 +69,9 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   const isNotifications=active==='Notifications'
   const isAudit=active==='Audit & Governance'
   const [audit,setAudit]=useState<AuditEvent[]>([])
-  const visibleRecords=useMemo(()=>records.filter(record=>(record.title+' '+record.summary+' '+record.status+' '+record.priority).toLowerCase().includes(query.toLowerCase())),[records,query])
+  const visibleRecords=useMemo(()=>records.filter(record=>(record.title+' '+record.summary+' '+record.status+' '+record.priority+' '+JSON.stringify(record.payload)).toLowerCase().includes(query.toLowerCase())),[records,query])
 
   const load=useCallback(async()=>{
-    setLoading(true);setError('')
     try{
       if(isApprovals){const data=await api<{approvals:Approval[]}>('/api/hq/approvals?status='+filter);setApprovals(data.approvals)}
       else if(isNotifications){const data=await api<{notifications:Notification[]}>('/api/hq/notifications');setNotifications(data.notifications)}
@@ -112,7 +111,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
   }
 
   return <section className="hq-module">
-    <div className="hq-module-heading"><div><span className="eyebrow">DREYPELLA GROUP · OPERATING WORKSPACE</span><h1>{active}</h1><p>Structured records, accountable ownership and traceable decisions across the group.</p></div><button className="hq-refresh" onClick={()=>void load()} disabled={loading}>↻ Refresh</button></div>
+    <div className="hq-module-heading"><div><span className="eyebrow">DREYPELLA GROUP · OPERATING WORKSPACE</span><h1>{active}</h1><p>Structured records, accountable ownership and traceable decisions across the group.</p></div><button className="hq-refresh" onClick={()=>{setLoading(true);setError('');void load()}} disabled={loading}>↻ Refresh</button></div>
     {error&&<div className="hq-module-error" role="alert">{error}</div>}
     {isAudit?<><div className="hq-module-toolbar"><div><strong>Immutable activity history</strong><p>Workspace changes, approval decisions, AI governance and security events.</p></div></div>{loading?<p className="hq-empty">Loading audit events…</p>:audit.length===0?<div className="hq-empty">No audit events recorded yet.</div>:<div className="hq-record-list">{audit.map(event=><article className="hq-record" key={event.id}><div className="hq-record-top"><span className="hq-state">{label(event.source)}</span><small>{dateLabel(event.occurredAt)}</small></div><h3>{label(event.eventType)}</h3><p>Subject: {event.subjectId} · Actor: {event.actorId||'System'}</p>{event.reason&&<small>{event.reason}</small>}</article>)}</div>}</>:isApprovals?<>
       <div className="hq-module-toolbar"><div><strong>Human approval queue</strong><p>High-impact actions remain blocked until an authorised human decides.</p></div><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="pending">Pending</option><option value="all">All requests</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
