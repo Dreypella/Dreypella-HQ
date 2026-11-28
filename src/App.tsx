@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from './auth/types'
 import WorkspaceModule from './modules/WorkspaceModule'
 import AiWorkforceModule from './modules/AiWorkforceModule'
 import UserAdministrationModule from './modules/UserAdministrationModule'
+import InterventionsModule from './modules/InterventionsModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
@@ -40,7 +41,7 @@ const divisions = [
 
 const navigation = [
   { group: 'HEADQUARTERS', items: [{ name: 'CEO Dashboard', icon: '▦' }, { name: 'Executive Office', icon: '♙' }, { name: 'AI Workforce', icon: '◉' }, { name: 'Departments', icon: '♧' }, { name: 'Business Divisions', icon: '▣' }] },
-  { group: 'MANAGEMENT', items: [{ name: 'Tasks & Projects', icon: '☷' }, { name: 'Approvals', icon: '✓' }, { name: 'Finance', icon: '₦' }, { name: 'Sales & CRM', icon: '↗' }, { name: 'Marketing', icon: '◈' }, { name: 'Human Resources', icon: '♙' }, { name: 'Operations', icon: '⚙' }, { name: 'Customer Relations', icon: '♡' }, { name: 'Notifications', icon: '♧' }] },
+  { group: 'MANAGEMENT', items: [{ name: 'Tasks & Projects', icon: '☷' }, { name: 'Human Interventions', icon: '⚑' }, { name: 'Approvals', icon: '✓' }, { name: 'Finance', icon: '₦' }, { name: 'Sales & CRM', icon: '↗' }, { name: 'Marketing', icon: '◈' }, { name: 'Human Resources', icon: '♙' }, { name: 'Operations', icon: '⚙' }, { name: 'Customer Relations', icon: '♡' }, { name: 'Notifications', icon: '♧' }] },
   { group: 'INTELLIGENCE', items: [{ name: 'CEO Command Centre', icon: '✳' }, { name: 'Research Centre', icon: '⌕' }, { name: 'Company Reports', icon: '▤' }, { name: 'Company Memory', icon: '◷' }, { name: 'Investment Intelligence', icon: '₦' }, { name: 'Legal & Compliance', icon: '⚖' }, { name: 'Audit & Governance', icon: '⌑' }] },
   { group: 'MY WORK', items: [{ name: 'Staff Dashboard', icon: '▦' }] },
   { group: 'ADMINISTRATION', items: [{ name: 'User Administration', icon: '♙' }] },
@@ -427,6 +428,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               'Departments':['departments.read','workforce.read','workforce.positions.approve','workforce.structure.manage'],
               'Business Divisions':['workforce.read','workforce.structure.manage'],
               'Tasks & Projects':['tasks.read'],
+              'Human Interventions':['interventions.read','interventions.create','interventions.resolve'],
               'Approvals':['hq.approvals.read','hq.approvals.decide','hq.approvals.request','approvals.read','approvals.decide','approvals.request'],
               'Notifications':['hq.notifications.read'],
               'Audit & Governance':['hq.audit.read','security.audit.read'],
@@ -501,6 +503,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               <div className="founder-oversight-grid">
                 {[
                   {name:'Tasks & Projects',permission:'tasks.read',description:'View tasks in your authorised scope'},
+                  {name:'Human Interventions',permission:'interventions.read',description:'Review blockers that require human action'},
                   {name:'Departments',permission:'departments.read',description:'View department structure and positions',also:'workforce.read'},
                   {name:'Approvals',permission:'hq.approvals.read',description:'Review approval requests assigned to your access',also:'hq.approvals.decide'},
                   {name:'Notifications',permission:'hq.notifications.read',description:'Read your personal company alerts'},
@@ -656,6 +659,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
 
           {active === 'AI Workforce' && <AiWorkforceModule user={user} />}
           {active === 'User Administration' && user.permissions.includes('users.manage') && <UserAdministrationModule />}
+          {active === 'Human Interventions' && <InterventionsModule user={user} />}
 
           {active === 'Departments' && (
             <div className="page-content">
