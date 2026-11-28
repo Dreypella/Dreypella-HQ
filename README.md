@@ -77,11 +77,11 @@ The assistant sends its recent conversation context to the OpenAI Responses API 
 
 ### Render deployment
 
-A Render Blueprint is included in `render.yaml`. It defines a Docker web service, persistent disk mounted at `/data`, health check, server-side AI settings and manual deployment control (`autoDeploy: false`).
+A Render Blueprint is included in `render.yaml`. It defines a Docker web service, persistent disk mounted at `/data`, health check, persistent storage and manual deployment control (`autoDeployTrigger: off`).
 
 1. Connect the GitHub repository to Render and select the reviewed release branch.
 2. Create the service from the Blueprint and review the service plan and persistent-disk cost before confirming.
-3. Add `OPENAI_API_KEY` as a protected secret in the Render environment settings. Do not paste it into GitHub or ChatGPT.
+3. The AI provider key is optional. If the CEO assistant should use the OpenAI API, add `OPENAI_API_KEY` as a protected Render secret; otherwise the assistant remains on its deterministic fallback. Never paste the key into GitHub or ChatGPT.
 4. Configure a separate off-site backup destination and test the restore procedure.
 5. Bootstrap the CEO and Founder Authority accounts only after the first healthy deployment.
 6. Keep automatic deployments disabled until a release process and rollback owner are established.
