@@ -484,7 +484,7 @@ export async function handleApiRequest(req, res, url) {
   if(interventionAssignMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(interventionAssignMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
-    return handleProtectedWrite(req,res,'interventions.resolve',(body,identity)=>({intervention:assignIntervention(id,body.assignedTo,{type:'human',id:identity.user.id},identity)}))
+    return handleProtectedWrite(req,res,'interventions.resolve',(body,identity)=>({intervention:assignIntervention(id,body.assignedTo,{type:'human',id:identity.user.id},identity,body.reason)}))
   }
   const interventionResolveMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/resolve$/)
   if(interventionResolveMatch) {
