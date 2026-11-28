@@ -4,7 +4,7 @@ import { hashPassword } from '../auth/crypto.js'
 
 const WORKSPACE_MODULES=['executive-office','finance','sales-crm','marketing','hr','projects','research','reports','company-memory','investment','legal-compliance','business-divisions','operations','customer-relations']
 const ASSIGNABLE_PERMISSIONS = new Set([
-  'dashboard.read','tasks.read','tasks.create','tasks.update_assigned','tasks.update_department',
+  'dashboard.read','tasks.read','tasks.create','tasks.update_assigned','tasks.update_department','tasks.assign',
   'approvals.read','approvals.request','approvals.decide',
   'interventions.read','interventions.create','interventions.resolve',
   'departments.read','workforce.read',
@@ -21,7 +21,7 @@ function normalisePermissions(permissions) {
   const result=new Set(permissions)
   for(const permission of [...result]){
     if(permission.startsWith('workspace.')&&permission.endsWith('.create'))result.add(permission.replace(/\.create$/,'.read'))
-    if(['tasks.create','tasks.update_assigned','tasks.update_department','workforce.read','interventions.read','interventions.create','interventions.resolve'].includes(permission))result.add('tasks.read')
+    if(['tasks.create','tasks.update_assigned','tasks.update_department','tasks.assign','workforce.read','interventions.read','interventions.create','interventions.resolve'].includes(permission))result.add('tasks.read')
     if(['interventions.create','interventions.resolve'].includes(permission))result.add('interventions.read')
     if(['tasks.create','tasks.update_department','workforce.read'].includes(permission))result.add('departments.read')
     if(permission==='hq.notifications.manage')result.add('hq.notifications.read')
