@@ -189,3 +189,11 @@
 @media(max-width:680px){.workforce-operation-form,.workforce-operation-columns{grid-template-columns:1fr}.workforce-operation-form h3,.workforce-operation-form textarea{grid-column:auto}}
 
 .appointment-end-control{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin-top:7px}.appointment-end-control input{min-width:0;border:1px solid #dfe3ec;border-radius:6px;padding:8px 9px;font:inherit;font-size:11px}.appointment-end-control button{border:0;border-radius:6px;padding:8px 10px;background:#a51f2a;color:#fff;font-size:10px;font-weight:700;cursor:pointer}.appointment-end-control button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:520px){.appointment-end-control{grid-template-columns:1fr}}
+
+.task-assignment-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:8px}
+.task-assignment-controls>small{font-size:10px;color:#69758a}
+.task-assignment-toggle{padding:6px 9px;border:1px solid #dfe3ec;border-radius:6px;background:#fff;color:#26324c;font-size:10px;cursor:pointer}
+.task-assignment-form{display:flex;gap:7px;flex-wrap:wrap;width:100%;margin-top:5px}
+.task-assignment-form select,.task-assignment-form input{min-width:140px;flex:1;padding:7px 9px;border:1px solid #dfe3ec;border-radius:6px;background:#fff;color:#26324c;font:inherit;font-size:10px}
+.task-assignment-form button{padding:7px 10px;border:0;border-radius:6px;background:#081b5a;color:#fff;font-size:10px;font-weight:700;cursor:pointer}
+.task-assignment-form button:disabled,.task-assignment-toggle:disabled{opacity:.5;cursor:not-allowed}
