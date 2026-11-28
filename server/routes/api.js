@@ -252,7 +252,7 @@ export async function handleApiRequest(req, res, url) {
     return sendJson(res, 200, {
       status: 'ok',
       service: 'Dreypella HQ API',
-      environment: 'local-development',
+      environment: process.env.NODE_ENV || 'development',
       timestamp: new Date().toISOString(),
     })
   }
@@ -260,8 +260,9 @@ export async function handleApiRequest(req, res, url) {
   if (url.pathname === '/api' && req.method === 'GET') {
     return sendJson(res, 200, {
       name: 'Dreypella HQ API',
-      version: '0.1.0',
-      status: 'development-foundation',
+      version: '0.0.0',
+      status: 'available',
+      environment: process.env.NODE_ENV || 'development',
     })
   }
 
