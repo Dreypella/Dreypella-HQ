@@ -200,3 +200,10 @@
 
 .task-event-summary{display:grid;gap:3px;width:100%;padding:5px 0 2px 12px;border-left:2px solid #e4e8f0}
 .task-event-summary small{font-size:9px;color:#8590a3;line-height:1.4;text-transform:capitalize}
+
+.task-due-field{display:grid;gap:6px;font-size:10px;font-weight:650;color:#68758b}
+.task-list-filters{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:9px;align-items:start}
+.task-list-filters .search-input{margin-bottom:10px}
+.task-list-filters select{width:100%;box-sizing:border-box;border:1px solid #e3e7ef;border-radius:6px;padding:11px;font:inherit;font-size:10px;background:#fff;color:#344057}
+.task-description{font-size:10px;line-height:1.5;color:#7c8799;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:620px){.task-list-filters{grid-template-columns:1fr}.task-list-filters select{margin-bottom:8px}.task-row{flex-wrap:wrap}.task-info{flex-basis:100%}.task-status-select{max-width:100%}}
