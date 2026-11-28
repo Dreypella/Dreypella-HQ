@@ -215,9 +215,25 @@ export function setStaffAccountStatus(userId,status,reason,identity) {
     const user=assertStaff(db,id)
     if(user.status===status)throw new TypeError('The staff account already has this status.')
     db.prepare('UPDATE users SET status=?,failed_login_count=0,locked_until=NULL,updated_at=? WHERE id=?').run(status,now,id)
-    if(status==='disabled')db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now,id)
+    const unassignedTaskIds=[]
+    if(status==='disabled'){
+      db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now,id)
+      const assignments=db.prepare(`SELECT a.id AS assignmentId,a.task_id AS taskId,t.status,t.title,t.created_by AS createdBy
+        FROM task_assignments a JOIN tasks t ON t.id=a.task_id
+        WHERE a.assignee_type='human' AND a.assignee_id=? AND a.revoked_at IS NULL`).all(id)
+      for(const assignment of assignments){
+        db.prepare('UPDATE task_assignments SET revoked_at=? WHERE id=? AND revoked_at IS NULL').run(now,assignment.assignmentId)
+        const nextStatus=['assigned','running'].includes(assignment.status)?'queued':assignment.status
+        if(nextStatus!==assignment.status)db.prepare('UPDATE tasks SET status=?,updated_at=? WHERE id=?').run(nextStatus,now,assignment.taskId)
+        db.prepare('INSERT INTO task_events(id,task_id,actor_type,actor_id,action,previous_status,new_status,details_json,occurred_at) VALUES(?,? ,\'human\',?,?,?,?,?,?)')
+          .run(randomUUID(),assignment.taskId,actorId,'task_unassigned_staff_disabled',assignment.status,nextStatus,JSON.stringify({staffUserId:id,reason:note}),now)
+        if(assignment.createdBy!==actorId)db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+          .run(randomUUID(),assignment.createdBy,'task_assignment','Task returned to queue',assignment.title+' was returned to the queue because the assigned staff account was disabled.','task',assignment.taskId,now)
+        unassignedTaskIds.push(assignment.taskId)
+      }
+    }
     db.prepare('INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at) VALUES(?,?,?,?,?,?,?)')
-      .run(randomUUID(),'human',actorId,'staff_account_status_changed','success',JSON.stringify({userId:id,previousStatus:user.status,status,reason:note}),now)
+      .run(randomUUID(),'human',actorId,'staff_account_status_changed','success',JSON.stringify({userId:id,previousStatus:user.status,status,reason:note,unassignedTaskIds}),now)
     db.exec('COMMIT')
   } catch(error) { db.exec('ROLLBACK');throw error }
   return {userId:id,status}
