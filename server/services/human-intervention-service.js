@@ -146,10 +146,11 @@ export function listEligibleInterventionAssignees(interventionId,identity) {
     JOIN user_department_memberships m ON m.user_id=u.id AND m.department_id=? AND m.status='active'
     WHERE u.status='active' ORDER BY u.display_name COLLATE NOCASE`).all(task.department_id)
 }
-export function assignIntervention(interventionId, assignedTo, actor, identity) {
+export function assignIntervention(interventionId, assignedTo, actor, identity, assignmentReason) {
   const id = requiredText(interventionId, 'Intervention ID', 120)
   const assignee = requiredText(assignedTo, 'Assignee', 120)
   const human = validateActor(actor, true)
+  const reason = requiredText(assignmentReason, 'Assignment reason', 1000)
   const db = getDatabase()
 
   db.exec('BEGIN IMMEDIATE')
@@ -180,6 +181,7 @@ export function assignIntervention(interventionId, assignedTo, actor, identity) 
       'blocked_human_intervention', 'blocked_human_intervention', {
         interventionId: id,
         assignedTo: assignee,
+        reason,
       })
     db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
       .run(randomUUID(),assignee,'human_intervention','Human intervention assigned','You have been assigned to resolve a blocker on task: '+task.title+'. Review the intervention register in HQ.','intervention',id,new Date().toISOString())
