@@ -377,7 +377,8 @@ export async function handleApiRequest(req, res, url) {
   if(workspaceEventsMatch) {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(workspaceEventsMatch[2])}catch{return sendJson(res,400,{error:'Invalid HQ record ID.'})}
-    return handleProtectedRead(req,res,['workspace.read','workspace.manage'],()=>({events:listWorkspaceRecordEvents(workspaceEventsMatch[1],id)}))
+    const moduleKey=workspaceEventsMatch[1]
+    return handleProtectedRead(req,res,['workspace.'+moduleKey+'.read','workspace.'+moduleKey+'.manage'],()=>({events:listWorkspaceRecordEvents(moduleKey,id)}))
   }
   const workspaceMatch = url.pathname.match(/^\/api\/workspaces\/([a-z-]+)\/records(?:\/([^/]+))?$/)
   if (workspaceMatch) {
@@ -385,10 +386,10 @@ export async function handleApiRequest(req, res, url) {
     let recordId=null
     try { recordId=workspaceMatch[2]?decodeURIComponent(workspaceMatch[2]):null }
     catch { return sendJson(res,400,{error:'Invalid HQ record ID.'}) }
-    if(!recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.read','workspace.manage'],()=>({records:listWorkspaceRecords(moduleKey,{status:url.searchParams.get('status')||undefined,limit:Number(url.searchParams.get('limit')??100)})}))
-    if(recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.read','workspace.manage'],()=>({record:getWorkspaceRecord(moduleKey,recordId)}))
-    if(!recordId&&req.method==='POST') return handleProtectedWrite(req,res,['workspace.create','workspace.manage'],(body,identity)=>({record:createWorkspaceRecord(moduleKey,body,identity)}),201)
-    if(recordId&&req.method==='PATCH') return handleProtectedWrite(req,res,'workspace.manage',(body,identity)=>({record:updateWorkspaceRecord(moduleKey,recordId,body,identity)}))
+    if(!recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.'+moduleKey+'.read','workspace.'+moduleKey+'.manage'],()=>({records:listWorkspaceRecords(moduleKey,{status:url.searchParams.get('status')||undefined,limit:Number(url.searchParams.get('limit')??100)})}))
+    if(recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.'+moduleKey+'.read','workspace.'+moduleKey+'.manage'],()=>({record:getWorkspaceRecord(moduleKey,recordId)}))
+    if(!recordId&&req.method==='POST') return handleProtectedWrite(req,res,['workspace.'+moduleKey+'.create','workspace.'+moduleKey+'.manage'],(body,identity)=>({record:createWorkspaceRecord(moduleKey,body,identity)}),201)
+    if(recordId&&req.method==='PATCH') return handleProtectedWrite(req,res,'workspace.'+moduleKey+'.manage',(body,identity)=>({record:updateWorkspaceRecord(moduleKey,recordId,body,identity)}))
     res.setHeader('Allow',recordId?'GET, PATCH':'GET, POST'); return sendJson(res,405,{error:'Method not allowed.'})
   }
 
