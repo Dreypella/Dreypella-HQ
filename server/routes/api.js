@@ -1,5 +1,5 @@
 import { changePassword, login, logout } from '../auth/auth-service.js'
-import { createStaffAccount, listAssignablePermissions, listManagedUsers, setStaffAccountStatus, updateStaffPermissions } from '../services/user-admin-service.js'
+import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
 import { authenticateSession } from '../auth/session-service.js'
 import { sendJson } from '../services/http-response.js'
 import {
@@ -434,6 +434,13 @@ export async function handleApiRequest(req, res, url) {
   if(url.pathname==='/api/admin/permissions') {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     return handleProtectedRead(req,res,'roles.manage',()=>({permissions:listAssignablePermissions()}))
+  }
+  const adminDepartmentsMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/departments$/)
+  if(adminDepartmentsMatch) {
+    let id;try{id=decodeURIComponent(adminDepartmentsMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    if(req.method==='GET')return handleProtectedRead(req,res,'departments.manage_members',()=>listStaffDepartmentMemberships(id))
+    if(req.method==='PUT')return handleProtectedWrite(req,res,'departments.manage_members',(body,identity)=>updateStaffDepartmentMemberships(id,body,identity))
+    res.setHeader('Allow','GET, PUT');return sendJson(res,405,{error:'Method not allowed.'})
   }
   const adminPermissionsMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/permissions$/)
   if(adminPermissionsMatch) {
