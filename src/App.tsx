@@ -6,6 +6,7 @@ import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
 type WorkforcePosition = { id: string; positionCode: string; name: string; title: string; departmentName: string; supervisorTitle: string; divisionScope: string; authority: string; responsibilities: string[]; capabilities: string[]; approvalBoundaries: string[]; status: string; effectiveStatus: string; reviewDecision: string | null; reviewReason: string | null; reviewerName?: string | null; reviewedAt?: string | null }
+type OrganizationUnit = { id: string; code: string; name: string; unitType: 'group'|'subsidiary'|'division'|'business_unit'; parentUnitId: string|null; parentName: string|null; status: string }
 type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' | 'awaiting_approval' | 'blocked_human_intervention' | 'failed' | 'cancelled'
 type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
 type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
@@ -50,6 +51,14 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [assistantError, setAssistantError] = useState('')
   const [mobileMenu, setMobileMenu] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
+  const [organizationUnits, setOrganizationUnits] = useState<OrganizationUnit[]>([])
+  const [unitCode, setUnitCode] = useState('')
+  const [unitName, setUnitName] = useState('')
+  const [unitType, setUnitType] = useState<OrganizationUnit['unitType']>('subsidiary')
+  const [unitParent, setUnitParent] = useState('')
+  const [unitReason, setUnitReason] = useState('')
+  const [unitSaving, setUnitSaving] = useState(false)
+  const [unitError, setUnitError] = useState('')
   const [workforce, setWorkforce] = useState<WorkforcePosition[]>([])
   const [positionReviewReasons, setPositionReviewReasons] = useState<Record<string,string>>({})
   const [positionReviewSaving, setPositionReviewSaving] = useState(false)
@@ -119,17 +128,19 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     let activeRequest = true
     async function loadRegistry() {
       try {
-        const [departmentResponse, workforceResponse] = await Promise.all([
+        const [departmentResponse, workforceResponse, unitResponse] = await Promise.all([
           fetch('/api/departments', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
           fetch('/api/workforce/positions', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
+          fetch('/api/workforce/units', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
         ])
-        if (!departmentResponse.ok || !workforceResponse.ok) {
-          const failed = !departmentResponse.ok ? departmentResponse : workforceResponse
+        if (!departmentResponse.ok || !workforceResponse.ok || !unitResponse.ok) {
+          const failed = !departmentResponse.ok ? departmentResponse : !workforceResponse.ok ? workforceResponse : unitResponse
           throw new Error(failed.status === 401 ? 'Your session has expired. Sign in again to view the organisation registry.' : failed.status === 403 ? 'Your account is not authorised to view the organisation registry.' : 'The organisation registry could not be loaded. Please try again.')
         }
         const departmentData = await departmentResponse.json() as { departments: Department[] }
         const workforceData = await workforceResponse.json() as { positions: WorkforcePosition[] }
-        if (activeRequest) { setDepartments(departmentData.departments); setWorkforce(workforceData.positions); setRegistryError('') }
+        const unitData = await unitResponse.json() as { units: OrganizationUnit[] }
+        if (activeRequest) { setDepartments(departmentData.departments); setWorkforce(workforceData.positions); setOrganizationUnits(unitData.units); setRegistryError('') }
       } catch (error) {
         if (activeRequest) setRegistryError(error instanceof Error ? error.message : 'The organisation registry could not be loaded.')
       } finally { if (activeRequest) setRegistryLoading(false) }
@@ -144,6 +155,37 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     () => tasks.filter(task => `${task.title} ${task.department}`.toLowerCase().includes(query.toLowerCase())),
     [tasks, query],
   )
+
+  async function createOrganizationUnit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (unitSaving || !unitCode.trim() || !unitName.trim()) return
+    const parentUnitId = unitType === 'group' ? null : unitParent
+    if (unitType !== 'group' && !parentUnitId) { setUnitError('Select the required parent organisation unit.'); return }
+    setUnitSaving(true)
+    setUnitError('')
+    try {
+      const response = await fetch('/api/workforce/units', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: unitCode, name: unitName, unitType, parentUnitId, reason: unitReason }),
+      })
+      if (!response.ok) {
+        let message = 'The organisation unit could not be created.'
+        try { message = (await response.json()).error || message } catch { /* Keep the safe default message. */ }
+        throw new Error(message)
+      }
+      const refreshed = await fetch('/api/workforce/units', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      if (!refreshed.ok) throw new Error('The unit was created, but the organisation structure could not be refreshed.')
+      const data = await refreshed.json() as { units: OrganizationUnit[] }
+      setOrganizationUnits(data.units)
+      setUnitCode(''); setUnitName(''); setUnitReason(''); setUnitParent('')
+    } catch (error) {
+      setUnitError(error instanceof Error ? error.message : 'The organisation unit could not be created.')
+    } finally {
+      setUnitSaving(false)
+    }
+  }
 
   async function reviewPosition(positionId: string, decision: 'approved' | 'rejected') {
     const reason = positionReviewReasons[positionId]?.trim()
@@ -454,7 +496,24 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           )}
 
           {active === 'Business Divisions' && (
-            <div className="page-content"><div className="eyebrow">GROUP PORTFOLIO</div><h1>Business Divisions</h1><p className="page-subtitle">Manage all present and future Dreypella ventures from one place.</p><div className="division-grid large">{divisions.map(d => <div className="division-card" key={d.name}><span className="division-icon">{d.icon}</span><strong>{d.name}</strong><p>{d.description}</p><span className="division-state">{d.state}</span></div>)}</div><WorkspaceModule key="business-divisions" active="Business Divisions" user={user} /></div>
+            <div className="page-content">
+              <div className="eyebrow">GROUP PORTFOLIO</div><h1>Business Divisions</h1><p className="page-subtitle">Manage the group portfolio and maintain the formal organisation hierarchy.</p>
+              <div className="division-grid large">{divisions.map(d => <div className="division-card" key={d.name}><span className="division-icon">{d.icon}</span><strong>{d.name}</strong><p>{d.description}</p><span className="division-state">{d.state}</span></div>)}</div>
+              <section className="org-unit-panel">
+                <div><h2>Organisation structure</h2><p>Group, subsidiary, division and business-unit records. Parent-child rules are enforced by the server.</p></div>
+                {unitError&&<div className="workforce-notice"><strong>Structure update not completed</strong><span>{unitError}</span></div>}
+                {user.permissions.includes('workforce.structure.manage')&&<form className="org-unit-form" onSubmit={createOrganizationUnit}>
+                  <input value={unitCode} onChange={e=>setUnitCode(e.target.value.toUpperCase())} placeholder="Unit code" maxLength={60} required/>
+                  <input value={unitName} onChange={e=>setUnitName(e.target.value)} placeholder="Organisation unit name" maxLength={180} required/>
+                  <select value={unitType} onChange={e=>{setUnitType(e.target.value as OrganizationUnit['unitType']);setUnitParent('')}}><option value="subsidiary">Subsidiary</option><option value="division">Division</option><option value="business_unit">Business unit</option><option value="group">Group (root)</option></select>
+                  {unitType!=='group'&&<select value={unitParent} onChange={e=>setUnitParent(e.target.value)} required><option value="">Select parent unit</option>{organizationUnits.filter(unit=>unit.status==='active'&&unit.unitType===({subsidiary:'group',division:'subsidiary',business_unit:'division'} as Record<string,string>)[unitType]).map(unit=><option key={unit.id} value={unit.id}>{unit.name} · {unit.code}</option>)}</select>}
+                  <textarea value={unitReason} onChange={e=>setUnitReason(e.target.value)} placeholder="Reason for creating this unit (optional)" maxLength={1000}/>
+                  <button disabled={unitSaving}>{unitSaving?'Saving…':'Create organisation unit'}</button>
+                </form>}
+                <div className="org-unit-list">{organizationUnits.map(unit=><article key={unit.id}><div><strong>{unit.name}</strong><small>{unit.code} · {unit.unitType.replaceAll('_',' ')}</small></div><span>{unit.status}</span><p>{unit.parentName?'Under '+unit.parentName:'Top-level group'}</p></article>)}</div>
+              </section>
+              <WorkspaceModule key="business-divisions" active="Business Divisions" user={user} />
+            </div>
           )}
 
           {active === "Tasks & Projects" && (
