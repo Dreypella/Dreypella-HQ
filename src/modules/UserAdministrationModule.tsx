@@ -18,6 +18,7 @@ export default function UserAdministrationModule(){
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [name,setName]=useState(''),[email,setEmail]=useState(''),[temporaryPassword,setTemporaryPassword]=useState(''),[initialPermissions,setInitialPermissions]=useState<string[]>([])
  const [permissionReason,setPermissionReason]=useState(''),[statusReason,setStatusReason]=useState('')
+ const [resetPasswordValue,setResetPasswordValue]=useState(''),[resetPasswordReason,setResetPasswordReason]=useState('')
  const [departments,setDepartments]=useState<Department[]>([]),[selectedMemberships,setSelectedMemberships]=useState<Record<string,'member'|'manager'|'head'>>({})
  const [membershipLoading,setMembershipLoading]=useState(false),[membershipSaving,setMembershipSaving]=useState(false),[membershipReason,setMembershipReason]=useState('')
  const [search,setSearch]=useState(''),[statusFilter,setStatusFilter]=useState('all')
@@ -59,6 +60,12 @@ export default function UserAdministrationModule(){
    setNotice('Department memberships updated. The staff member must sign in again for the revised task scope.')
   }catch(e){setError(e instanceof Error?e.message:'Department memberships could not be updated.')}
   finally{setMembershipSaving(false)}
+ }
+ async function resetPassword(){
+  if(!selected||saving||resetPasswordValue.length<12||!resetPasswordReason.trim())return
+  setSaving(true);setError('');setNotice('')
+  try{await request('/api/admin/users/'+encodeURIComponent(selected.id)+'/password',{method:'POST',body:JSON.stringify({temporaryPassword:resetPasswordValue,reason:resetPasswordReason})});setResetPasswordValue('');setResetPasswordReason('');await load();setNotice('Temporary password reset. The user must change it at the next sign-in. Deliver the temporary password securely; it is not sent by email.')}
+  catch(e){setError(e instanceof Error?e.message:'Temporary password could not be reset.')}finally{setSaving(false)}
  }
  async function changeStatus(status:'active'|'disabled'){
   if(!selected||saving||!statusReason.trim())return;setSaving(true);setError('');setNotice('')
@@ -104,6 +111,12 @@ export default function UserAdministrationModule(){
        </div>)}</div>}
        <label className="user-admin-reason">Reason for department membership changes<textarea value={membershipReason} onChange={event=>setMembershipReason(event.target.value)} maxLength={1000} placeholder="Explain the employee's department responsibilities and scope…"/></label>
        <button onClick={()=>void saveMemberships()} disabled={membershipSaving||membershipLoading||!membershipReason.trim()}>Save department memberships</button>
+      </div>
+      <div className="user-admin-password-reset">
+       <h3>Reset temporary password</h3><p>Use this when a staff member loses access. The reset revokes existing sessions and forces a password change at the next sign-in.</p>
+       <label>New temporary password<input type="password" value={resetPasswordValue} onChange={event=>setResetPasswordValue(event.target.value)} minLength={12} maxLength={256} placeholder="At least 12 characters"/></label>
+       <label className="user-admin-reason">Reason for password reset<textarea value={resetPasswordReason} onChange={event=>setResetPasswordReason(event.target.value)} maxLength={1000} placeholder="Record why this password reset is necessary…"/></label>
+       <button onClick={()=>void resetPassword()} disabled={saving||resetPasswordValue.length<12||!resetPasswordReason.trim()}>Reset password and revoke sessions</button>
       </div>
       <div className="user-admin-status-control"><h3>Account status</h3><p>{selected.status==='disabled'?'This account is disabled. Re-enabling permits the user to sign in.':'Disabling blocks sign-in and revokes active sessions.'}</p><textarea value={statusReason} onChange={e=>setStatusReason(e.target.value)} maxLength={1000} placeholder="Reason for account status change…"/><button className={selected.status==='disabled'?'':'danger'} disabled={saving||!statusReason.trim()} onClick={()=>void changeStatus(selected.status==='disabled'?'active':'disabled')}>{selected.status==='disabled'?'Re-enable account':'Disable account'}</button></div>
      </>}
