@@ -40,6 +40,19 @@ function transaction(db, operation) {
   }
 }
 
+export function listEligibleHumanEmployees() {
+  return getDatabase().prepare(`
+    SELECT u.id, u.display_name AS displayName
+    FROM users u
+    WHERE u.status = 'active'
+      AND NOT EXISTS (
+        SELECT 1 FROM user_roles ur
+        WHERE ur.user_id = u.id AND ur.role_id = 'founder_authority'
+      )
+    ORDER BY u.display_name COLLATE NOCASE
+  `).all()
+}
+
 export function listOrganizationUnits() {
   return getDatabase().prepare(`
     SELECT u.id, u.code, u.name, u.unit_type AS unitType,
