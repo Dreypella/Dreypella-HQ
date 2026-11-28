@@ -74,7 +74,8 @@ Build the production image and run it with a persistent named data volume:
 ```sh
 docker build -t dreypella-hq .
 docker volume create dreypella-hq-data
-docker run -d --name dreypella-hq --restart unless-stopped -p 8787:8787 -v dreypella-hq-data:/data -e NODE_ENV=production -e DREYPELLA_HOST=0.0.0.0 -e PORT=8787 -e DREYPELLA_DATA_DIR=/data dreypella-hq
+docker volume create dreypella-hq-backups
+docker run -d --name dreypella-hq --restart unless-stopped -p 8787:8787 -v dreypella-hq-data:/data -v dreypella-hq-backups:/backups -e NODE_ENV=production -e DREYPELLA_HOST=0.0.0.0 -e PORT=8787 -e DREYPELLA_DATA_DIR=/data -e DREYPELLA_BACKUP_DIR=/backups dreypella-hq
 ```
 
 The container runs as an unprivileged user and includes an HTTP health check. Put HTTPS termination in front of the published port before making the service publicly accessible. Use a trusted reverse proxy configuration before enabling `DREYPELLA_TRUST_PROXY=true`.
@@ -87,6 +88,14 @@ docker exec -it dreypella-hq npm run bootstrap:founder-authority
 ```
 
 Run each bootstrap only once. Use separate email addresses and unique strong passwords, and keep the credentials private.
+
+Create a consistent, permission-restricted SQLite snapshot at any time with:
+
+```sh
+docker exec dreypella-hq npm run backup:db
+```
+
+Backups are written to the mounted `/backups` volume. Copy them to a separate protected off-host location on a regular schedule; a second volume on the same machine is not an off-site backup.
 
 
 ## Protected account bootstrap
