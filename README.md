@@ -78,6 +78,15 @@ docker run -d --name dreypella-hq --restart unless-stopped -p 8787:8787 -v dreyp
 
 The container runs as an unprivileged user and includes an HTTP health check. Put HTTPS termination in front of the published port before making the service publicly accessible. Use a trusted reverse proxy configuration before enabling `DREYPELLA_TRUST_PROXY=true`.
 
+After the container is running, create the protected accounts through an interactive session:
+
+```sh
+docker exec -it dreypella-hq npm run bootstrap:ceo
+docker exec -it dreypella-hq npm run bootstrap:founder-authority
+```
+
+Run each bootstrap only once. Use separate email addresses and unique strong passwords, and keep the credentials private.
+
 
 ## Protected account bootstrap
 
