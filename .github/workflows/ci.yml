@@ -27,4 +27,6 @@ jobs:
       - name: Build frontend
         run: npm run build
       - name: Run API integration tests
+        env:
+          DREYPELLA_RATE_LIMIT_MAX: 250
         run: npm run test:api
