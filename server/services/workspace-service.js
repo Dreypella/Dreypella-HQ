@@ -213,6 +213,7 @@ export function listHqAuditEvents(limit=100) {
     UNION ALL SELECT id,'workforce' AS source,subject_id AS subjectId,actor_id AS actorId,event_type AS eventType,reason,occurred_at AS occurredAt FROM workforce_events
     UNION ALL SELECT id,'assistant' AS source,conversation_id AS subjectId,actor_id AS actorId,event_type AS eventType,details_json AS reason,occurred_at AS occurredAt FROM hq_assistant_events
     UNION ALL SELECT id,'user_admin' AS source,user_id AS subjectId,actor_id AS actorId,event_type AS eventType,reason,occurred_at AS occurredAt FROM user_permission_events
+    UNION ALL SELECT id,'department_membership' AS source,membership_id AS subjectId,actor_id AS actorId,action AS eventType,reason,occurred_at AS occurredAt FROM department_membership_events
     ORDER BY occurredAt DESC LIMIT ?`).all(safeLimit)
 }
 export function listAiAgentPolicies() {
