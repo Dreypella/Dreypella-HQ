@@ -15,7 +15,7 @@ const transitions = {
   running: ['verifying', 'awaiting_approval', 'blocked_human_intervention', 'failed', 'cancelled'],
   verifying: ['running', 'completed', 'awaiting_approval', 'blocked_human_intervention', 'failed'],
   awaiting_approval: ['assigned', 'running', 'blocked_human_intervention', 'cancelled'],
-  blocked_human_intervention: ['assigned', 'running', 'cancelled'],
+  blocked_human_intervention: [],
   failed: ['queued', 'cancelled'],
   completed: [],
   cancelled: [],
