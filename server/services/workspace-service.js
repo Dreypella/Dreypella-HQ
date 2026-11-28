@@ -286,7 +286,7 @@ export function listAssistantMessages(identity,limit=100) {
   return db.prepare(`SELECT m.id,m.sender_type AS senderType,m.body,m.metadata_json AS metadataJson,m.created_at AS createdAt,
     COALESCE(u.display_name,'AI Personal Assistant') AS senderName
     FROM hq_assistant_messages m LEFT JOIN users u ON u.id=m.actor_id
-    WHERE m.conversation_id=? ORDER BY m.created_at DESC LIMIT ?`).all(conversationId,safeLimit).reverse()
+    WHERE m.conversation_id=? ORDER BY m.created_at DESC,m.rowid DESC LIMIT ?`).all(conversationId,safeLimit).reverse()
     .map(row=>({...row,metadata:JSON.parse(row.metadataJson)}))
 }
 export function submitAssistantInstruction(input,identity) {
