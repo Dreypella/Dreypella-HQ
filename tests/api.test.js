@@ -518,7 +518,7 @@ test('isolated task API integration', async () => {
     assert.equal(assistantResult.suggestion.suggestedDepartment, 'Finance & Accounting')
     assert.equal(assistantResult.suggestion.priority, 'urgent')
     assert.equal(assistantResult.messages.length, 2)
-    assert.match(assistantResult.messages[1].body, /no task has been assigned or executed/)
+    assert.match(assistantResult.messages[1].body, /nothing has been assigned or executed/)
     response = await request('/api/assistant/messages', { headers: { Cookie: cookie } })
     assert.equal(response.status, 200)
     assert.equal((await response.json()).messages.length, 2, 'Assistant messages must persist across requests')
