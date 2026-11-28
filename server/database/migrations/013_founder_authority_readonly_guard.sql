@@ -18,3 +18,13 @@ WHEN NEW.role_id='founder_authority'
     'hq.audit.read','ai.policies.read','security.audit.read'
   )
 BEGIN SELECT RAISE(ABORT,'Founder Authority permissions are restricted to read-only oversight.'); END;
+
+CREATE TRIGGER prevent_founder_permission_update
+BEFORE UPDATE ON role_permissions
+WHEN OLD.role_id='founder_authority' OR NEW.role_id='founder_authority'
+BEGIN SELECT RAISE(ABORT,'Founder Authority permissions are protected.'); END;
+
+CREATE TRIGGER prevent_founder_permission_delete
+BEFORE DELETE ON role_permissions
+WHEN OLD.role_id='founder_authority'
+BEGIN SELECT RAISE(ABORT,'Founder Authority permissions are protected.'); END;
