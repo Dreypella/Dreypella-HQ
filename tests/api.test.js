@@ -532,6 +532,21 @@ test('isolated task API integration', async () => {
       payload: { stage: 'lead', dealValue: '50000' },
     }, cookie))
     assert.equal(response.status,400,'CRM deal values must include a currency code')
+    response = await request('/api/workspaces/marketing/records', json('POST', {
+      title: 'Campaign budget without currency',
+      payload: { campaignType: 'lead_generation', budget: '50000' },
+    }, cookie))
+    assert.equal(response.status,400,'Marketing budgets must include a currency code')
+    response = await request('/api/workspaces/hr/records', json('POST', {
+      title: 'Invalid HR record',
+      payload: { recordType: 'medical_details' },
+    }, cookie))
+    assert.equal(response.status,400,'HR record types must use the controlled list')
+    response = await request('/api/workspaces/legal-compliance/records', json('POST', {
+      title: 'Invalid legal document type',
+      payload: { documentType: 'unapproved_type' },
+    }, cookie))
+    assert.equal(response.status,400,'Legal document types must use the controlled list')
 
     response = await request('/api/workspaces/finance/records', json('POST', {
       title: 'Quarterly finance review',
