@@ -7,6 +7,9 @@ export const HQ_MODULES = [
   'operations','customer-relations',
 ]
 const MODULE_SET = new Set(HQ_MODULES)
+const assistantRequestWindows=new Map()
+const ASSISTANT_WINDOW_MS=5*60*1000
+const ASSISTANT_MAX_REQUESTS=Number.isSafeInteger(Number(process.env.DREYPELLA_AI_RATE_LIMIT))&&Number(process.env.DREYPELLA_AI_RATE_LIMIT)>=1&&Number(process.env.DREYPELLA_AI_RATE_LIMIT)<=100?Number(process.env.DREYPELLA_AI_RATE_LIMIT):10
 const STATUSES = new Set(['open','in_progress','blocked','awaiting_approval','completed','archived'])
 const PRIORITIES = new Set(['low','normal','high','urgent'])
 const RISK_LEVELS = new Set(['low','medium','high','critical'])
@@ -378,6 +381,11 @@ export function listAssistantMessages(identity,limit=100) {
 }
 export async function submitAssistantInstruction(input,identity) {
   const actor=actorId(identity),body=requiredText(input.message,'Instruction',10000),db=getDatabase(),now=new Date().toISOString()
+  const time=Date.now(),window=assistantRequestWindows.get(actor)
+  if(!window||time-window.startedAt>=ASSISTANT_WINDOW_MS){assistantRequestWindows.set(actor,{startedAt:time,count:1})}
+  else if(window.count>=ASSISTANT_MAX_REQUESTS){throw Object.assign(new Error('The assistant request limit has been reached. Please wait a few minutes before trying again.'),{status:429})}
+  else window.count+=1
+  if(assistantRequestWindows.size>5000){for(const [id,item] of assistantRequestWindows)if(time-item.startedAt>=ASSISTANT_WINDOW_MS)assistantRequestWindows.delete(id)}
   const conversationId=transaction(db,()=>{
     const id=getOrCreateAssistantConversation(db,actor,now)
     db.prepare("INSERT INTO hq_assistant_messages(id,conversation_id,sender_type,actor_id,body,metadata_json,created_at) VALUES(?,?,'human',?,?,'{}',?)")
