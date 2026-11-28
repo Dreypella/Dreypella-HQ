@@ -207,3 +207,6 @@
 .task-list-filters select{width:100%;box-sizing:border-box;border:1px solid #e3e7ef;border-radius:6px;padding:11px;font:inherit;font-size:10px;background:#fff;color:#344057}
 .task-description{font-size:10px;line-height:1.5;color:#7c8799;margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:620px){.task-list-filters{grid-template-columns:1fr}.task-list-filters select{margin-bottom:8px}.task-row{flex-wrap:wrap}.task-info{flex-basis:100%}.task-status-select{max-width:100%}}
+
+.task-history-toggle{justify-self:start;border:0;background:transparent;color:#173878;padding:3px 0;font:inherit;font-size:9px;font-weight:700;cursor:pointer;text-align:left}
+.task-history-toggle:hover{text-decoration:underline}
