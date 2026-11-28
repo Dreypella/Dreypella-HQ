@@ -250,3 +250,60 @@ export function reviewAiAgentPolicy(policyId,decision,reason,identity) {
     return {id,status:decision,reviewedBy:actor,reason:note,reviewedAt:now,employeeRemainsInactive:true}
   })
 }
+
+const ASSISTANT_ROUTING_RULES = [
+  { department:'Finance & Accounting', patterns:/\b(budget|invoice|payment|revenue|expense|cash flow|financial|accounting|treasury)\b/i },
+  { department:'Marketing', patterns:/\b(marketing|campaign|content|social media|brand|advertis|audience)\b/i },
+  { department:'Sales', patterns:/\b(sales|lead|prospect|pipeline|customer acquisition|quotation)\b/i },
+  { department:'Human Resources', patterns:/\b(hire|hiring|recruit|staff|employee|workforce|leave|payroll|performance review)\b/i },
+  { department:'Operations', patterns:/\b(operations|delivery|logistics|process|service quality|supplier|dispatch)\b/i },
+  { department:'Technology & Digital Systems', patterns:/\b(build|website|web app|software|system|bug|database|deploy|api|mobile app)\b/i },
+  { department:'Legal & Compliance', patterns:/\b(contract|legal|compliance|regulation|licence|license|privacy|policy)\b/i },
+  { department:'Research & Intelligence', patterns:/\b(research|investigate|analyse|analyze|compare|market study|feasibility)\b/i },
+  { department:'Business Development & Strategy', patterns:/\b(strategy|expansion|partnership|growth|new business|opportunity)\b/i },
+  { department:'Customer Relations', patterns:/\b(complaint|support|refund|customer service|customer care|customer experience)\b/i },
+]
+function classifyAssistantInstruction(message) {
+  const matches=ASSISTANT_ROUTING_RULES.filter(rule=>rule.patterns.test(message))
+  const department=matches.length===1?matches[0].department:null
+  const priority=/\b(urgent|emergency|immediately|critical|today|asap)\b/i.test(message)?'urgent':/\b(important|priority|deadline|soon)\b/i.test(message)?'high':'normal'
+  return {suggestedDepartment:department,priority,requiresHumanReview:true,classification:'deterministic_keyword_rules'}
+}
+function getOrCreateAssistantConversation(db,userId,now) {
+  let conversation=db.prepare('SELECT id FROM hq_assistant_conversations WHERE user_id=?').get(userId)
+  if(!conversation){
+    const id=randomUUID()
+    db.prepare("INSERT INTO hq_assistant_conversations(id,user_id,title,created_at,updated_at) VALUES(?,?,'Executive coordination',?,?)").run(id,userId,now,now)
+    conversation={id}
+  }
+  return conversation.id
+}
+export function listAssistantMessages(identity,limit=100) {
+  const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString()
+  const conversationId=transaction(db,()=>getOrCreateAssistantConversation(db,actor,now))
+  const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,200)):100
+  return db.prepare(`SELECT m.id,m.sender_type AS senderType,m.body,m.metadata_json AS metadataJson,m.created_at AS createdAt,
+    COALESCE(u.display_name,'AI Personal Assistant') AS senderName
+    FROM hq_assistant_messages m LEFT JOIN users u ON u.id=m.actor_id
+    WHERE m.conversation_id=? ORDER BY m.created_at DESC LIMIT ?`).all(conversationId,safeLimit).reverse()
+    .map(row=>({...row,metadata:JSON.parse(row.metadataJson)}))
+}
+export function submitAssistantInstruction(input,identity) {
+  const actor=actorId(identity),body=requiredText(input.message,'Instruction',10000),db=getDatabase(),now=new Date().toISOString()
+  return transaction(db,()=>{
+    const conversationId=getOrCreateAssistantConversation(db,actor,now)
+    const humanMessageId=randomUUID(),assistantMessageId=randomUUID()
+    const suggestion=classifyAssistantInstruction(body)
+    const response=suggestion.suggestedDepartment
+      ? 'I have recorded your instruction and prepared a possible routing suggestion for '+suggestion.suggestedDepartment+'. This is a deterministic keyword suggestion, not an AI-generated decision. The live AI model and task-routing integrations are not connected, so nothing has been assigned or executed.'
+      : 'I have recorded your instruction. I could not confidently identify one responsible department using the current routing rules. The live AI model and task-routing integrations are not connected, so nothing has been assigned or executed. Please review the instruction and choose the responsible department manually.'
+    db.prepare("INSERT INTO hq_assistant_messages(id,conversation_id,sender_type,actor_id,body,metadata_json,created_at) VALUES(?,?,'human',?,'{}',?)")
+      .run(humanMessageId,conversationId,actor,body,now)
+    db.prepare("INSERT INTO hq_assistant_messages(id,conversation_id,sender_type,actor_id,body,metadata_json,created_at) VALUES(?,?,'assistant',NULL,?,?,?)")
+      .run(assistantMessageId,conversationId,response,JSON.stringify(suggestion),now)
+    db.prepare('UPDATE hq_assistant_conversations SET updated_at=? WHERE id=?').run(now,conversationId)
+    db.prepare('INSERT INTO hq_assistant_events(id,conversation_id,actor_id,event_type,details_json,occurred_at) VALUES(?,?,?,?,?,?)')
+      .run(randomUUID(),conversationId,actor,'instruction_recorded',JSON.stringify({humanMessageId,assistantMessageId,suggestion}),now)
+    return {messages:listAssistantMessages(identity),suggestion}
+  })
+}
