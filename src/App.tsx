@@ -17,6 +17,17 @@ type AssistantMessage = { id?: string; from: string; text: string; metadata?: { 
 type DashboardActivity = { id:string; source:string; eventType:string; reason:string; occurredAt:string; actorId:string }
 const taskTransitions: Record<TaskStatus, TaskStatus[]> = { queued: ['assigned', 'cancelled'], assigned: ['queued', 'running', 'awaiting_approval', 'blocked_human_intervention', 'cancelled'], running: ['verifying', 'awaiting_approval', 'blocked_human_intervention', 'failed', 'cancelled'], verifying: ['running', 'completed', 'awaiting_approval', 'blocked_human_intervention', 'failed'], completed: [], awaiting_approval: ['assigned', 'running', 'blocked_human_intervention', 'cancelled'], blocked_human_intervention: ['assigned', 'running', 'cancelled'], failed: ['queued', 'cancelled'], cancelled: [] }
 const taskStatusLabel = (status: TaskStatus) => status.replaceAll('_', ' ')
+function activityDescription(reason:string) {
+  if(!reason)return 'A recorded company governance event.'
+  try {
+    const value=JSON.parse(reason) as Record<string,unknown>
+    for(const key of ['reason','message','summary','title','actionDescription','description','outcome']) {
+      if(typeof value[key]==='string'&&value[key].trim())return value[key] as string
+    }
+    const detail=Object.entries(value).filter(([,item])=>['string','number','boolean'].includes(typeof item)).slice(0,3).map(([key,item])=>key.replaceAll('_',' ')+': '+String(item)).join(' · ')
+    return detail||'A governance event was recorded.'
+  } catch { return reason }
+}
 const divisions = [
   { name: 'Dreypella Ride', description: 'Mobility and delivery operations; package delivery is the current restart service', icon: '🚘', state: 'Priority operating division' },
   { name: 'Dreypella Campus', description: 'Multi-institution student commerce and campus delivery', icon: '🎓', state: 'Platform development' },
@@ -439,7 +450,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               <div className="section-heading"><div><h3>Company overview</h3><p>Your group-wide management snapshot.</p></div><span className="demo-label">FOUNDATION STAGE</span></div>
 
               <div className="stats-grid">
-                <div className="stat-card"><div className="stat-top"><span>Business divisions</span><b>▣</b></div><strong>06</strong><small>Defined divisions</small></div>
+                <div className="stat-card"><div className="stat-top"><span>Business divisions</span><b>▣</b></div><strong>{divisions.length.toString().padStart(2, '0')}</strong><small>Defined divisions</small></div>
                 <div className="stat-card"><div className="stat-top"><span>AI executive roles</span><b>✳</b></div><strong>{workforce.length.toString().padStart(2, '0')}</strong><small>Proposed positions</small></div>
                 <div className="stat-card"><div className="stat-top"><span>Project tasks</span><b>☷</b></div><strong>{tasks.length.toString().padStart(2, '0')}</strong><small>{completed} completed in this prototype</small></div>
                 <div className="stat-card"><div className="stat-top"><span>Pending approvals</span><b>✓</b></div><strong>{pendingApprovals.toString().padStart(2, '0')}</strong><small>Awaiting human decision</small></div>
@@ -462,7 +473,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                   {activityUnavailable ? <p className="activity-note">Governance activity is not available to this account.</p> : recentActivity.length === 0 ? <p className="activity-note">No recorded governance activity is available yet. New approvals, workforce changes and executive instructions will appear here.</p> : recentActivity.map((event, index) => (
                     <div className="activity-item" key={event.id}>
                       <div className={'activity-icon '+(index%3===0?'blue':index%3===1?'red':'gold')}>{event.source==='assistant'?'✳':event.source==='workforce'?'♙':'⌑'}</div>
-                      <div><strong>{event.eventType.replaceAll('_',' ')}</strong><p>{event.reason || 'A recorded company governance event.'}</p><small>{event.source.replaceAll('_',' ')} · {new Date(event.occurredAt).toLocaleString()}</small></div>
+                      <div><strong>{event.eventType.replaceAll('_',' ')}</strong><p>{activityDescription(event.reason)}</p><small>{event.source.replaceAll('_',' ')} · {new Date(event.occurredAt).toLocaleString()}</small></div>
                     </div>
                   ))}
                   <div className="activity-note">Live feed of records returned by the headquarters audit service. This is not a feed of external company transactions.</div>
