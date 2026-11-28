@@ -33,6 +33,8 @@ jobs:
         run: npm run lint
       - name: Build frontend
         run: npm run build
+      - name: Build production container
+        run: docker build --tag dreypella-hq:ci .
       - name: Run API integration tests
         env:
           DREYPELLA_RATE_LIMIT_MAX: 250
