@@ -1,10 +1,12 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
 services:
   - type: web
     name: dreypella-hq
     runtime: docker
-    plan: starter
+    plan: 0.5c-512mb
     dockerfilePath: ./Dockerfile
-    autoDeploy: false
+    branch: sync/local-workforce-foundation
+    autoDeployTrigger: 'off'
     healthCheckPath: /api/health
     disk:
       name: dreypella-hq-data
