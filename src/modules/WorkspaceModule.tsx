@@ -17,6 +17,7 @@ const modules: Record<string,ModuleKey> = {
   'Operations':'operations','Customer Relations':'customer-relations',
 }
 const label = (value:string) => value.replaceAll('_',' ').replaceAll('-',' ')
+const statusTransitions:Record<string,string[]>={open:['in_progress','blocked','archived'],in_progress:['open','blocked','completed','archived'],blocked:['open','in_progress','archived'],completed:['archived'],awaiting_approval:[],archived:[]}
 type DetailField={key:string;label:string;placeholder?:string;type?:string}
 const detailFields:Record<ModuleKey,DetailField[]> = {
  'executive-office':[{key:'priorityArea',label:'Priority area',placeholder:'Strategic, operational, people…'},{key:'stakeholders',label:'Stakeholders',placeholder:'Teams or people involved'},{key:'decisionRequiredBy',label:'Decision deadline',type:'date'}],
@@ -169,7 +170,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
               <div className="hq-record-actions">
                 <button className="hq-secondary" onClick={() => void toggleRecordHistory(record)}>{expandedRecordId === record.id ? 'Hide history' : 'View history'}</button>
                 {canRequest && <button className="hq-secondary" onClick={() => { setApprovalWorkItemId(record.id); setApprovalText('Approval requested for: ' + record.title + '. '); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Request approval</button>}
-                {canManage && record.status !== 'archived' && record.status !== 'awaiting_approval' && <><input className="hq-status-reason" aria-label={'Reason for changing '+record.title} value={statusReasons[record.id]||''} onChange={e=>setStatusReasons(v=>({...v,[record.id]:e.target.value}))} placeholder="Reason required for status change" maxLength={1000}/><select value={record.status} disabled={saving || !statusReasons[record.id]?.trim()} onChange={e => void changeStatus(record, e.target.value)} aria-label={'Change status for '+record.title}>{['open', 'in_progress', 'blocked', 'completed', 'archived'].map(status => <option key={status} value={status}>{label(status)}</option>)}</select></>}
+                {canManage && record.status !== 'archived' && record.status !== 'awaiting_approval' && <><input className="hq-status-reason" aria-label={'Reason for changing '+record.title} value={statusReasons[record.id]||''} onChange={e=>setStatusReasons(v=>({...v,[record.id]:e.target.value}))} placeholder="Reason required for status change" maxLength={1000}/><select value={record.status} disabled={saving || !statusReasons[record.id]?.trim()} onChange={e => void changeStatus(record, e.target.value)} aria-label={'Change status for '+record.title}><option value={record.status}>{label(record.status)}</option>{(statusTransitions[record.status]||[]).map(status => <option key={status} value={status}>{label(status)}</option>)}</select></>}
               </div>
               {expandedRecordId === record.id ? (
                 <div className="hq-record-history">
