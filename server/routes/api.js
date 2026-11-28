@@ -9,7 +9,7 @@ import {
 } from '../services/organization-service.js'
 import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
 import { assignIntervention, cancelIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
-import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction } from '../services/workspace-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus } from '../services/workspace-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
@@ -469,8 +469,12 @@ export async function handleApiRequest(req, res, url) {
     return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({user:setStaffAccountStatus(id,body.status,body.reason,identity)}))
   }
 
+  if(url.pathname==='/api/assistant/status') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,'assistant.use',()=>({providerStatus:getAssistantProviderStatus()}))
+  }
   if(url.pathname==='/api/assistant/messages') {
-    if(req.method==='GET') return handleProtectedRead(req,res,'assistant.use',identity=>({messages:listAssistantMessages(identity)}))
+    if(req.method==='GET') return handleProtectedRead(req,res,'assistant.use',identity=>({messages:listAssistantMessages(identity),providerStatus:getAssistantProviderStatus()}))
     if(req.method==='POST') return handleProtectedWrite(req,res,'assistant.use',(body,identity)=>submitAssistantInstruction(body,identity),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
