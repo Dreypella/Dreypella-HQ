@@ -508,6 +508,31 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 200)
     assert.ok((await response.json()).policies.some(policy => policy.employeeId === aiEmployee.id))
 
+    response = await request('/api/assistant/messages', { headers: { Cookie: hqApproverCookie } })
+    assert.equal(response.status, 403, 'The persistent executive assistant must be restricted to the CEO')
+    response = await request('/api/assistant/messages', json('POST', {
+      message: 'Prepare an urgent finance budget review for the next executive meeting.',
+    }, cookie))
+    assert.equal(response.status, 201)
+    const assistantResult = await response.json()
+    assert.equal(assistantResult.suggestion.suggestedDepartment, 'Finance & Accounting')
+    assert.equal(assistantResult.suggestion.priority, 'urgent')
+    assert.equal(assistantResult.messages.length, 2)
+    assert.match(assistantResult.messages[1].body, /no task has been assigned or executed/)
+    response = await request('/api/assistant/messages', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).messages.length, 2, 'Assistant messages must persist across requests')
+
+    db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
+    assert.throws(() => db.prepare("UPDATE hq_assistant_messages SET body='tampered'").run(), /immutable/)
+    assert.throws(() => db.prepare("DELETE FROM hq_assistant_messages").run(), /immutable/)
+    db.close()
+    db = null
+
+    response = await request('/api/hq/audit', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    assert.ok((await response.json()).events.some(event => event.source === 'assistant' && event.eventType === 'instruction_recorded'), 'Assistant instructions must appear in the audit trail')
+
     response = await request('/api/auth/logout', json('POST', {}, cookie))
     assert.equal(response.status, 200)
 
