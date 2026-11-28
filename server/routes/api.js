@@ -75,6 +75,13 @@ function checkLoginLimit(req) {
   return entry.count <= LOGIN_MAX_ATTEMPTS
 }
 
+export function cleanupLoginAttempts() {
+  const now=Date.now()
+  for(const [address,entry] of loginAttempts){
+    if(now-entry.startedAt>=LOGIN_WINDOW_MS)loginAttempts.delete(address)
+  }
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const contentType = req.headers['content-type'] || ''
