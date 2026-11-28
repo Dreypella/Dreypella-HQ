@@ -4,6 +4,7 @@ services:
     name: dreypella-hq
     runtime: docker
     plan: 0.5c-512mb
+    region: frankfurt
     dockerfilePath: ./Dockerfile
     branch: sync/local-workforce-foundation
     autoDeployTrigger: 'off'
@@ -25,5 +26,3 @@ services:
         value: gpt-6.2-astra
       - key: DREYPELLA_AI_RATE_LIMIT
         value: 10
-      - key: OPENAI_API_KEY
-        sync: false
