@@ -1,0 +1,207 @@
+import { randomUUID } from 'node:crypto'
+import { getDatabase } from '../database/connection.js'
+
+export const HQ_MODULES = [
+  'executive-office','finance','sales-crm','marketing','hr','projects','research',
+  'reports','company-memory','investment','legal-compliance','business-divisions',
+  'operations','customer-relations',
+]
+const MODULE_SET = new Set(HQ_MODULES)
+const STATUSES = new Set(['open','in_progress','blocked','awaiting_approval','completed','archived'])
+const PRIORITIES = new Set(['low','normal','high','urgent'])
+const RISK_LEVELS = new Set(['low','medium','high','critical'])
+const BOUNDARIES = [
+  'spending or transferring company funds',
+  'signing, accepting or terminating contracts',
+  'making legal filings or binding legal commitments',
+  'sending external communications on behalf of Dreypella',
+  'changing production systems or security controls',
+  'hiring, terminating or changing human staff access',
+  'publishing sensitive company information',
+]
+function requiredText(value,field,max=500) {
+  if(typeof value!=='string'||!value.trim()||value.trim().length>max) throw new TypeError(field+' must be between 1 and '+max+' characters.')
+  return value.trim()
+}
+function actorId(identity) { return requiredText(identity?.user?.id,'Authenticated user ID',120) }
+function transaction(db,fn) {
+  db.exec('BEGIN IMMEDIATE')
+  try { const result=fn(); db.exec('COMMIT'); return result }
+  catch(error) { db.exec('ROLLBACK'); throw error }
+}
+function notify(db,userId,category,title,message,targetType,targetId) {
+  db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(randomUUID(),userId,category,title,message,targetType,targetId,new Date().toISOString())
+}
+function notifyCeos(db,category,title,message,targetType,targetId) {
+  const users=db.prepare("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id WHERE ur.role_id='ceo' AND u.status='active'").all()
+  for(const user of users) notify(db,user.id,category,title,message,targetType,targetId)
+}
+function recordEvent(db,itemId,actor,eventType,previousState,newState,reason='') {
+  db.prepare('INSERT INTO hq_work_item_events(id,work_item_id,actor_id,event_type,previous_state_json,new_state_json,reason,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
+    .run(randomUUID(),itemId,actor,eventType,previousState===null?null:JSON.stringify(previousState),JSON.stringify(newState),reason,new Date().toISOString())
+}
+function mapRecord(row) {
+  const {payload_json,...rest}=row
+  return {...rest,payload:JSON.parse(payload_json)}
+}
+const recordSelect=`SELECT id,module_key AS moduleKey,title,summary,status,priority,owner_id AS ownerId,
+  payload_json,created_by AS createdBy,created_at AS createdAt,updated_at AS updatedAt FROM hq_work_items`
+
+export function listWorkspaceRecords(moduleKey,filters={}) {
+  if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
+  const clauses=['module_key=?'],values=[moduleKey]
+  if(filters.status && STATUSES.has(filters.status)){clauses.push('status=?');values.push(filters.status)}
+  const limit=Number.isInteger(filters.limit)?Math.max(1,Math.min(filters.limit,200)):100
+  return getDatabase().prepare(recordSelect+' WHERE '+clauses.join(' AND ')+`
+    ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+    updated_at DESC LIMIT ?`).all(...values,limit).map(mapRecord)
+}
+export function createWorkspaceRecord(moduleKey,input,identity) {
+  if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
+  const title=requiredText(input.title,'Title',180)
+  const summary=typeof input.summary==='string'?input.summary.trim():''
+  if(summary.length>5000) throw new TypeError('Summary must be at most 5000 characters.')
+  const priority=input.priority??'normal'
+  if(!PRIORITIES.has(priority)) throw new TypeError('Invalid priority.')
+  const payload=input.payload??{}
+  if(!payload||typeof payload!=='object'||Array.isArray(payload)) throw new TypeError('Payload must be a JSON object.')
+  if(JSON.stringify(payload).length>12000) throw new TypeError('Payload is too large.')
+  const ownerId=input.ownerId?requiredText(input.ownerId,'Owner ID',120):null
+  const actor=actorId(identity),id=randomUUID(),now=new Date().toISOString(),db=getDatabase()
+  return transaction(db,()=>{
+    if(ownerId&&!db.prepare("SELECT id FROM users WHERE id=? AND status='active'").get(ownerId)) throw new TypeError('The selected owner is not an active user.')
+    db.prepare(`INSERT INTO hq_work_items(id,module_key,title,summary,status,priority,owner_id,payload_json,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,'open',?,?,?,?,?,?)`).run(id,moduleKey,title,summary,priority,ownerId,JSON.stringify(payload),actor,now,now)
+    recordEvent(db,id,actor,'record_created',null,{moduleKey,title,status:'open',priority,ownerId,payload},'Created through HQ workspace.')
+    notifyCeos(db,'workspace_record','New '+moduleKey.replaceAll('-',' ')+' record',title,'work_item',id)
+    return mapRecord(db.prepare(recordSelect+' WHERE id=?').get(id))
+  })
+}
+export function updateWorkspaceRecord(moduleKey,itemId,input,identity) {
+  if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
+  const id=requiredText(itemId,'Record ID',120),actor=actorId(identity)
+  const nextStatus=input.status
+  if(!STATUSES.has(nextStatus)) throw new TypeError('A valid record status is required.')
+  const reason=typeof input.reason==='string'?input.reason.trim():''
+  if(reason.length>1000) throw new TypeError('Reason must be at most 1000 characters.')
+  const allowed={open:['in_progress','blocked','awaiting_approval','archived'],in_progress:['open','blocked','awaiting_approval','completed','archived'],blocked:['open','in_progress','awaiting_approval','archived'],awaiting_approval:['in_progress','blocked','archived'],completed:['archived'],archived:[]}
+  const db=getDatabase()
+  return transaction(db,()=>{
+    const current=db.prepare('SELECT * FROM hq_work_items WHERE id=? AND module_key=?').get(id,moduleKey)
+    if(!current) throw new Error('HQ work item not found.')
+    if(!allowed[current.status]?.includes(nextStatus)) throw new TypeError('That HQ record status transition is not allowed.')
+    const now=new Date().toISOString()
+    db.prepare('UPDATE hq_work_items SET status=?,updated_at=? WHERE id=?').run(nextStatus,now,id)
+    recordEvent(db,id,actor,'status_changed',{status:current.status},{status:nextStatus},reason)
+    return mapRecord(db.prepare(recordSelect+' WHERE id=?').get(id))
+  })
+}
+export function createHqApproval(input,identity) {
+  const moduleKey=requiredText(input.moduleKey,'Module',80)
+  if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
+  const description=requiredText(input.actionDescription,'Action description',2000)
+  const riskLevel=input.riskLevel??'high'
+  if(!RISK_LEVELS.has(riskLevel)) throw new TypeError('Risk level must be low, medium, high or critical.')
+  const workItemId=input.workItemId?requiredText(input.workItemId,'Work item ID',120):null
+  const actor=actorId(identity),id=randomUUID(),now=new Date().toISOString(),db=getDatabase()
+  return transaction(db,()=>{
+    if(workItemId&&!db.prepare('SELECT id FROM hq_work_items WHERE id=? AND module_key=?').get(workItemId,moduleKey)) throw new TypeError('The linked work item does not exist in this module.')
+    db.prepare("INSERT INTO hq_approval_requests(id,module_key,work_item_id,action_description,risk_level,requested_by,status,created_at) VALUES(?,?,?,?,?,?,'pending',?)")
+      .run(id,moduleKey,workItemId,description,riskLevel,actor,now)
+    notifyCeos(db,'approval_requested','Human approval required',description,'approval',id)
+    return db.prepare('SELECT id,module_key AS moduleKey,work_item_id AS workItemId,action_description AS actionDescription,risk_level AS riskLevel,requested_by AS requestedBy,status,created_at AS createdAt FROM hq_approval_requests WHERE id=?').get(id)
+  })
+}
+export function listHqApprovals(status='pending') {
+  return getDatabase().prepare(`SELECT a.id,a.module_key AS moduleKey,a.work_item_id AS workItemId,
+    a.action_description AS actionDescription,a.risk_level AS riskLevel,a.requested_by AS requestedBy,
+    requester.display_name AS requesterName,a.status,a.decision_reason AS decisionReason,
+    a.reviewed_by AS reviewedBy,reviewer.display_name AS reviewerName,a.created_at AS createdAt,a.reviewed_at AS reviewedAt
+    FROM hq_approval_requests a JOIN users requester ON requester.id=a.requested_by
+    LEFT JOIN users reviewer ON reviewer.id=a.reviewed_by
+    WHERE (?='all' OR a.status=?) ORDER BY CASE a.risk_level WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,a.created_at LIMIT 200`).all(status,status)
+}
+export function decideHqApproval(approvalId,decision,reason,identity) {
+  const id=requiredText(approvalId,'Approval ID',120),actor=actorId(identity)
+  if(!['approved','rejected'].includes(decision)) throw new TypeError('Decision must be approved or rejected.')
+  const note=requiredText(reason,'Decision reason',1000),db=getDatabase(),now=new Date().toISOString()
+  return transaction(db,()=>{
+    const approval=db.prepare('SELECT * FROM hq_approval_requests WHERE id=?').get(id)
+    if(!approval) throw new Error('HQ approval request not found.')
+    if(approval.status!=='pending') throw new TypeError('This approval request has already been decided.')
+    if(approval.requested_by===actor) throw new TypeError('The requester cannot approve their own request.')
+    db.prepare("UPDATE hq_approval_requests SET status=?,decision_reason=?,reviewed_by=?,reviewed_at=? WHERE id=? AND status='pending'").run(decision,note,actor,now,id)
+    if(approval.work_item_id){
+      const current=db.prepare('SELECT status FROM hq_work_items WHERE id=?').get(approval.work_item_id)
+      if(current?.status==='awaiting_approval'){
+        const next=decision==='approved'?'in_progress':'blocked'
+        db.prepare('UPDATE hq_work_items SET status=?,updated_at=? WHERE id=?').run(next,now,approval.work_item_id)
+        recordEvent(db,approval.work_item_id,actor,'approval_'+decision,{status:'awaiting_approval'},{status:next,approvalId:id},note)
+      }
+    }
+    notify(db,approval.requested_by,'approval_decision','Approval '+decision,approval.action_description+' — '+note,'approval',id)
+    return {id,status:decision,reviewedBy:actor,decisionReason:note,reviewedAt:now}
+  })
+}
+export function listHqNotifications(identity,unreadOnly=false) {
+  return getDatabase().prepare(`SELECT id,category,title,message,target_type AS targetType,target_id AS targetId,read_at AS readAt,created_at AS createdAt
+    FROM hq_notifications WHERE user_id=? AND (?=0 OR read_at IS NULL) ORDER BY created_at DESC LIMIT 100`).all(actorId(identity),unreadOnly?1:0)
+}
+export function markHqNotificationRead(notificationId,identity) {
+  const id=requiredText(notificationId,'Notification ID',120),actor=actorId(identity),now=new Date().toISOString()
+  const result=getDatabase().prepare('UPDATE hq_notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL').run(now,id,actor)
+  if(!result.changes) throw new Error('HQ notification not found.')
+  return {id,readAt:now}
+}
+export function listHqAuditEvents(limit=100) {
+  const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,200)):100
+  return getDatabase().prepare(`SELECT id,'work_item' AS source,work_item_id AS subjectId,actor_id AS actorId,event_type AS eventType,reason,occurred_at AS occurredAt FROM hq_work_item_events
+    UNION ALL SELECT id,'security' AS source,event_type AS subjectId,COALESCE(actor_id,'') AS actorId,outcome AS eventType,details_json AS reason,occurred_at AS occurredAt FROM security_events
+    ORDER BY occurredAt DESC LIMIT ?`).all(safeLimit)
+}
+export function listAiAgentPolicies() {
+  return getDatabase().prepare(`SELECT p.id,p.employee_id AS employeeId,e.employee_code AS employeeCode,e.display_name AS displayName,
+    e.role_title AS roleTitle,e.status AS employeeStatus,p.autonomy_level AS autonomyLevel,
+    p.allowed_modules_json AS allowedModulesJson,p.allowed_tools_json AS allowedToolsJson,
+    p.approval_boundaries_json AS approvalBoundariesJson,p.provider_key_name AS providerKeyName,
+    p.status,p.updated_by AS updatedBy,p.updated_at AS updatedAt
+    FROM ai_agent_policies p JOIN ai_employees e ON e.id=p.employee_id ORDER BY e.display_name COLLATE NOCASE`).all()
+    .map(row=>({...row,allowedModules:JSON.parse(row.allowedModulesJson),allowedTools:JSON.parse(row.allowedToolsJson),approvalBoundaries:JSON.parse(row.approvalBoundariesJson)}))
+}
+export function listAiEmployees() {
+  return getDatabase().prepare(`SELECT e.id,e.employee_code AS employeeCode,e.display_name AS displayName,e.department,
+    e.role_title AS roleTitle,e.status,e.created_at AS createdAt,p.autonomy_level AS autonomyLevel,
+    p.status AS policyStatus,p.provider_key_name AS providerKeyName
+    FROM ai_employees e LEFT JOIN ai_agent_policies p ON p.employee_id=e.id ORDER BY e.created_at DESC`).all()
+}
+export function createAiEmployee(input,identity) {
+  const employeeCode=requiredText(input.employeeCode,'Employee code',40),displayName=requiredText(input.displayName,'Display name',120)
+  const department=requiredText(input.department,'Department',120),roleTitle=requiredText(input.roleTitle,'Role title',160)
+  const actor=actorId(identity),id=randomUUID(),now=new Date().toISOString(),db=getDatabase()
+  db.prepare("INSERT INTO ai_employees(id,employee_code,display_name,department,role_title,role_id,status,created_at,updated_at) VALUES(?,?,?,?,?,'ai_employee','inactive',?,?)")
+    .run(id,employeeCode,displayName,department,roleTitle,now,now)
+  notifyCeos(db,'ai_workforce','AI employee identity created',displayName+' is registered as inactive. Configure and review its policy before activation.','ai_employee',id)
+  return {id,employeeCode,displayName,department,roleTitle,status:'inactive',createdAt:now,createdBy:actor}
+}
+export function saveAiAgentPolicy(input,identity) {
+  const employeeId=requiredText(input.employeeId,'AI employee ID',120),actor=actorId(identity),db=getDatabase()
+  const autonomyLevel=input.autonomyLevel??'supervised'
+  if(!['supervised','assisted','bounded'].includes(autonomyLevel)) throw new TypeError('Invalid autonomy level.')
+  const allowedModules=input.allowedModules??[],allowedTools=input.allowedTools??[]
+  if(!Array.isArray(allowedModules)||allowedModules.some(item=>!MODULE_SET.has(item))) throw new TypeError('Allowed modules contain an unknown module.')
+  if(!Array.isArray(allowedTools)||allowedTools.length>40||allowedTools.some(item=>typeof item!=='string'||!item.trim()||item.length>100)) throw new TypeError('Allowed tools must be a list of up to 40 named tools.')
+  const providerKeyName=typeof input.providerKeyName==='string'?input.providerKeyName.trim():''
+  if(providerKeyName&&!/^[A-Z][A-Z0-9_]{2,80}$/.test(providerKeyName)) throw new TypeError('Provider key name must be an environment variable identifier.')
+  const now=new Date().toISOString(),id=randomUUID()
+  if(!db.prepare('SELECT id FROM ai_employees WHERE id=?').get(employeeId)) throw new Error('Employee identity not found.')
+  return transaction(db,()=>{
+    db.prepare(`INSERT INTO ai_agent_policies(id,employee_id,autonomy_level,allowed_modules_json,allowed_tools_json,approval_boundaries_json,provider_key_name,status,updated_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,'draft',?,?,?) ON CONFLICT(employee_id) DO UPDATE SET autonomy_level=excluded.autonomy_level,
+      allowed_modules_json=excluded.allowed_modules_json,allowed_tools_json=excluded.allowed_tools_json,
+      approval_boundaries_json=excluded.approval_boundaries_json,provider_key_name=excluded.provider_key_name,
+      status='draft',updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
+      .run(id,employeeId,autonomyLevel,JSON.stringify(allowedModules),JSON.stringify(allowedTools),JSON.stringify(BOUNDARIES),providerKeyName,actor,now,now)
+    return db.prepare('SELECT id,employee_id AS employeeId,autonomy_level AS autonomyLevel,status,updated_at AS updatedAt FROM ai_agent_policies WHERE employee_id=?').get(employeeId)
+  })
+}
