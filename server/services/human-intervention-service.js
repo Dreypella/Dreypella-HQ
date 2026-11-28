@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { getDatabase } from '../database/connection.js'
+import { assertCanReadTask, assertCanUpdateTask, taskReadScope } from './task-access-service.js'
 
 const urgencies = new Set(['low', 'normal', 'high', 'critical'])
 
@@ -65,6 +66,7 @@ export function createIntervention({
   assignedTo = null,
   deadline = null,
   actor,
+  identity,
 }) {
   const id = requiredText(taskId, 'Task ID', 120)
   const blockerText = requiredText(blocker, 'Blocker', 2000)
@@ -89,6 +91,7 @@ export function createIntervention({
   try {
     const task = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id)
     if (!task) throw new Error('Task not found.')
+    assertCanUpdateTask(task,identity)
     if (!['assigned', 'running'].includes(task.status)) {
       throw new Error('Intervention can only block an assigned or running task.')
     }
@@ -130,10 +133,10 @@ export function createIntervention({
     throw error
   }
 
-  return getIntervention(interventionId)
+  return readIntervention(interventionId)
 }
 
-export function assignIntervention(interventionId, assignedTo, actor) {
+export function assignIntervention(interventionId, assignedTo, actor, identity) {
   const id = requiredText(interventionId, 'Intervention ID', 120)
   const assignee = requiredText(assignedTo, 'Assignee', 120)
   const human = validateActor(actor, true)
@@ -146,6 +149,13 @@ export function assignIntervention(interventionId, assignedTo, actor) {
     ).get(id)
 
     if (!intervention) throw new Error('Intervention not found.')
+    const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(intervention.task_id)
+    if(!task)throw new Error('Task not found.')
+    assertCanUpdateTask(task,identity)
+    const eligible=db.prepare(`SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id=u.id AND ur.role_id='staff'
+      JOIN user_department_memberships m ON m.user_id=u.id AND m.department_id=? AND m.status='active'
+      WHERE u.id=? AND u.status='active'`).get(task.department_id,assignee)
+    if(!eligible)throw new TypeError('Select an active Staff member in the task department.')
     if (!['open', 'in_progress'].includes(intervention.status)) {
       throw new Error('Only open interventions can be assigned.')
     }
@@ -168,10 +178,10 @@ export function assignIntervention(interventionId, assignedTo, actor) {
     throw error
   }
 
-  return getIntervention(id)
+  return readIntervention(id)
 }
 
-export function resolveIntervention(interventionId, resolutionNote, actor) {
+export function resolveIntervention(interventionId, resolutionNote, actor, identity) {
   const id = requiredText(interventionId, 'Intervention ID', 120)
   const note = requiredText(resolutionNote, 'Resolution note', 2000)
   const human = validateActor(actor, true)
@@ -195,6 +205,7 @@ export function resolveIntervention(interventionId, resolutionNote, actor) {
     if (!task || task.status !== 'blocked_human_intervention') {
       throw new Error('The associated task is not blocked by human intervention.')
     }
+    assertCanUpdateTask(task,identity)
 
     const previousStatus = getPreviousTaskStatus(db, task.id, id)
     const now = new Date().toISOString()
@@ -224,22 +235,25 @@ export function resolveIntervention(interventionId, resolutionNote, actor) {
   return getIntervention(id)
 }
 
-export function getIntervention(interventionId) {
-  const id = requiredText(interventionId, 'Intervention ID', 120)
-  return getDatabase().prepare(
-    'SELECT * FROM human_interventions WHERE id = ?'
-  ).get(id) ?? null
+function readIntervention(id) {
+  return getDatabase().prepare(`SELECT i.*,t.title AS task_title,t.department AS task_department,t.status AS task_status
+    FROM human_interventions i JOIN tasks t ON t.id=i.task_id WHERE i.id=?`).get(id)??null
 }
-
-export function listInterventions(status = 'open', limit = 50) {
-  if (!['open', 'in_progress', 'resolved', 'cancelled', 'all'].includes(status)) {
-    throw new TypeError('Invalid intervention status filter.')
-  }
-
-  const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 100)) : 50
-  const db = getDatabase()
-
-  return status === 'all'
-    ? db.prepare('SELECT * FROM human_interventions ORDER BY created_at DESC LIMIT ?').all(safeLimit)
-    : db.prepare('SELECT * FROM human_interventions WHERE status = ? ORDER BY created_at DESC LIMIT ?').all(status, safeLimit)
+export function getIntervention(interventionId,identity) {
+  const id=requiredText(interventionId,'Intervention ID',120),item=readIntervention(id)
+  if(!item)return null
+  const task=getDatabase().prepare('SELECT * FROM tasks WHERE id=?').get(item.task_id)
+  assertCanReadTask(task,identity)
+  return item
+}
+export function listInterventions(status='open',limit=50,identity) {
+  if(!['open','in_progress','resolved','cancelled','all'].includes(status))throw new TypeError('Invalid intervention status filter.')
+  const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,100)):50
+  const db=getDatabase(),scope=taskReadScope(identity)
+  const conditions=[scope.sql],params=[...scope.params]
+  if(status!=='all'){conditions.push('i.status=?');params.push(status)}
+  return db.prepare(`SELECT i.*,t.title AS task_title,t.department AS task_department,t.status AS task_status
+    FROM human_interventions i JOIN tasks t ON t.id=i.task_id
+    WHERE ${conditions.map(value=>'('+value+')').join(' AND ')}
+    ORDER BY i.created_at DESC LIMIT ?`).all(...params,safeLimit)
 }
