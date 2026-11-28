@@ -108,22 +108,22 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     let activeRequest = true
     async function loadGovernanceCounts() {
       try {
+        const canReadApprovals=user.permissions.some(permission=>['hq.approvals.read','hq.approvals.decide'].includes(permission))
+        const canReadNotifications=user.permissions.includes('hq.notifications.read')
+        const canReadAudit=user.permissions.includes('hq.audit.read')
         const [approvalResponse, notificationResponse, auditResponse] = await Promise.all([
-          fetch('/api/hq/approvals?status=pending', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
-          fetch('/api/hq/notifications?unread=true', { credentials: 'same-origin', headers: { Accept: 'application/json' } }),
-          user.permissions.includes('hq.audit.read')
-            ? fetch('/api/hq/audit?limit=8', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-            : Promise.resolve(null),
+          canReadApprovals?fetch('/api/hq/approvals?status=pending',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
+          canReadNotifications?fetch('/api/hq/notifications?unread=true',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
+          canReadAudit?fetch('/api/hq/audit?limit=8',{credentials:'same-origin',headers:{Accept:'application/json'}}):Promise.resolve(null),
         ])
-        if (!approvalResponse.ok || !notificationResponse.ok) return
-        const approvalData = await approvalResponse.json() as { approvals: unknown[] }
-        const notificationData = await notificationResponse.json() as { notifications: unknown[] }
-        const auditData = auditResponse?.ok ? await auditResponse.json() as { events: DashboardActivity[] } : null
-        if (activeRequest) {
-          setPendingApprovals(approvalData.approvals.length)
-          setUnreadNotifications(notificationData.notifications.length)
-          setRecentActivity(auditData?.events.slice(0, 6) || [])
-          setActivityUnavailable(Boolean(auditResponse && !auditResponse.ok))
+        const approvalData=approvalResponse?.ok?await approvalResponse.json() as {approvals:unknown[]}:null
+        const notificationData=notificationResponse?.ok?await notificationResponse.json() as {notifications:unknown[]}:null
+        const auditData=auditResponse?.ok?await auditResponse.json() as {events:DashboardActivity[]}:null
+        if(activeRequest){
+          setPendingApprovals(approvalData?.approvals.length||0)
+          setUnreadNotifications(notificationData?.notifications.length||0)
+          setRecentActivity(auditData?.events.slice(0,6)||[])
+          setActivityUnavailable(Boolean(canReadAudit&&auditResponse&&!auditResponse.ok))
         }
       } catch {
         // Dashboard counts remain unavailable rather than displaying invented values.
@@ -132,7 +132,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     void loadGovernanceCounts()
     const refreshInterval = window.setInterval(() => { void loadGovernanceCounts() }, 30_000)
     return () => { activeRequest = false; window.clearInterval(refreshInterval) }
-  }, [active])
+  }, [active,user.permissions])
 
   useEffect(() => {
     if (active !== 'CEO Command Centre' || !user.permissions.includes('assistant.use')) return
