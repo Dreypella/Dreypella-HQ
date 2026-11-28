@@ -513,7 +513,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 ].filter(item=>user.permissions.includes(item.permission)||(item.also&&user.permissions.includes(item.also))).map(item=><button className="panel" key={item.name} onClick={()=>setActive(item.name)}><strong>{item.name}</strong><small>{item.description}</small></button>)}
               </div>
               {tasksError&&user.permissions.includes('tasks.read')&&<p className="task-error">{tasksError}</p>}
-              {!user.permissions.some(permission=>['tasks.read','departments.read','workforce.read','workspace.read','hq.notifications.read','users.manage'].includes(permission))&&<div className="panel founder-oversight-note"><strong>No workspace permissions assigned</strong><p>Contact the Group CEO or authorised administrator to request access to the tools required for your role.</p></div>}
+              {!user.permissions.some(permission=>['tasks.read','departments.read','workforce.read','hq.notifications.read','users.manage'].includes(permission)||permission.startsWith('workspace.')&&permission.endsWith('.read'))&&<div className="panel founder-oversight-note"><strong>No workspace permissions assigned</strong><p>Contact the Group CEO or authorised administrator to request access to the tools required for your role.</p></div>}
             </div>
           )}
 
