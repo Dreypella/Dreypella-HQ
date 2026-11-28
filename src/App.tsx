@@ -8,6 +8,7 @@ type Department = { id: string; code: string; name: string; description: string;
 type WorkforcePosition = { id: string; name: string; title: string; departmentName: string; supervisorTitle: string; divisionScope: string; authority: string; responsibilities: string[]; capabilities: string[]; approvalBoundaries: string[]; status: string }
 type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' | 'awaiting_approval' | 'blocked_human_intervention' | 'failed' | 'cancelled'
 type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
+type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
 const taskTransitions: Record<TaskStatus, TaskStatus[]> = { queued: ['assigned', 'cancelled'], assigned: ['queued', 'running', 'awaiting_approval', 'blocked_human_intervention', 'cancelled'], running: ['verifying', 'awaiting_approval', 'blocked_human_intervention', 'failed', 'cancelled'], verifying: ['running', 'completed', 'awaiting_approval', 'blocked_human_intervention', 'failed'], completed: [], awaiting_approval: ['assigned', 'running', 'blocked_human_intervention', 'cancelled'], blocked_human_intervention: ['assigned', 'running', 'cancelled'], failed: ['queued', 'cancelled'], cancelled: [] }
 const taskStatusLabel = (status: TaskStatus) => status.replaceAll('_', ' ')
 const divisions = [
@@ -28,6 +29,7 @@ const navigation = [
 
 function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void }) {
   const isFounderAuthority = user.roles.includes('Founder Authority')
+  const isGroupCeo = user.roles.includes('Group CEO')
   const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || 'HQ'
   const firstName = user.displayName.trim().split(/\s+/)[0] || 'there'
   const [active, setActive] = useState(isFounderAuthority ? 'Founder Oversight' : 'CEO Dashboard')
@@ -41,9 +43,12 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [newTaskPriority, setNewTaskPriority] = useState<Task['priority']>('normal')
   const [query, setQuery] = useState('')
   const [command, setCommand] = useState('')
-  const [messages, setMessages] = useState([
-    { from: 'Personal Assistant', text: 'Welcome to Dreypella HQ. I am your proposed AI Personal Assistant. I will serve as your primary executive coordination point. The AI engine is not connected yet, so I cannot currently route or execute instructions.' },
+  const [messages, setMessages] = useState<AssistantMessage[]>([
+    { from: 'AI Personal Assistant', text: 'Welcome to Dreypella HQ. I am your executive coordination point. Messages are saved here; live AI reasoning and task execution are not connected yet.' },
   ])
+  const [assistantLoading, setAssistantLoading] = useState(false)
+  const [assistantSaving, setAssistantSaving] = useState(false)
+  const [assistantError, setAssistantError] = useState('')
   const [mobileMenu, setMobileMenu] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [workforce, setWorkforce] = useState<WorkforcePosition[]>([])
@@ -75,6 +80,23 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     const refreshInterval = window.setInterval(() => { void loadGovernanceCounts() }, 30_000)
     return () => { activeRequest = false; window.clearInterval(refreshInterval) }
   }, [active])
+
+  useEffect(() => {
+    if (active !== 'CEO Command Centre' || !user.permissions.includes('assistant.use')) return
+    let activeRequest = true
+    async function loadAssistantMessages() {
+      try {
+        const response = await fetch('/api/assistant/messages', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        if (!response.ok) throw new Error(response.status === 401 ? 'Your session has expired.' : response.status === 403 ? 'The executive assistant is restricted to the Group CEO account.' : 'Assistant history could not be loaded.')
+        const data = await response.json() as { messages: { id: string; senderType: string; senderName: string; body: string; metadata: AssistantMessage['metadata'] }[] }
+        if (activeRequest) setMessages(data.messages.length ? data.messages.map(message => ({ id: message.id, from: message.senderName, text: message.body, metadata: message.metadata })) : [{ from: 'AI Personal Assistant', text: 'Your executive coordination workspace is ready. Submit an instruction to save it and receive a transparent routing suggestion.' }])
+      } catch (error) {
+        if (activeRequest) setAssistantError(error instanceof Error ? error.message : 'Assistant history could not be loaded.')
+      }
+    }
+    void loadAssistantMessages()
+    return () => { activeRequest = false }
+  }, [active, user.permissions])
 
   useEffect(() => {
     let activeRequest = true
@@ -121,14 +143,18 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     [tasks, query],
   )
 
-  function sendCommand() {
-    if (!command.trim()) return
-    setMessages(previous => [
-      ...previous,
-      { from: user.displayName, text: command.trim() },
-      { from: 'Personal Assistant', text: 'Your instruction has been recorded in this interface prototype. The AI coordination engine is not connected yet, so I have not routed this instruction to another employee or executed it.' },
-    ])
-    setCommand('')
+  async function sendCommand() {
+    if (!command.trim() || assistantSaving) return
+    setAssistantSaving(true); setAssistantError('')
+    try {
+      const response = await fetch('/api/assistant/messages', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ message: command.trim() }) })
+      if (!response.ok) throw new Error(response.status === 401 ? 'Your session has expired.' : response.status === 403 ? 'The executive assistant is restricted to the Group CEO account.' : 'Your instruction could not be saved.')
+      const data = await response.json() as { messages: { id: string; senderType: string; senderName: string; body: string; metadata: AssistantMessage['metadata'] }[] }
+      setMessages(data.messages.map(message => ({ id: message.id, from: message.senderName, text: message.body, metadata: message.metadata })))
+      setCommand('')
+    } catch (error) {
+      setAssistantError(error instanceof Error ? error.message : 'Your instruction could not be saved.')
+    } finally { setAssistantSaving(false) }
   }
 
   async function createTask() {
@@ -173,7 +199,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
         </div>
 
         <nav>
-          {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : navigation).map(group => (
+          {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : isGroupCeo ? navigation : navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Command Centre', 'Executive Office'].includes(item.name)) }))).map(group => (
             <div className="nav-group" key={group.group}>
               <p>{group.group}</p>
               {group.items.map(item => (
