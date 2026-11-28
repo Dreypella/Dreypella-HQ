@@ -375,12 +375,14 @@ test('isolated task API integration', async () => {
 
     response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
       status: 'completed',
+      reason: 'All review checks have been completed.',
     }, cookie))
     assert.equal(response.status, 200)
     assert.equal((await response.json()).record.status, 'completed')
 
     response = await request('/api/workspaces/finance/records/' + financeRecord.id, json('PATCH', {
       status: 'open',
+      reason: 'This reverse transition is not allowed.',
     }, cookie))
     assert.equal(response.status, 400, 'Invalid workspace status transitions must be rejected')
 
@@ -400,6 +402,7 @@ test('isolated task API integration', async () => {
     const contractRecord = (await response.json()).record
     response = await request('/api/workspaces/finance/records/' + contractRecord.id, json('PATCH', {
       status: 'awaiting_approval',
+      reason: 'Approval must be requested through the approval workflow.',
     }, cookie))
     assert.equal(response.status, 400, 'Awaiting approval must only be entered through a linked approval request')
 
@@ -417,6 +420,7 @@ test('isolated task API integration', async () => {
     assert.equal((await response.json()).record.status, 'awaiting_approval', 'Linked approval must lock the work item')
     response = await request('/api/workspaces/finance/records/' + contractRecord.id, json('PATCH', {
       status: 'in_progress',
+      reason: 'Attempted manual override.',
     }, cookie))
     assert.equal(response.status, 400, 'A record awaiting approval cannot be moved manually')
 
