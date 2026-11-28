@@ -66,6 +66,19 @@ DREYPELLA_HOST=0.0.0.0 NODE_ENV=production npm start
 
 The integrated server serves the built React application, client-side routes, static assets and authenticated `/api/` endpoints from one origin. Set `PORT` to the hosting platform's assigned port and `DREYPELLA_DATA_DIR` to a persistent private data volume. Place the service behind an HTTPS reverse proxy or hosting platform TLS termination; production mode sets the Secure cookie attribute. If the proxy forwards client IP addresses, set `DREYPELLA_TRUST_PROXY=true` only when that trusted proxy overwrites `X-Forwarded-For`; otherwise leave it unset so forwarded headers cannot be spoofed. Do not expose the service over public plain HTTP. Keep the SQLite volume private and backed up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
 
+### Docker deployment
+
+Build the production image and run it with a persistent named data volume:
+
+```sh
+docker build -t dreypella-hq .
+docker volume create dreypella-hq-data
+docker run -d --name dreypella-hq --restart unless-stopped -p 8787:8787 -v dreypella-hq-data:/data -e NODE_ENV=production -e DREYPELLA_HOST=0.0.0.0 -e PORT=8787 -e DREYPELLA_DATA_DIR=/data dreypella-hq
+```
+
+The container runs as an unprivileged user and includes an HTTP health check. Put HTTPS termination in front of the published port before making the service publicly accessible. Use a trusted reverse proxy configuration before enabling `DREYPELLA_TRUST_PROXY=true`.
+
+
 ## Protected account bootstrap
 
 Create the CEO account once:
