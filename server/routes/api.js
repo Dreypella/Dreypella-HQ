@@ -36,7 +36,7 @@ function getSessionToken(req) {
 }
 
 function sessionCookie(req, token, maxAge) {
-  const secure = Boolean(req.socket.encrypted)
+  const secure = Boolean(req.socket.encrypted) || process.env.NODE_ENV === 'production' || process.env.DREYPELLA_COOKIE_SECURE === 'true'
   return [
     `${COOKIE_NAME}=${token}`,
     'Path=/',
