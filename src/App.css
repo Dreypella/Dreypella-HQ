@@ -171,3 +171,5 @@
 .founder-oversight-grid button>span{font-size:22px;color:#081b5a}.founder-oversight-grid button strong{font-size:15px;color:#18243b}.founder-oversight-grid button small{font-size:12px;color:#637089}
 .founder-oversight-note{padding:18px 20px}.founder-oversight-note p{margin:8px 0 0;color:#5c687e;font-size:13px;line-height:1.6}
 @media(max-width:650px){.founder-oversight-grid{grid-template-columns:1fr}}
+
+.assistant-suggestion{display:inline-flex;align-self:flex-start;margin-top:7px;padding:5px 8px;border-radius:6px;background:#edf2fb;color:#233e72;font-size:11px;font-weight:650;line-height:1.45}.chat-input button:disabled{opacity:.55;cursor:not-allowed}
