@@ -15,6 +15,7 @@ Dreypella HQ is the headquarters operating platform for the Dreypella Group. The
 - Responsive headquarters navigation, separate read-only Founder Oversight dashboard, module workspaces, approval queue, searchable audit history, unread notification filters and AI workforce policy review interface.
 - Staff home and user administration: create Staff accounts with temporary passwords, require a password change on first sign-in, securely reset lost staff credentials with forced password replacement, grant a restricted set of individual permissions, assign department memberships and membership roles that define task visibility, revoke sessions after access changes, automatically revoke department task assignments and return affected work to the queue when department access is removed, disable/re-enable ordinary staff accounts, revoke their active task assignments and return affected work to the queue, and record permission changes in immutable audit history.
 - Personal account workspace for every authenticated role, with account identity, active permissions and self-service password changes. The password-change endpoint verifies the current credential and revokes other active sessions.
+- Integrated production server and Docker image: serves the built frontend, client-side routes, static assets and authenticated API from one origin; runs as a non-root container user, provides an HTTP health check, uses production Secure cookies, supports persistent SQLite volumes and has a CI container smoke test.
 - Controlled human task assignment: the CEO can assign or reassign tasks across the organisation, while explicitly authorised department coordinators can assign only within departments where they hold active membership and task-update authority. Eligible assignees must be active Staff members in the task's department. Assignment reasons, status transitions and assignee notifications are recorded; AI identities are not assigned or executed by this workflow.
 - Human intervention workflow: authorised users can pause eligible tasks for a documented blocker, assign an active department member to resolve it, and record a resolution that restores the task's previous active state. Intervention visibility and actions follow the user's task scope.
 - Structured Finance, Sales CRM, HR, Marketing, Investment, Legal, Operations, Projects and Customer Relations workspaces: controlled record categories, date and currency validation, currency-separated finance totals, CRM pipeline and follow-up summaries, HR review indicators, legal deadline tracking, operational/project target summaries and customer case tracking. These are internal records and summaries, not bank feeds, reconciled accounts, payroll execution or external case-management integrations.
@@ -23,7 +24,7 @@ Dreypella HQ is the headquarters operating platform for the Dreypella Group. The
 
 ## Important operational boundaries
 
-This is still a local development foundation, not a production-ready corporate operating system. The operating workspaces currently provide structured records and workflow governance; they are not yet complete domain systems for accounting, payroll, banking, sales automation, customer support, legal filing or investment execution.
+This is now a deployable application foundation with a single-server and Docker deployment path, but it is not yet a complete production corporate operating system. The operating workspaces currently provide structured records and workflow governance; they are not yet complete domain systems for accounting, payroll, banking, sales automation, customer support, legal filing or investment execution.
 
 AI identities and policy drafts do not connect to a model or execute tools. The CEO command centre persists instructions and offers transparent keyword-based department suggestions only; it is not an AI model and does not route or execute tasks. New AI employees remain inactive. There is no live AI orchestration, provider credential vault, voice interface, external messaging integration or autonomous task execution.
 
@@ -110,7 +111,7 @@ Both commands require an interactive terminal and prompt for credentials without
 - `npm run build`
 - `npm run test:api`
 
-A GitHub Actions workflow is configured to install dependencies, audit package vulnerabilities, lint, build the frontend and run API integration tests on pushes and pull requests. A workflow run must complete successfully before treating the branch as verified.
+A GitHub Actions workflow is configured to install dependencies, audit package vulnerabilities, lint, build the frontend, build and smoke-test the production Docker container, and run API integration tests on pushes and pull requests. A workflow run must complete successfully before treating the branch as verified.
 
 ## Local database
 
