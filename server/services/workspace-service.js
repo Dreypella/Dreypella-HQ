@@ -89,7 +89,7 @@ export function updateWorkspaceRecord(moduleKey,itemId,input,identity) {
   if(!STATUSES.has(nextStatus)) throw new TypeError('A valid record status is required.')
   const reason=typeof input.reason==='string'?input.reason.trim():''
   if(reason.length>1000) throw new TypeError('Reason must be at most 1000 characters.')
-  const allowed={open:['in_progress','blocked','awaiting_approval','archived'],in_progress:['open','blocked','awaiting_approval','completed','archived'],blocked:['open','in_progress','awaiting_approval','archived'],awaiting_approval:['in_progress','blocked','archived'],completed:['archived'],archived:[]}
+  const allowed={open:['in_progress','blocked','archived'],in_progress:['open','blocked','completed','archived'],blocked:['open','in_progress','archived'],awaiting_approval:['in_progress','blocked','archived'],completed:['archived'],archived:[]}
   const db=getDatabase()
   return transaction(db,()=>{
     const current=db.prepare('SELECT * FROM hq_work_items WHERE id=? AND module_key=?').get(id,moduleKey)
@@ -110,9 +110,19 @@ export function createHqApproval(input,identity) {
   const workItemId=input.workItemId?requiredText(input.workItemId,'Work item ID',120):null
   const actor=actorId(identity),id=randomUUID(),now=new Date().toISOString(),db=getDatabase()
   return transaction(db,()=>{
-    if(workItemId&&!db.prepare('SELECT id FROM hq_work_items WHERE id=? AND module_key=?').get(workItemId,moduleKey)) throw new TypeError('The linked work item does not exist in this module.')
+    if(workItemId){
+      const item=db.prepare('SELECT id,status FROM hq_work_items WHERE id=? AND module_key=?').get(workItemId,moduleKey)
+      if(!item) throw new TypeError('The linked work item does not exist in this module.')
+      if(!['open','in_progress','blocked'].includes(item.status)) throw new TypeError('Only open, in-progress or blocked records can be submitted for approval.')
+      if(db.prepare("SELECT id FROM hq_approval_requests WHERE work_item_id=? AND status='pending'").get(workItemId)) throw new TypeError('This record already has a pending approval request.')
+    }
     db.prepare("INSERT INTO hq_approval_requests(id,module_key,work_item_id,action_description,risk_level,requested_by,status,created_at) VALUES(?,?,?,?,?,?,'pending',?)")
       .run(id,moduleKey,workItemId,description,riskLevel,actor,now)
+    if(workItemId){
+      const item=db.prepare('SELECT status FROM hq_work_items WHERE id=?').get(workItemId)
+      db.prepare("UPDATE hq_work_items SET status='awaiting_approval',updated_at=? WHERE id=?").run(now,workItemId)
+      recordEvent(db,workItemId,actor,'approval_requested',{status:item.status},{status:'awaiting_approval',approvalId:id},description)
+    }
     recordGovernanceEvent(db,'approval',id,actor,'approval_requested',{moduleKey,workItemId,description,riskLevel},now)
     notifyCeos(db,'approval_requested','Human approval required',description,'approval',id)
     return db.prepare('SELECT id,module_key AS moduleKey,work_item_id AS workItemId,action_description AS actionDescription,risk_level AS riskLevel,requested_by AS requestedBy,status,created_at AS createdAt FROM hq_approval_requests WHERE id=?').get(id)
