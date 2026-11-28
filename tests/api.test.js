@@ -389,6 +389,40 @@ test('isolated task API integration', async () => {
     assert.equal(response.status, 201, 'CEO may create an approval request')
     const approval = (await response.json()).approval
 
+    response = await request('/api/workspaces/finance/records', json('POST', {
+      title: 'Vendor contract review',
+      summary: 'Confirm scope, terms and authorised signatory.',
+    }, cookie))
+    assert.equal(response.status, 201)
+    const contractRecord = (await response.json()).record
+    response = await request('/api/workspaces/finance/records/' + contractRecord.id, json('PATCH', {
+      status: 'awaiting_approval',
+    }, cookie))
+    assert.equal(response.status, 400, 'Awaiting approval must only be entered through a linked approval request')
+
+    response = await request('/api/hq/approvals', json('POST', {
+      moduleKey: 'finance',
+      workItemId: contractRecord.id,
+      actionDescription: 'Approve the vendor contract after legal review.',
+      riskLevel: 'critical',
+    }, cookie))
+    assert.equal(response.status, 201)
+    const linkedApproval = (await response.json()).approval
+    response = await request('/api/workspaces/finance/records/' + contractRecord.id, { headers: { Cookie: cookie } })
+    assert.notEqual(response.status, 404)
+    response = await request('/api/workspaces/finance/records/' + contractRecord.id, json('PATCH', {
+      status: 'in_progress',
+    }, cookie))
+    assert.equal(response.status, 400, 'A record awaiting approval cannot be moved manually')
+
+    response = await request('/api/hq/approvals', json('POST', {
+      moduleKey: 'finance',
+      workItemId: contractRecord.id,
+      actionDescription: 'Duplicate request must be blocked.',
+      riskLevel: 'high',
+    }, cookie))
+    assert.equal(response.status, 400, 'Only one pending approval may exist per work item')
+
     response = await request('/api/hq/approvals/' + approval.id + '/decision', json('POST', {
       decision: 'approved',
       reason: 'Self-approval must be blocked.',
@@ -402,6 +436,9 @@ test('isolated task API integration', async () => {
     }, hqApproverCookie))
     assert.equal(response.status, 200)
     assert.equal((await response.json()).approval.status, 'approved')
+    response = await request('/api/workspaces/finance/records/' + contractRecord.id, { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).record.status, 'in_progress', 'Approved linked record returns to controlled work status')
 
     response = await request('/api/hq/approvals/' + approval.id + '/decision', json('POST', {
       decision: 'rejected',
