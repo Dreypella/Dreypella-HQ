@@ -153,7 +153,6 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 <button key={item.name} className={`nav-link ${active === item.name ? 'active' : ''}`}
                   onClick={() => { setActive(item.name); setMobileMenu(false) }}>
                   <span className="nav-icon">{item.icon}</span>{item.name}
-                  {item.name === 'Approvals' && <span className="nav-count">0</span>}
                 </button>
               ))}
             </div>
