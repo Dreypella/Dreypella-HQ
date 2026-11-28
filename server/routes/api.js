@@ -1,5 +1,5 @@
 import { changePassword, login, logout } from '../auth/auth-service.js'
-import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
+import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, resetStaffPassword, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
 import { authenticateSession } from '../auth/session-service.js'
 import { sendJson } from '../services/http-response.js'
 import {
@@ -449,6 +449,12 @@ export async function handleApiRequest(req, res, url) {
     if(req.method!=='PUT'){res.setHeader('Allow','PUT');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(adminPermissionsMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
     return handleProtectedWrite(req,res,'roles.manage',(body,identity)=>({user:updateStaffPermissions(id,body,identity)}))
+  }
+  const adminPasswordMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/password$/)
+  if(adminPasswordMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(adminPasswordMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({result:resetStaffPassword(id,body,identity)}))
   }
   const adminStatusMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/status$/)
   if(adminStatusMatch) {
