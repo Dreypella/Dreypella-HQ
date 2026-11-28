@@ -19,7 +19,14 @@ function required(value,label,max=500) {
 function actor(identity) { return required(identity?.user?.id,'Authenticated actor ID',120) }
 function normalisePermissions(permissions) {
   const result=new Set(permissions)
-  for(const permission of [...result])if(permission.startsWith('workspace.')&&permission.endsWith('.create'))result.add(permission.replace(/\.create$/,'.read'))
+  for(const permission of [...result]){
+    if(permission.startsWith('workspace.')&&permission.endsWith('.create'))result.add(permission.replace(/\.create$/,'.read'))
+    if(['tasks.create','tasks.update_assigned','tasks.update_department','workforce.read','interventions.read','interventions.create','interventions.resolve'].includes(permission))result.add('tasks.read')
+    if(['tasks.create','tasks.update_department','workforce.read'].includes(permission))result.add('departments.read')
+    if(permission==='hq.notifications.manage')result.add('hq.notifications.read')
+    if(permission==='hq.approvals.decide')result.add('hq.approvals.read')
+    if(permission==='ai.policies.manage')result.add('ai.policies.read')
+  }
   return [...result]
 }
 function assertStaff(db,userId) {
