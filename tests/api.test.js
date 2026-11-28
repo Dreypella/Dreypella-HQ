@@ -292,7 +292,7 @@ test('isolated task API integration', async () => {
     response=await request('/api/interventions/'+intervention.id+'/assignees',{headers:{Cookie:cookie}})
     assert.equal(response.status,200)
     assert.ok((await response.json()).assignees.some(person=>person.id===managedStaff.id))
-    response=await request('/api/interventions/'+intervention.id+'/assign',json('POST',{assignedTo:managedStaff.id},cookie))
+    response=await request('/api/interventions/'+intervention.id+'/assign',json('POST',{assignedTo:managedStaff.id,reason:'The officer is responsible for obtaining the missing finance approval.'},cookie))
     assert.equal(response.status,200)
     assert.equal((await response.json()).intervention.assigned_to,managedStaff.id)
     response=await request('/api/hq/notifications',{headers:{Cookie:managedStaffCookie}})
