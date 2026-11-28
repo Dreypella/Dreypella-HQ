@@ -153,6 +153,7 @@ export function transitionTask(taskId, nextStatus, actorInput, identity, details
   if (!details || typeof details !== 'object' || Array.isArray(details)) {
     throw new TypeError('Task event details must be an object.')
   }
+  const reason=requiredText(details.reason,'Status change reason',1000)
 
   const db = getDatabase()
   db.exec('BEGIN IMMEDIATE')
@@ -180,7 +181,7 @@ export function transitionTask(taskId, nextStatus, actorInput, identity, details
           .run(randomUUID(),assignment.assignee_id,'task_status','Task assignment ended',message,'task',id,now)
       }
     }
-    recordEvent(db, id, actor, 'status_changed', task.status, nextStatus, details)
+    recordEvent(db, id, actor, 'status_changed', task.status, nextStatus, { ...details, reason })
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
