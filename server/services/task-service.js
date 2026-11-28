@@ -170,6 +170,15 @@ export function transitionTask(taskId, nextStatus, actorInput, identity, details
       UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?
     `).run(nextStatus, now, id)
 
+    const assignment=db.prepare('SELECT assignee_type,assignee_id FROM task_assignments WHERE task_id=? AND revoked_at IS NULL').get(id)
+    if(assignment&&['queued','completed','failed','cancelled'].includes(nextStatus)){
+      db.prepare('UPDATE task_assignments SET revoked_at=? WHERE task_id=? AND revoked_at IS NULL').run(now,id)
+      if(assignment.assignee_type==='human'&&assignment.assignee_id!==actor.id){
+        const message=nextStatus==='queued'?'The task '+task.title+' has returned to the queue and is no longer assigned to you.':'The task '+task.title+' is now '+nextStatus+' and is no longer assigned to you.'
+        db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+          .run(randomUUID(),assignment.assignee_id,'task_status','Task assignment ended',message,'task',id,now)
+      }
+    }
     recordEvent(db, id, actor, 'status_changed', task.status, nextStatus, details)
     db.exec('COMMIT')
   } catch (error) {
@@ -264,6 +273,10 @@ export function assignTask(taskId,input,identity) {
     const nextStatus=task.status==='queued'?'assigned':task.status
     if(nextStatus!==task.status)db.prepare('UPDATE tasks SET status=?,updated_at=? WHERE id=?').run(nextStatus,now,id)
     recordEvent(db,id,{type:'human',id:actorId},current?'task_reassigned':'task_assigned',task.status,nextStatus,{assigneeId,assigneeName:assignee.displayName,reason})
+    if(current?.assignee_type==='human'&&current.assignee_id!==assigneeId){
+      db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(randomUUID(),current.assignee_id,'task_reassignment','Task reassigned','The task '+task.title+' has been reassigned to another department member.','task',id,now)
+    }
     db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
       .run(randomUUID(),assigneeId,'task_assignment','New task assigned',task.title+' has been assigned to you. Review the task and its due date in HQ.','task',id,now)
     db.exec('COMMIT')
