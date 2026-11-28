@@ -762,7 +762,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 {tasksError && <p className="task-error">{tasksError}</p>}
                 {tasksLoading ? <p>Loading tasks...</p> : filteredTasks.length === 0 ? <p>No matching tasks.</p> : filteredTasks.map(task => (
                   <div className="task-row" key={task.id}>
-                    <div className="task-info"><strong>{task.title}</strong><span>{task.department} · {task.priority} · {taskStatusLabel(task.status)}</span></div>
+                    <div className="task-info"><strong>{task.title}</strong><span>{task.department} · {task.priority} · {taskStatusLabel(task.status)}{task.assignment?.assigneeName ? ' · Assigned to '+task.assignment.assigneeName : ''}</span></div>
                     {user.permissions.some(permission => ["tasks.update_assigned", "tasks.update_department", "tasks.update_all"].includes(permission)) && taskTransitions[task.status].length > 0 && (
                       <select className="task-status-select" value={task.status} disabled={taskSaving} onChange={event => void updateTaskStatus(task.id, event.target.value as TaskStatus)}>
                         <option value={task.status}>{taskStatusLabel(task.status)}</option>
