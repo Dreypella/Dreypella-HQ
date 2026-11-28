@@ -355,6 +355,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 <p>You give the Personal Assistant an instruction. It identifies the responsible department, prepares or routes the assignment, monitors progress and returns the result to you. Department heads remain accountable for their teams, and you retain final decision authority.</p>
                 <span className="planned-badge">AI COORDINATION ENGINE PENDING</span>
               </div>
+            <WorkspaceModule key="executive-office" active="Executive Office" user={user} />
             </div>
           )}
 
@@ -365,7 +366,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           )}
 
           {active === 'Business Divisions' && (
-            <div className="page-content"><div className="eyebrow">GROUP PORTFOLIO</div><h1>Business Divisions</h1><p className="page-subtitle">Manage all present and future Dreypella ventures from one place.</p><div className="division-grid large">{divisions.map(d => <div className="division-card" key={d.name}><span className="division-icon">{d.icon}</span><strong>{d.name}</strong><p>{d.description}</p><span className="division-state">{d.state}</span></div>)}</div></div>
+            <div className="page-content"><div className="eyebrow">GROUP PORTFOLIO</div><h1>Business Divisions</h1><p className="page-subtitle">Manage all present and future Dreypella ventures from one place.</p><div className="division-grid large">{divisions.map(d => <div className="division-card" key={d.name}><span className="division-icon">{d.icon}</span><strong>{d.name}</strong><p>{d.description}</p><span className="division-state">{d.state}</span></div>)}</div><WorkspaceModule key="business-divisions" active="Business Divisions" user={user} /></div>
           )}
 
           {active === "Tasks & Projects" && (
@@ -403,6 +404,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 ))}
               </div>
             </div>
+              <WorkspaceModule key="projects" active="Tasks & Projects" user={user} />
+            </div>
           )}{active === 'Investment Intelligence' && (
             <div className="page-content">
               <div className="eyebrow">FINANCIAL RESEARCH & INTELLIGENCE</div>
@@ -416,6 +419,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 <section className="panel advisor-card"><div className="employee-icon">◷</div><h3>Portfolio Monitoring</h3><p>Planned monitoring of CEO-approved watchlists and investments.</p><ul><li>Price and market developments</li><li>Material company announcements</li><li>Risk alerts and review reminders</li><li>Performance summaries</li><li>Human approval before transactions</li></ul></section>
               </div>
               <div className="panel advisor-note"><h3>Accuracy and investment safety</h3><p>No investment return is guaranteed. The advisor must distinguish verified facts from estimates, show the date of every time-sensitive figure, cite credible sources, disclose uncertainty and never invent market data. No trades or movement of company funds without your explicit approval.</p><span className="planned-badge">AI AND MARKET DATA INTEGRATION PENDING</span></div>
+            <WorkspaceModule key="investment" active="Investment Intelligence" user={user} />
             </div>
           )}
 
@@ -432,10 +436,11 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                 <section className="panel advisor-card"><div className="employee-icon">◈</div><h3>Legal Risk & Disputes</h3><p>Identify potential legal exposure and prepare organised summaries for counsel.</p><ul><li>Contractual risk assessments</li><li>Dispute and evidence summaries</li><li>Potential liability identification</li><li>Legal deadline alerts</li><li>Escalation to qualified lawyers</li></ul></section>
               </div>
               <div className="panel advisor-note"><h3>Legal accuracy and human oversight</h3><p>Every legal report must identify its jurisdiction, cite authoritative legislation or court decisions, show source dates and flag uncertainty. The AI is a research assistant, not a substitute for a qualified lawyer. It cannot sign agreements, file legal documents or make legal commitments on behalf of Dreypella.</p><span className="planned-badge">LEGAL DATABASE AND LAWYER WORKFLOW PENDING</span></div>
+            <WorkspaceModule key="legal-compliance" active="Legal & Compliance" user={user} />
             </div>
           )}
 
-          {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Approvals','Notifications','Audit & Governance'].includes(active)) && (
+          {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Investment Intelligence','Legal & Compliance','Approvals','Notifications','Audit & Governance'].includes(active)) && (
             <WorkspaceModule key={active} active={active} user={user} />
           )}
 
