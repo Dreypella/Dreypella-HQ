@@ -30,7 +30,7 @@ AI identities and policy drafts do not connect to a model or execute tools. The 
 
 The CEO remains the final executive decision-maker. Staff accounts receive only explicitly granted individual permissions; new accounts must change their temporary password before entering HQ. Permission changes revoke existing sessions so users must sign in again. Founder Authority is a separate protected oversight identity and does not inherit CEO execution permissions. Neither AI employees nor staff may use the Founder Authority or CEO role as an impersonation path. Human approval remains required for spending, fund transfers, contracts, legal commitments, sensitive external communications, production/security changes and sensitive employment actions.
 
-The OpenAI Responses API integration is implemented but remains inactive until an authorised operator supplies an API key through a protected server-side environment file. The CEO assistant uses a safe deterministic fallback when the provider is not configured or unavailable. It cannot execute external actions.
+The optional OpenAI Responses API adapter is not enabled by default. Calling a hosted AI provider may incur usage charges, so it must remain disabled under the current zero-cost requirement. The CEO assistant's deterministic fallback works without an API key or paid AI service. It cannot execute external actions.
 
 ## Requirements and local setup
 
@@ -69,24 +69,19 @@ The integrated server serves the built React application, client-side routes, st
 
 ### AI Personal Assistant configuration
 
-The CEO assistant uses the OpenAI Responses API with `gpt-6.2-astra` by default. It falls back to deterministic department suggestions when no provider key is configured or the provider is unavailable. It does not have autonomous tools or permission to execute company actions.
+The CEO assistant uses a deterministic department-suggestion fallback without any paid provider. The optional OpenAI adapter is deliberately not configured. Do not add an API key while the project is required to remain entirely free: hosted model calls can incur usage charges. The assistant does not have autonomous tools or permission to execute company actions.
 
-Copy `.env.example` to a protected server-side file such as `/etc/dreypella-hq/production.env`, then set `OPENAI_API_KEY` there. Restrict the file to the service operator (for example, mode `0600`) and never commit it, paste it into chat, place it in frontend variables, or expose it in logs. Set `DREYPELLA_AI_MODEL` only to a model enabled for the API account. The default per-user request limit is 10 requests per five minutes; `DREYPELLA_AI_RATE_LIMIT` can tune this between 1 and 100.
+For a private local deployment, set `PORT` to the selected port and `DREYPELLA_DATA_DIR` to a private persistent directory. Place the service behind HTTPS before making it publicly accessible; production mode sets the Secure cookie attribute. If the proxy forwards client IP addresses, set `DREYPELLA_TRUST_PROXY=true` only when that trusted proxy overwrites `X-Forwarded-For`; otherwise leave it unset. Keep the SQLite database private and back it up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
 
-The assistant sends its recent conversation context to the OpenAI Responses API with response storage disabled. Do not enter passwords, API keys, or information that the organisation is not authorised to send to its chosen provider. Configure data handling and billing limits in the provider account before enabling the key. Set `PORT` to the hosting platform's assigned port and `DREYPELLA_DATA_DIR` to a persistent private data volume. Place the service behind an HTTPS reverse proxy or hosting platform TLS termination; production mode sets the Secure cookie attribute. If the proxy forwards client IP addresses, set `DREYPELLA_TRUST_PROXY=true` only when that trusted proxy overwrites `X-Forwarded-For`; otherwise leave it unset so forwarded headers cannot be spoofed. Do not expose the service over public plain HTTP. Keep the SQLite volume private and backed up. The default host remains `127.0.0.1` for local development; use `DREYPELLA_HOST=0.0.0.0` only when the hosting environment requires an externally reachable container port.
+### Zero-cost hosting status and Render limitation
 
-### Render deployment
+The included `render.yaml` is a **free preview configuration only**. It selects Render's Free web-service tier, disables automatic deployment and deliberately has no persistent disk. The SQLite directory is placed under `/tmp` to make the non-persistent preview limitation explicit.
 
-A Render Blueprint is included in `render.yaml`. It defines a Docker web service, persistent disk mounted at `/data`, health check, persistent storage and manual deployment control (`autoDeployTrigger: off`).
+**Do not use this Render preview for real company records, staff accounts, uploaded files or operational data.** Render Free web services spin down after 15 minutes of inactivity, and their filesystem is ephemeral: SQLite databases and uploaded files are lost on spin-down, restart or redeploy. Render's free Postgres offering also expires 30 days after creation. Render documents that free services are intended for previews and hobby projects, not production. Free-tier usage limits also apply, and excess outbound bandwidth can result in charges. Therefore, do not create or deploy this service until the account's usage and billing safeguards have been reviewed. No deployment has been performed.
 
-1. Connect the GitHub repository to Render and select the reviewed release branch.
-2. Create the service from the Blueprint and review the service plan and persistent-disk cost before confirming.
-3. The AI provider key is optional. If the CEO assistant should use the OpenAI API, add `OPENAI_API_KEY` as a protected Render secret; otherwise the assistant remains on its deterministic fallback. Never paste the key into GitHub or ChatGPT.
-4. Configure a separate off-site backup destination and test the restore procedure.
-5. Bootstrap the CEO and Founder Authority accounts only after the first healthy deployment.
-6. Keep automatic deployments disabled until a release process and rollback owner are established.
+A durable zero-cost public deployment requires a separate persistent database and an application database adapter. This codebase currently uses synchronous Node.js `node:sqlite` and SQLite-specific migrations; it cannot safely be pointed at a hosted Postgres database by changing an environment variable. Supabase currently lists a Free Postgres tier (500 MB), but free projects can pause after one week of inactivity and have no automatic backups on that tier. A PostgreSQL adapter, migration conversion, backup/export plan and end-to-end tests are required before that architecture can safely replace SQLite. Until those changes are complete and verified, use local/private SQLite for actual records and treat Render only as a disposable preview.
 
-The Blueprint does not deploy by itself. A Render account connection, service creation, billing approval and API secret are still required.
+The Blueprint does not deploy by itself. Keep automatic deployments disabled. Do not approve a paid plan, persistent disk, database upgrade, paid AI provider, or any other charge.
 
 ### Docker deployment
 
