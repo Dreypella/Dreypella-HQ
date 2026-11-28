@@ -91,7 +91,7 @@ export default function WorkspaceModule({active,user}:{active:string;user:Authen
     }catch(e){setError(e instanceof Error?e.message:'Unable to load this workspace.')}
     finally{setLoading(false)}
   },[key,isApprovals,isNotifications,isAudit,filter,notificationFilter])
-  useEffect(()=>{void load()},[load])
+  useEffect(()=>{const timer=window.setTimeout(()=>{void load()},0);return()=>window.clearTimeout(timer)},[load])
 
   async function createRecord(event:FormEvent){
     event.preventDefault();if(!key||!title.trim()||saving)return
