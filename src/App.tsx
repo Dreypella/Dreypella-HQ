@@ -5,7 +5,7 @@ import AiWorkforceModule from './modules/AiWorkforceModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
-type WorkforcePosition = { id: string; name: string; title: string; departmentName: string; supervisorTitle: string; divisionScope: string; authority: string; responsibilities: string[]; capabilities: string[]; approvalBoundaries: string[]; status: string }
+type WorkforcePosition = { id: string; positionCode: string; name: string; title: string; departmentName: string; supervisorTitle: string; divisionScope: string; authority: string; responsibilities: string[]; capabilities: string[]; approvalBoundaries: string[]; status: string; effectiveStatus: string; reviewDecision: string | null; reviewReason: string | null; reviewerName?: string | null; reviewedAt?: string | null }
 type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' | 'awaiting_approval' | 'blocked_human_intervention' | 'failed' | 'cancelled'
 type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
 type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
@@ -51,6 +51,9 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [mobileMenu, setMobileMenu] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [workforce, setWorkforce] = useState<WorkforcePosition[]>([])
+  const [positionReviewReasons, setPositionReviewReasons] = useState<Record<string,string>>({})
+  const [positionReviewSaving, setPositionReviewSaving] = useState(false)
+  const [positionReviewError, setPositionReviewError] = useState('')
   const [registryLoading, setRegistryLoading] = useState(true)
   const [registryError, setRegistryError] = useState('')
   const [pendingApprovals, setPendingApprovals] = useState(0)
@@ -141,6 +144,35 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
     () => tasks.filter(task => `${task.title} ${task.department}`.toLowerCase().includes(query.toLowerCase())),
     [tasks, query],
   )
+
+  async function reviewPosition(positionId: string, decision: 'approved' | 'rejected') {
+    const reason = positionReviewReasons[positionId]?.trim()
+    if (!reason || positionReviewSaving) return
+    setPositionReviewSaving(true)
+    setPositionReviewError('')
+    try {
+      const response = await fetch('/api/workforce/positions/' + encodeURIComponent(positionId) + '/review', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, reason }),
+      })
+      if (!response.ok) {
+        let message = 'The workforce position review could not be saved.'
+        try { message = (await response.json()).error || message } catch { /* Keep the safe default message. */ }
+        throw new Error(message)
+      }
+      const refreshed = await fetch('/api/workforce/positions', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      if (!refreshed.ok) throw new Error('The review was saved, but the position registry could not be refreshed.')
+      const data = await refreshed.json() as { positions: WorkforcePosition[] }
+      setWorkforce(data.positions)
+      setPositionReviewReasons(current => ({ ...current, [positionId]: '' }))
+    } catch (error) {
+      setPositionReviewError(error instanceof Error ? error.message : 'The workforce position review could not be saved.')
+    } finally {
+      setPositionReviewSaving(false)
+    }
+  }
 
   async function sendCommand() {
     if (!command.trim() || assistantSaving) return
@@ -387,7 +419,38 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           {active === 'AI Workforce' && <AiWorkforceModule user={user} />}
 
           {active === 'Departments' && (
-            <div className="page-content"><div className="eyebrow">ORGANISATIONAL STRUCTURE</div><h1>Departments</h1><p className="page-subtitle">The functional teams responsible for running the group.</p>{registryLoading && <div className="panel workforce-empty">Loading department registry...</div>}{registryError && <div className="workforce-notice"><strong>Registry unavailable</strong><span>{registryError}</span></div>}<div className="employee-grid">{departments.map(d => <div className="employee-card" key={d.id}><div className="employee-icon">♧</div><span className="planned-badge">{d.status.toUpperCase()}</span><h3>{d.name}</h3><p>{d.description}</p><small>{d.positionCount} workforce positions · {d.departmentType}</small></div>)}</div></div>
+            <div className="page-content">
+              <div className="eyebrow">ORGANISATIONAL STRUCTURE</div>
+              <h1>Departments & Position Catalogue</h1>
+              <p className="page-subtitle">Review the group structure, position responsibilities and approval status. An approved position is still a catalogue authorisation; it does not appoint a person.</p>
+              {registryLoading && <div className="panel workforce-empty">Loading department registry...</div>}
+              {registryError && <div className="workforce-notice"><strong>Registry unavailable</strong><span>{registryError}</span></div>}
+              <div className="employee-grid">{departments.map(d => <div className="employee-card" key={d.id}><div className="employee-icon">♧</div><span className="planned-badge">{d.status.toUpperCase()}</span><h3>{d.name}</h3><p>{d.description}</p><small>{d.positionCount} workforce positions · {d.departmentType}</small></div>)}</div>
+              <section className="position-catalogue">
+                <div className="position-catalogue-heading"><div><h2>Workforce positions</h2><p>{workforce.length} proposed or approved positions across the organisation</p></div><span className="planned-badge">HUMAN REVIEW REQUIRED</span></div>
+                {positionReviewError && <div className="workforce-notice"><strong>Review not completed</strong><span>{positionReviewError}</span></div>}
+                {workforce.length === 0 && !registryLoading ? <div className="panel workforce-empty">No workforce positions are available.</div> : <div className="position-review-grid">
+                  {workforce.map(position => (
+                    <article className="position-review-card" key={position.id}>
+                      <div className="position-review-top"><span>{position.positionCode}</span><span className={'position-review-status '+position.effectiveStatus}>{position.effectiveStatus.replaceAll('_',' ')}</span></div>
+                      <h3>{position.title}</h3>
+                      <p className="position-review-department">{position.departmentName} · Reports to {position.supervisorTitle}</p>
+                      <p>{position.name}</p>
+                      <details><summary>Responsibilities, authority & boundaries</summary>
+                        <strong>Responsibilities</strong><ul>{position.responsibilities.map(item=><li key={item}>{item}</li>)}</ul>
+                        <strong>Capabilities</strong><ul>{position.capabilities.map(item=><li key={item}>{item}</li>)}</ul>
+                        <strong>Authority</strong><p>{position.authority}</p>
+                        <strong>Approval boundaries</strong><ul>{position.approvalBoundaries.map(item=><li key={item}>{item}</li>)}</ul>
+                      </details>
+                      {position.reviewDecision ? <div className="position-review-outcome"><strong>{position.reviewDecision === 'approved' ? 'Approved' : 'Rejected'} by {position.reviewerName || 'authorised reviewer'}</strong><p>{position.reviewReason}</p></div> : user.permissions.includes('workforce.positions.approve') ? <div className="position-review-actions">
+                        <textarea value={positionReviewReasons[position.id]||''} onChange={event=>setPositionReviewReasons(current=>({...current,[position.id]:event.target.value}))} placeholder="Record the reason for this position review..." maxLength={1000} aria-label={'Review reason for '+position.title}/>
+                        <div><button disabled={positionReviewSaving||!positionReviewReasons[position.id]?.trim()} onClick={()=>void reviewPosition(position.id,'approved')}>Approve position</button><button className="position-reject" disabled={positionReviewSaving||!positionReviewReasons[position.id]?.trim()} onClick={()=>void reviewPosition(position.id,'rejected')}>Reject position</button></div>
+                      </div> : <p className="position-review-readonly">Pending authorised human review.</p>}
+                    </article>
+                  ))}
+                </div>}
+              </section>
+            </div>
           )}
 
           {active === 'Business Divisions' && (
