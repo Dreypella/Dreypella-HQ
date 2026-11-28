@@ -143,6 +143,7 @@ test('isolated task API integration', async () => {
       ['test-reader', ['tasks.read', 'tasks.create']],
       ['test-assignee', ['tasks.read', 'tasks.update_assigned']],
       ['test-global-creator', ['tasks.create_all']],
+      ['test-workforce-reader', ['workforce.read']],
     ]
     for (const [roleId, permissions] of roles) {
       db.prepare('INSERT INTO roles (id,name,description,is_system_role,created_at) VALUES (?,?,?,0,?)').run(roleId, roleId, 'Isolated API test role', now)
@@ -162,6 +163,7 @@ test('isolated task API integration', async () => {
     const reader = makeStaff('test-reader', 'Finance Reader')
     const assignee = makeStaff('test-assignee', 'Task Assignee')
     const globalCreator = makeStaff('test-global-creator', 'Global Task Creator')
+    const workforceReader = makeStaff('test-workforce-reader', 'Workforce Reader')
     db.prepare('INSERT INTO user_department_memberships (id,user_id,department_id,membership_role,status,granted_by,created_at,updated_at) VALUES (?,?,\x27finance-accounting\x27,\x27member\x27,\x27active\x27,?,?,?)').run(randomUUID(), reader.id, userId, now, now)
     db.close()
     db = null
@@ -209,6 +211,122 @@ test('isolated task API integration', async () => {
     const creatorCookie = await loginStaff(globalCreator)
     response = await request('/api/tasks', json('POST', { title: 'Cross-department authorised task', department: 'executive-office' }, creatorCookie))
     assert.equal(response.status, 201, 'tasks.create_all must permit creation without department membership')
+
+
+    // Position approvals require the dedicated permission and an immutable reasoned decision.
+    const workforceReaderCookie = await loginStaff(workforceReader)
+    response = await request('/api/workforce/positions/coo/review', json('POST', {
+      decision: 'approved',
+      reason: 'Unauthorised approval attempt.',
+    }, workforceReaderCookie))
+    assert.equal(response.status, 403, 'workforce.read must not grant position approval')
+
+    response = await request('/api/workforce/positions/coo/review', json('POST', {
+      decision: 'approved',
+    }, cookie))
+    assert.equal(response.status, 400, 'A human review reason is mandatory')
+
+    response = await request('/api/workforce/positions/personal-assistant/review', json('POST', {
+      decision: 'rejected',
+      reason: 'The role boundaries need revision before it can be authorised.',
+    }, cookie))
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).review.decision, 'rejected')
+
+    response = await request('/api/workforce/positions/coo/review', json('POST', {
+      decision: 'approved',
+      reason: 'The role scope and approval boundaries have been reviewed and accepted.',
+    }, cookie))
+    assert.equal(response.status, 200)
+    const cooReview = (await response.json()).review
+    assert.equal(cooReview.decision, 'approved')
+    assert.equal(cooReview.reviewedBy, userId)
+
+    response = await request('/api/workforce/positions/coo/review', json('POST', {
+      decision: 'rejected',
+      reason: 'A second decision must not overwrite the first.',
+    }, cookie))
+    assert.equal(response.status, 409, 'A position may receive only one immutable review')
+
+    response = await request('/api/workforce/positions', { headers: { Cookie: cookie } })
+    assert.equal(response.status, 200)
+    const positionRows = (await response.json()).positions
+    assert.equal(positionRows.find(position => position.id === 'coo').effectiveStatus, 'approved')
+    assert.equal(positionRows.find(position => position.id === 'personal-assistant').effectiveStatus, 'rejected')
+    assert.equal(positionRows.find(position => position.id === 'ai-educator').effectiveStatus, 'pending_approval')
+
+    response = await request('/api/workforce/posts', json('POST', {
+      postCode: 'TEST-REJECTED-001',
+      positionId: 'personal-assistant',
+      organizationUnitId: 'dreypella-group',
+      reason: 'Rejected positions cannot receive posts.',
+    }, cookie))
+    assert.equal(response.status, 400, 'A rejected position must not receive a post')
+
+    response = await request('/api/workforce/posts', json('POST', {
+      postCode: 'TEST-COO-001',
+      positionId: 'coo',
+      organizationUnitId: 'dreypella-group',
+      reason: 'Create the first authorised COO post.',
+    }, cookie))
+    assert.equal(response.status, 201, 'A reviewed and approved position may receive a post')
+    const cooPost = (await response.json()).post
+
+    response = await request('/api/workforce/posts', json('POST', {
+      postCode: 'TEST-EDU-001',
+      positionId: 'ai-educator',
+      organizationUnitId: 'dreypella-group',
+      reason: 'This must be blocked until review.',
+    }, cookie))
+    assert.equal(response.status, 400, 'An unreviewed position must not receive a post')
+
+    db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
+    const aiEmployeeId = randomUUID()
+    db.prepare(`
+      INSERT INTO ai_employees
+        (id,employee_code,display_name,department,role_title,role_id,status,created_at,updated_at)
+      VALUES (?,?,?,?,?,'ai_employee','inactive',?,?)
+    `).run(aiEmployeeId, `TEST-AI-${randomUUID().slice(0,8)}`, 'Inactive Test AI', 'Executive Office', 'Group COO', now, now)
+    db.close()
+    db = null
+
+    response = await request('/api/workforce/appointments', json('POST', {
+      employeeType: 'ai_employee',
+      employeeId: aiEmployeeId,
+      postId: cooPost.id,
+      appointmentType: 'primary',
+      reason: 'Inactive AI must be blocked.',
+    }, cookie))
+    assert.equal(response.status, 400, 'Inactive AI employees must not receive appointments')
+
+    db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
+    db.prepare("UPDATE ai_employees SET status = 'active', updated_at = ? WHERE id = ?").run(now, aiEmployeeId)
+    db.close()
+    db = null
+
+    response = await request('/api/workforce/appointments', json('POST', {
+      employeeType: 'ai_employee',
+      employeeId: aiEmployeeId,
+      postId: cooPost.id,
+      appointmentType: 'primary',
+      reason: 'Active AI appointment test.',
+    }, cookie))
+    assert.equal(response.status, 201, 'An active AI employee may receive an approved post')
+
+    db = new DatabaseSync(path.join(dataDir, 'dreypella-hq.sqlite'))
+    const approvalEvent = db.prepare(`
+      SELECT actor_id, reason, subject_type, event_type
+      FROM workforce_events
+      WHERE subject_type = 'position' AND subject_id = 'coo'
+    `).get()
+    assert.equal(approvalEvent.actor_id, userId)
+    assert.equal(approvalEvent.subject_type, 'position')
+    assert.equal(approvalEvent.event_type, 'position_approved')
+    assert.match(approvalEvent.reason, /reviewed and accepted/)
+    assert.throws(() => db.prepare("UPDATE workforce_events SET reason = 'tampered' WHERE subject_type = 'position'").run(), /immutable/)
+    assert.throws(() => db.prepare("DELETE FROM workforce_events WHERE subject_type = 'position'").run(), /immutable/)
+    db.close()
+    db = null
 
     response = await request('/api/auth/logout', json('POST', {}, cookie))
     assert.equal(response.status, 200)
