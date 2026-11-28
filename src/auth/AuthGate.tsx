@@ -30,6 +30,9 @@ export default function AuthGate() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [currentPassword,setCurrentPassword] = useState('')
+  const [newPassword,setNewPassword] = useState('')
+  const [confirmPassword,setConfirmPassword] = useState('')
 
   async function restoreSession() {
     setStatus('checking')
@@ -103,6 +106,23 @@ export default function AuthGate() {
     }
   }
 
+  async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    if(newPassword!==confirmPassword){setError('The new passwords do not match.');return}
+    setBusy(true)
+    try {
+      const response=await fetch('/api/auth/change-password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({currentPassword,newPassword})})
+      const result=await response.json().catch(()=>({})) as {success?:boolean;error?:string}
+      if(!response.ok||!result.success)throw new Error(result.error||'The password could not be changed.')
+      const currentUser=await readSession()
+      if(!currentUser)throw new Error('Password changed, but the session could not be verified. Sign in again.')
+      setUser(currentUser);setCurrentPassword('');setNewPassword('');setConfirmPassword('');setStatus('authenticated')
+    } catch(changeError) {
+      setError(changeError instanceof Error?changeError.message:'Password change failed.')
+    } finally {setBusy(false)}
+  }
+
   async function handleLogout() {
     setBusy(true)
     setError('')
@@ -146,7 +166,7 @@ export default function AuthGate() {
   }
 
   if (status === 'authenticated' && user) {
-    if (!user.roles.includes('Group CEO') && !user.roles.includes('Founder Authority')) {
+    if (!user.roles.some(role => ['Group CEO','Founder Authority','Staff'].includes(role))) {
       return (
         <main className="auth-screen">
           <section className="auth-card">
@@ -166,9 +186,20 @@ export default function AuthGate() {
         <main className="auth-screen">
           <section className="auth-card">
             <div className="auth-brand">DREYPELLA <span>HQ</span></div>
-            <h1>Password change required</h1>
-            <p>This account must change its password before accessing HQ. The password-change workflow has not yet been implemented. Please contact the authorised system administrator.</p>
-            <button className="auth-submit" onClick={handleLogout} disabled={busy}>Sign out</button>
+            <div className="auth-kicker">ACCOUNT SECURITY</div>
+            <h1>Change your temporary password</h1>
+            <p>Set a private password before entering headquarters. Use at least 12 characters and do not share it with anyone.</p>
+            <form onSubmit={handleChangePassword}>
+              <label htmlFor="hq-current-password">Current temporary password</label>
+              <input id="hq-current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)} required maxLength={256}/>
+              <label htmlFor="hq-new-password">New password</label>
+              <input id="hq-new-password" type="password" autoComplete="new-password" value={newPassword} onChange={event=>setNewPassword(event.target.value)} required minLength={12} maxLength={256}/>
+              <label htmlFor="hq-confirm-password">Confirm new password</label>
+              <input id="hq-confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={event=>setConfirmPassword(event.target.value)} required minLength={12} maxLength={256}/>
+              {error&&<p className="auth-error" role="alert">{error}</p>}
+              <button className="auth-submit" type="submit" disabled={busy}>{busy?'Updating password…':'Update password securely'}</button>
+            </form>
+            <button className="auth-submit auth-secondary" onClick={handleLogout} disabled={busy}>Sign out</button>
           </section>
         </main>
       )
