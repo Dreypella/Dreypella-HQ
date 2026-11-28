@@ -5,6 +5,7 @@ import WorkspaceModule from './modules/WorkspaceModule'
 import AiWorkforceModule from './modules/AiWorkforceModule'
 import UserAdministrationModule from './modules/UserAdministrationModule'
 import InterventionsModule from './modules/InterventionsModule'
+import MyAccountModule from './modules/MyAccountModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
@@ -45,6 +46,7 @@ const navigation = [
   { group: 'INTELLIGENCE', items: [{ name: 'CEO Command Centre', icon: '✳' }, { name: 'Research Centre', icon: '⌕' }, { name: 'Company Reports', icon: '▤' }, { name: 'Company Memory', icon: '◷' }, { name: 'Investment Intelligence', icon: '₦' }, { name: 'Legal & Compliance', icon: '⚖' }, { name: 'Audit & Governance', icon: '⌑' }] },
   { group: 'MY WORK', items: [{ name: 'Staff Dashboard', icon: '▦' }] },
   { group: 'ADMINISTRATION', items: [{ name: 'User Administration', icon: '♙' }] },
+  { group: 'ACCOUNT', items: [{ name: 'My Account', icon: '◎' }] },
 ]
 
 
@@ -422,6 +424,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office', 'Staff Dashboard', 'User Administration'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : isGroupCeo ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.name !== 'Staff Dashboard') })) : navigation.map(group => ({ ...group, items: group.items.filter(item => {
             if (['CEO Dashboard','CEO Command Centre','Executive Office'].includes(item.name)) return false
             if (item.name === 'User Administration') return user.permissions.includes('users.manage')
+            if (item.name === 'My Account') return true
             if (item.name === 'Staff Dashboard') return true
             const access:Record<string,string[]> = {
               'AI Workforce':['ai_employees.manage','ai.policies.read','ai.policies.manage'],
@@ -660,6 +663,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           {active === 'AI Workforce' && <AiWorkforceModule user={user} />}
           {active === 'User Administration' && user.permissions.includes('users.manage') && <UserAdministrationModule />}
           {active === 'Human Interventions' && <InterventionsModule user={user} />}
+          {active === 'My Account' && <MyAccountModule user={user} />}
 
           {active === 'Departments' && (
             <div className="page-content">
