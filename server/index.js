@@ -36,7 +36,7 @@ async function serveFrontend(req,res,url) {
     res.end('Invalid URL path.')
     return
   }
-  if(pathname.includes('\\0')||pathname.includes('\\\\')) {
+  if(pathname.includes('\0')||pathname.includes('\\')) {
     res.writeHead(400,{...STATIC_SECURITY_HEADERS,'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'})
     res.end('Invalid URL path.')
     return
@@ -67,7 +67,7 @@ async function serveFrontend(req,res,url) {
     return
   }
   const extension=path.extname(filePath).toLowerCase()
-  const hashedAsset=/-[A-Za-z0-9_-]{8,}\\./.test(path.basename(filePath))
+  const hashedAsset=/-[A-Za-z0-9_-]{8,}\./.test(path.basename(filePath))
   res.writeHead(200,{
     ...STATIC_SECURITY_HEADERS,
     'Content-Type':MIME_TYPES[extension]||'application/octet-stream',
