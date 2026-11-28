@@ -23,6 +23,23 @@ function requiredText(value,field,max=500) {
   if(typeof value!=='string'||!value.trim()||value.trim().length>max) throw new TypeError(field+' must be between 1 and '+max+' characters.')
   return value.trim()
 }
+function validateModulePayload(moduleKey,payload) {
+  const numericFields=moduleKey==='finance'||moduleKey==='investment'?['amount']:moduleKey==='marketing'?['budget']:[]
+  for(const field of numericFields){
+    if(payload[field]===undefined||payload[field]===null||payload[field]==='')continue
+    const value=String(payload[field]).trim()
+    if(!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value)||Number(value)<=0) throw new TypeError(field+' must be a positive amount with no more than two decimal places.')
+  }
+  const dateFields=['dueDate','launchDate','effectiveDate','startDate','targetDate','reviewDate','deadline','targetLaunch','responseDue','nextFollowUp','decisionRequiredBy']
+  for(const field of dateFields){
+    if(payload[field]!==undefined&&payload[field]!==''&&!Number.isFinite(Date.parse(String(payload[field])))) throw new TypeError(field+' must be a valid date.')
+  }
+  if(moduleKey==='sales-crm'&&payload.email){
+    const email=String(payload.email).trim()
+    if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new TypeError('A valid contact email address is required.')
+  }
+  if(payload.currency!==undefined&&payload.currency!==''&&!/^[A-Za-z]{3}$/.test(String(payload.currency).trim())) throw new TypeError('Currency must be a three-letter code such as NGN or USD.')
+}
 function actorId(identity) { return requiredText(identity?.user?.id,'Authenticated user ID',120) }
 function transaction(db,fn) {
   db.exec('BEGIN IMMEDIATE')
@@ -79,6 +96,7 @@ export function createWorkspaceRecord(moduleKey,input,identity) {
   const payload=input.payload??{}
   if(!payload||typeof payload!=='object'||Array.isArray(payload)) throw new TypeError('Payload must be a JSON object.')
   if(JSON.stringify(payload).length>12000) throw new TypeError('Payload is too large.')
+  validateModulePayload(moduleKey,payload)
   const ownerId=input.ownerId?requiredText(input.ownerId,'Owner ID',120):null
   const actor=actorId(identity),id=randomUUID(),now=new Date().toISOString(),db=getDatabase()
   return transaction(db,()=>{
