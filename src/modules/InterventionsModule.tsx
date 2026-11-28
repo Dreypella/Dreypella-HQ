@@ -87,7 +87,7 @@ export default function InterventionsModule({user}:{user:AuthenticatedUser}){
     <div className="intervention-resolve"><textarea value={resolutionNotes[item.id]||''} onChange={e=>setResolutionNotes(current=>({...current,[item.id]:e.target.value}))} placeholder="Resolution note (required to resume task)…" maxLength={2000}/><button disabled={saving||!resolutionNotes[item.id]?.trim()} onClick={()=>void resolve(item.id)}>Resolve intervention</button></div>
     <div className="intervention-cancel"><textarea value={cancellationReasons[item.id]||''} onChange={e=>setCancellationReasons(current=>({...current,[item.id]:e.target.value}))} placeholder="Reason for cancelling this task and intervention…" maxLength={2000}/><button className="danger" disabled={saving||!cancellationReasons[item.id]?.trim()} onClick={()=>void cancel(item.id)}>Cancel task and intervention</button></div>
    </div>}
-   {item.resolution_note&&<p className="intervention-resolution"><strong>Resolution:</strong> {item.resolution_note}</p>}
+   {item.resolution_note&&<p className="intervention-resolution"><strong>{item.status==='cancelled'?'Cancellation reason:':'Resolution:'}</strong> {item.resolution_note}</p>}
   </article>)}</div>}
   <div className="intervention-boundary">A recorded intervention pauses a task; it does not authorise spending, contracts, legal commitments, external communication or production changes. Those remain subject to separate human approval.</div>
  </section>
