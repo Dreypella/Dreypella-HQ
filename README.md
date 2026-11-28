@@ -140,6 +140,8 @@ Numbered SQL migrations are applied automatically in order. Do not edit or rerun
 
 ## Security and deployment
 
+See [the production readiness checklist](docs/PRODUCTION_READINESS.md) before approving a production release.
+
 Backend permissions enforce access; frontend visibility is not a substitute for server-side authorisation. The API uses same-origin write protection, HTTP-only SameSite session cookies, bounded JSON request bodies, login throttling and server-side permission checks. In production, terminate HTTPS at the trusted hosting layer and set `NODE_ENV=production` or `DREYPELLA_COOKIE_SECURE=true` so session cookies always include the Secure attribute. Governance and security event records are append-only. Approval requests can receive only one final human decision. CEO and Founder Authority are separate protected role assignments.
 
 This branch has not been merged into the default branch or deployed. Review and verify the complete changes before production use. Never commit passwords, session secrets, API keys or access tokens.
