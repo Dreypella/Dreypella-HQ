@@ -97,6 +97,10 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
+server.requestTimeout=30_000
+server.headersTimeout=15_000
+server.keepAliveTimeout=5_000
+
 server.listen(PORT, HOST, () => {
   console.log(`Dreypella HQ listening on http://${HOST}:${PORT}`)
   console.log('Serve a built frontend from dist/ and the authenticated API from /api/.')
