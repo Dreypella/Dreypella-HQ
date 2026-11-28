@@ -396,7 +396,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             </div>
           )}
 
-          {(['Executive Office','Finance','Sales & CRM','Marketing','Human Resources','Tasks & Projects','Research Centre','Company Reports','Company Memory','Investment Intelligence','Legal & Compliance','Business Divisions','Operations','Customer Relations','Approvals','Notifications','Audit & Governance'].includes(active)) && (
+          {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Approvals','Notifications','Audit & Governance'].includes(active)) && (
             <WorkspaceModule active={active} user={user} />
           )}
 
