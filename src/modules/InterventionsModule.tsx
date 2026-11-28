@@ -18,6 +18,7 @@ export default function InterventionsModule({user}:{user:AuthenticatedUser}){
  const [taskId,setTaskId]=useState(''),[blocker,setBlocker]=useState(''),[actionRequired,setActionRequired]=useState(''),[urgency,setUrgency]=useState('normal'),[deadline,setDeadline]=useState('')
  const [assignees,setAssignees]=useState<Record<string,Person[]>>({}),[selectedAssignee,setSelectedAssignee]=useState<Record<string,string>>({}),[assignReason,setAssignReason]=useState<Record<string,string>>({})
  const [resolutionNotes,setResolutionNotes]=useState<Record<string,string>>({})
+ const [cancellationReasons,setCancellationReasons]=useState<Record<string,string>>({})
  const canCreate=user.permissions.includes('interventions.create'),canResolve=user.permissions.includes('interventions.resolve'),canReadTasks=user.permissions.includes('tasks.read')
  const load=useCallback(async()=>{
   try{
@@ -50,6 +51,12 @@ export default function InterventionsModule({user}:{user:AuthenticatedUser}){
   try{await api('/api/interventions/'+encodeURIComponent(id)+'/assign',{method:'POST',body:JSON.stringify({assignedTo,reason})});await load();setNotice('Intervention assigned to the selected department member.')}
   catch(e){setError(e instanceof Error?e.message:'Intervention assignment failed.')}finally{setSaving(false)}
  }
+ async function cancel(id:string){
+  const reason=cancellationReasons[id]?.trim();if(!reason||saving)return
+  setSaving(true);setError('');setNotice('')
+  try{await api('/api/interventions/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:JSON.stringify({reason})});setCancellationReasons(current=>({...current,[id]:''}));await load();setNotice('The task and intervention were cancelled. The reason is recorded in the audit history.')}
+  catch(e){setError(e instanceof Error?e.message:'Intervention could not be cancelled.')}finally{setSaving(false)}
+ }
  async function resolve(id:string){
   const resolutionNote=resolutionNotes[id]?.trim();if(!resolutionNote||saving)return
   setSaving(true);setError('');setNotice('')
@@ -78,6 +85,7 @@ export default function InterventionsModule({user}:{user:AuthenticatedUser}){
      {assignees[item.id]&&<><select value={selectedAssignee[item.id]||''} onChange={e=>setSelectedAssignee(current=>({...current,[item.id]:e.target.value}))}><option value="">Select department staff</option>{assignees[item.id].map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}</select><input value={assignReason[item.id]||''} onChange={e=>setAssignReason(current=>({...current,[item.id]:e.target.value}))} placeholder="Assignment reason"/><button disabled={saving||!selectedAssignee[item.id]||!assignReason[item.id]?.trim()} onClick={()=>void assign(item.id)}>Assign</button></>}
     </div>
     <div className="intervention-resolve"><textarea value={resolutionNotes[item.id]||''} onChange={e=>setResolutionNotes(current=>({...current,[item.id]:e.target.value}))} placeholder="Resolution note (required to resume task)…" maxLength={2000}/><button disabled={saving||!resolutionNotes[item.id]?.trim()} onClick={()=>void resolve(item.id)}>Resolve intervention</button></div>
+    <div className="intervention-cancel"><textarea value={cancellationReasons[item.id]||''} onChange={e=>setCancellationReasons(current=>({...current,[item.id]:e.target.value}))} placeholder="Reason for cancelling this task and intervention…" maxLength={2000}/><button className="danger" disabled={saving||!cancellationReasons[item.id]?.trim()} onClick={()=>void cancel(item.id)}>Cancel task and intervention</button></div>
    </div>}
    {item.resolution_note&&<p className="intervention-resolution"><strong>Resolution:</strong> {item.resolution_note}</p>}
   </article>)}</div>}
