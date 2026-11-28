@@ -76,7 +76,7 @@ A GitHub Actions workflow is configured to run dependency installation, lint, fr
 
 By default, SQLite data is stored outside the repository at `~/.local/share/dreypella-hq/dreypella-hq.sqlite`. Set `DREYPELLA_DATA_DIR` to override the storage directory. Keep database files and backups outside source control.
 
-Numbered SQL migrations are applied automatically in order. Do not edit or rerun migrations already applied; use a new migration for future schema changes. The current branch includes migrations through 009.
+Numbered SQL migrations are applied automatically in order. Do not edit or rerun migrations already applied; use a new migration for future schema changes. The current branch includes migrations through 012, including immutable approval decisions and safeguards that keep CEO and Founder Authority as separate, protected identities. Protected accounts retain authentication lockout protections but cannot be disabled through ordinary account updates.
 
 ## Security and deployment
 
