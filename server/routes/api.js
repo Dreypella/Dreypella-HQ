@@ -2,6 +2,7 @@ import { changePassword, login, logout } from '../auth/auth-service.js'
 import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, resetStaffPassword, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
 import { authenticateSession } from '../auth/session-service.js'
 import { sendJson } from '../services/http-response.js'
+import { getClientAddress } from '../middleware/client-address.js'
 import {
   listDepartments,
   listWorkforcePositions,
@@ -19,9 +20,6 @@ const configuredLoginLimit = Number(process.env.DREYPELLA_RATE_LIMIT_MAX ?? 10)
 const LOGIN_MAX_ATTEMPTS = Number.isSafeInteger(configuredLoginLimit) && configuredLoginLimit >= 1 && configuredLoginLimit <= 1000 ? configuredLoginLimit : 10
 const loginAttempts = new Map()
 
-function getClientAddress(req) {
-  return req.socket.remoteAddress || 'unknown'
-}
 
 function getSessionToken(req) {
   const cookieHeader = req.headers.cookie || ''
