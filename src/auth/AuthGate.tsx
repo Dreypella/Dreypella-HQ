@@ -5,6 +5,8 @@ import './AuthGate.css'
 
 type GateStatus = 'checking' | 'unauthenticated' | 'authenticated' | 'error'
 
+const logoSrc = `${import.meta.env.BASE_URL}dreypella-ride-logo.svg`
+
 async function readSession(): Promise<AuthenticatedUser | null> {
   const response = await fetch('/api/auth/session', {
     method: 'GET',
@@ -23,7 +25,7 @@ async function readSession(): Promise<AuthenticatedUser | null> {
   return data.authenticated && data.user ? data.user : null
 }
 
-export default function AuthGate() {
+function SecureAuthGate() {
   const [status, setStatus] = useState<GateStatus>('checking')
   const [user, setUser] = useState<AuthenticatedUser | null>(null)
   const [email, setEmail] = useState('')
@@ -149,7 +151,7 @@ export default function AuthGate() {
   }
 
   if (status === 'checking') {
-    return <main className="auth-screen"><section className="auth-card"><img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
+    return <main className="auth-screen"><section className="auth-card"><img src={logoSrc} alt="Dreypella Ride" className="auth-logo"/>
           <div className="auth-kicker">GROUP HEADQUARTERS</div><p>Verifying your secure session...</p></section></main>
   }
 
@@ -157,7 +159,7 @@ export default function AuthGate() {
     return (
       <main className="auth-screen">
         <section className="auth-card">
-          <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
+          <img src={logoSrc} alt="Dreypella Ride" className="auth-logo"/>
           <div className="auth-kicker">GROUP HEADQUARTERS</div>
           <h1>Connection unavailable</h1>
           <p>{error}</p>
@@ -172,7 +174,7 @@ export default function AuthGate() {
       return (
         <main className="auth-screen">
           <section className="auth-card">
-            <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
+            <img src={logoSrc} alt="Dreypella Ride" className="auth-logo"/>
           <div className="auth-kicker">GROUP HEADQUARTERS</div>
             <h1>Access not authorised</h1>
             <p>This account is authenticated, but it does not have an authorised headquarters role.</p>
@@ -188,7 +190,7 @@ export default function AuthGate() {
       return (
         <main className="auth-screen">
           <section className="auth-card">
-            <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
+            <img src={logoSrc} alt="Dreypella Ride" className="auth-logo"/>
           <div className="auth-kicker">GROUP HEADQUARTERS</div>
             <div className="auth-kicker">ACCOUNT SECURITY</div>
             <h1>Change your temporary password</h1>
@@ -215,7 +217,7 @@ export default function AuthGate() {
   return (
     <main className="auth-screen">
       <section className="auth-card">
-        <img src="/dreypella-ride-logo.svg" alt="Dreypella Ride" className="auth-logo"/>
+        <img src={logoSrc} alt="Dreypella Ride" className="auth-logo"/>
           <div className="auth-kicker">GROUP HEADQUARTERS</div>
         <div className="auth-kicker">SECURE ACCESS</div>
         <h1>Welcome back</h1>
@@ -234,4 +236,45 @@ export default function AuthGate() {
       </section>
     </main>
   )
+}
+
+
+const previewUser: AuthenticatedUser = {
+  id: 'public-preview',
+  email: 'preview@dreypella.example',
+  displayName: 'Dreypella HQ Preview',
+  status: 'active',
+  mustChangePassword: false,
+  roles: ['Group CEO'],
+  permissions: [
+    'ai.policies.manage','ai.policies.read','ai_employees.manage','approvals.decide','approvals.read',
+    'assistant.use','departments.read','hq.approvals.decide','hq.approvals.read','hq.audit.read',
+    'hq.notifications.read','interventions.create','interventions.read','interventions.resolve',
+    'security.audit.read','tasks.assign','tasks.create','tasks.create_all','tasks.read','tasks.update_all',
+    'tasks.update_assigned','tasks.update_department','users.manage','workforce.appointments.manage',
+    'workforce.positions.approve','workforce.read','workforce.structure.manage',
+    'workspace.business-divisions.create','workspace.business-divisions.manage','workspace.business-divisions.read',
+    'workspace.company-memory.manage','workspace.company-memory.read','workspace.customer-relations.manage',
+    'workspace.customer-relations.read','workspace.finance.manage','workspace.finance.read','workspace.hr.manage',
+    'workspace.hr.read','workspace.investment.manage','workspace.investment.read','workspace.legal-compliance.manage',
+    'workspace.legal-compliance.read','workspace.marketing.manage','workspace.marketing.read','workspace.operations.manage',
+    'workspace.operations.read','workspace.projects.create','workspace.projects.manage','workspace.projects.read',
+    'workspace.reports.manage','workspace.reports.read','workspace.research.manage','workspace.research.read',
+    'workspace.sales-crm.manage','workspace.sales-crm.read',
+  ],
+}
+
+function PublicPreviewGate() {
+  return (
+    <>
+      <div style={{ position: 'fixed', right: 12, bottom: 12, zIndex: 10000, maxWidth: 'min(560px, calc(100vw - 24px))', padding: '10px 14px', borderRadius: 9, background: '#081b5a', color: '#fff', boxShadow: '0 8px 28px #0003', fontSize: 12, lineHeight: 1.45 }}>
+        PUBLIC DESIGN PREVIEW · DEMO MODE · No live records, authentication or backend connection.
+      </div>
+      <App user={previewUser} onLogout={() => undefined} />
+    </>
+  )
+}
+
+export default function AuthGate() {
+  return import.meta.env.VITE_HQ_PREVIEW === 'true' ? <PublicPreviewGate /> : <SecureAuthGate />
 }
