@@ -1,5 +1,6 @@
 name: Deploy Dreypella HQ preview to GitHub Pages
 
+# Publish the compiled Vite dist/ artifact, never the raw repository source.
 on:
   push:
     branches:
