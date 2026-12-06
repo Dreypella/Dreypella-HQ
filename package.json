@@ -14,7 +14,9 @@
     "test:api": "node --test tests/api.test.js",
     "bootstrap:founder-authority": "node scripts/bootstrap-founder-authority.js",
     "bootstrap:ceo": "node scripts/bootstrap-ceo.js",
-    "export:postgres": "node scripts/export-sqlite-for-postgres.js"
+    "export:postgres": "node scripts/export-sqlite-for-postgres.js",
+    "postgres:migrations:list": "node scripts/migrate-postgres.js --list",
+    "postgres:migrate": "node scripts/migrate-postgres.js"
   },
   "dependencies": {
     "react": "^19.3.1",
