@@ -60,13 +60,20 @@ export function authenticateSession(token) {
   `).all(session.user_id).map(row => row.name)
 
   const permissions = db.prepare(`
-    SELECT DISTINCT p.id
-    FROM user_roles ur
-    JOIN role_permissions rp ON rp.role_id = ur.role_id
-    JOIN permissions p ON p.id = rp.permission_id
-    WHERE ur.user_id = ?
-    ORDER BY p.id
-  `).all(session.user_id).map(row => row.id)
+    SELECT id FROM (
+      SELECT p.id AS id
+      FROM user_roles ur
+      JOIN role_permissions rp ON rp.role_id = ur.role_id
+      JOIN permissions p ON p.id = rp.permission_id
+      WHERE ur.user_id = ?
+      UNION
+      SELECT p.id AS id
+      FROM user_permissions up
+      JOIN permissions p ON p.id = up.permission_id
+      WHERE up.user_id = ?
+    )
+    ORDER BY id
+  `).all(session.user_id,session.user_id).map(row => row.id)
 
   return {
     sessionId: session.session_id,

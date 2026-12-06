@@ -5,10 +5,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
-const dataDirectory = process.env.DREYPELLA_DATA_DIR ||
+export const DATA_DIRECTORY = process.env.DREYPELLA_DATA_DIR ||
   path.join(os.homedir(), '.local', 'share', 'dreypella-hq')
 
-const databasePath = path.join(dataDirectory, 'dreypella-hq.sqlite')
+const databasePath = path.join(DATA_DIRECTORY, 'dreypella-hq.sqlite')
 const schemaPath = new URL('./schema.sql', import.meta.url)
 const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url))
 
@@ -49,8 +49,8 @@ let database
 export async function initializeDatabase() {
   if (database) return database
 
-  await mkdir(dataDirectory, { recursive: true, mode: 0o700 })
-  await chmod(dataDirectory, 0o700)
+  await mkdir(DATA_DIRECTORY, { recursive: true, mode: 0o700 })
+  await chmod(DATA_DIRECTORY, 0o700)
 
   const connection = new DatabaseSync(databasePath)
 
@@ -81,4 +81,10 @@ export function getDatabase() {
   }
 
   return database
+}
+
+export function closeDatabase() {
+  if (!database) return
+  database.close()
+  database = undefined
 }

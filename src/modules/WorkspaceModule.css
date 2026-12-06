@@ -1,0 +1,37 @@
+.hq-module{max-width:1200px;margin:0 auto;padding:8px 0 34px;color:#182033}.hq-module-heading,.hq-module-toolbar,.hq-record-top,.hq-form-actions,.hq-decision,.hq-record-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.hq-module-heading{margin:5px 0 24px}.hq-module-heading h1{font-size:28px;margin:0;color:#101a31}.hq-module-heading p,.hq-module-toolbar p,.hq-create-form p{color:#7b8497;font-size:12px;margin:6px 0 0}.hq-refresh,.hq-secondary{background:#fff;border:1px solid #dfe3ec;color:#24314c;padding:9px 13px;border-radius:7px;cursor:pointer}.hq-module-error{background:#fff0f0;color:#a51f2a;border:1px solid #ffd5d8;border-radius:8px;padding:12px;margin:12px 0}.hq-create-form{background:#fff;border:1px solid #e6e9f0;border-radius:11px;padding:19px;margin:0 0 17px;display:grid;gap:12px}.hq-create-form strong,.hq-module-toolbar strong{font-size:14px}.hq-create-form input,.hq-create-form textarea,.hq-form-actions select,.hq-module-toolbar select,.hq-decision input,.hq-record-actions select{border:1px solid #dfe3ec;border-radius:7px;padding:10px 12px;font:inherit;color:#26324a;background:#fff;min-width:0}.hq-create-form textarea{min-height:76px;resize:vertical}.hq-form-actions{justify-content:flex-start}.hq-form-actions button,.hq-decision button{background:#081b5a;color:#fff;border:0;border-radius:7px;padding:10px 14px;font-weight:700;cursor:pointer}.hq-form-actions button:disabled,.hq-decision button:disabled{opacity:.5;cursor:not-allowed}.hq-approval-form{border-left:3px solid #e31b23}.hq-module-toolbar{margin:24px 0 12px}.hq-record-list{display:grid;gap:11px}.hq-record{background:#fff;border:1px solid #e6e9f0;border-radius:10px;padding:17px}.hq-record.unread{border-left:3px solid #e31b23}.hq-record h3{font-size:15px;margin:12px 0 6px}.hq-record p,.hq-record small{font-size:12px;color:#778197;line-height:1.6}.hq-record-top{justify-content:flex-start}.hq-state,.hq-priority,.hq-risk{font-size:10px;text-transform:capitalize;padding:5px 8px;border-radius:5px;background:#f0f2f7;color:#4e5b73}.state-completed,.state-approved{background:#e7f7ef;color:#18764b}.state-blocked,.state-rejected,.risk-critical{background:#fff0f0;color:#a51f2a}.risk-high{background:#fff4e7;color:#9a570c}.hq-record-actions{justify-content:flex-start;margin-top:12px}.hq-decision{justify-content:flex-start;flex-wrap:wrap;margin-top:12px}.hq-decision input{flex:1;min-width:220px}.hq-decision .danger{background:#a51f2a}.hq-empty{background:#fff;border:1px dashed #d8deea;border-radius:10px;padding:26px;text-align:center;color:#788399;font-size:13px}.hq-governance-note{margin-top:22px;border:1px solid #e6e9f0;border-radius:9px;padding:13px 15px;display:grid;gap:5px;background:#fbfcfe}.hq-governance-note strong{font-size:11px;color:#25314b}.hq-governance-note span{font-size:11px;color:#778197;line-height:1.6}@media(max-width:700px){.hq-module-heading,.hq-module-toolbar{align-items:flex-start;flex-direction:column}.hq-module-heading h1{font-size:23px}.hq-decision{align-items:stretch}.hq-decision input{flex-basis:100%}.hq-form-actions{flex-wrap:wrap}}
+.hq-record-search{min-width:220px;max-width:100%;border:1px solid #dfe3ec;border-radius:7px;padding:9px 11px;font:inherit;color:#26324a;background:#fff}@media(max-width:700px){.hq-record-search{width:100%;min-width:0}}
+
+.hq-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hq-linked-approval{font-size:12px;color:#536078}.hq-linked-approval button{border:0;background:none;color:#1746a2;text-decoration:underline;cursor:pointer}
+.hq-record-meta{display:flex;gap:14px;flex-wrap:wrap;color:#526078;font-size:12px}
+@media(max-width:650px){.hq-form-grid{grid-template-columns:1fr}}
+
+.hq-detail-field{display:flex;flex-direction:column;gap:5px;min-width:0;color:#59657b;font-size:11px;font-weight:650}
+.hq-detail-field input{width:100%;min-width:0}
+
+.hq-record-history{margin-top:10px;padding:12px 14px;border-radius:8px;background:#f7f8fb;border:1px solid #e6eaf1;display:flex;flex-direction:column;gap:10px}
+.hq-record-history>div{display:grid;grid-template-columns:1fr auto;gap:5px 12px;padding-bottom:8px;border-bottom:1px solid #e7ebf2}
+.hq-record-history>div:last-child{border-bottom:0;padding-bottom:0}
+.hq-record-history strong{font-size:12px;color:#24334e}.hq-record-history small{font-size:10px;color:#78849a}
+.hq-record-history p{grid-column:1/-1;margin:0;font-size:12px;color:#5b667a;white-space:pre-wrap}
+
+.hq-status-reason{min-width:190px;max-width:260px;border:1px solid #dfe3ec;border-radius:7px;padding:9px 10px;font:inherit;font-size:11px;color:#26324a;background:#fff}.hq-status-reason:focus{outline:2px solid #9aaee0;outline-offset:1px}@media(max-width:650px){.hq-status-reason{width:100%;max-width:none}}
+
+.hq-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:0 0 18px}
+.hq-metric{display:grid;gap:5px;min-width:0;padding:15px;background:#fff;border:1px solid #e6e9f0;border-radius:10px}
+.hq-metric span{font-size:11px;color:#65718a;font-weight:650}
+.hq-metric strong{font-size:25px;line-height:1.1;color:#101a31;font-variant-numeric:tabular-nums}
+.hq-metric small{font-size:10px;color:#8791a3;line-height:1.4}
+@media(max-width:850px){.hq-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.hq-metric{padding:12px}.hq-metric strong{font-size:22px}}
+
+.hq-detail-field select{width:100%;min-width:0;border:1px solid #dfe3ec;border-radius:7px;padding:10px 12px;font:inherit;color:#26324a;background:#fff}
+.hq-finance-summary{display:grid;gap:12px;padding:16px;margin:0 0 18px;background:#fff;border:1px solid #e6e9f0;border-radius:10px}
+.hq-finance-summary>div:first-child{display:grid;gap:4px}
+.hq-finance-summary>div:first-child strong{font-size:13px;color:#24314c}
+.hq-finance-summary>div:first-child small{font-size:10px;color:#7b8497;line-height:1.5}
+.hq-finance-currencies{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.hq-finance-currencies article{display:grid;gap:6px;padding:12px;border:1px solid #edf0f5;border-radius:8px;background:#fbfcfe}
+.hq-finance-currencies article strong{font-size:13px;color:#081b5a}
+.hq-finance-currencies article span,.hq-finance-currencies article b{font-size:10px;color:#536078}
+.hq-finance-currencies article b{padding-top:5px;border-top:1px solid #e6e9f0;color:#24314c}

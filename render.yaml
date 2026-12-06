@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Free preview only. Render Free has an ephemeral filesystem; SQLite data is lost
+# on restart, spin-down, or redeploy. Do not use this service for real records.
+services:
+  - type: web
+    name: dreypella-hq-preview
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    branch: sync/local-workforce-foundation
+    autoDeployTrigger: 'off'
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DREYPELLA_HOST
+        value: 0.0.0.0
+      - key: DREYPELLA_DATA_DIR
+        value: /tmp/dreypella-hq-preview-data

@@ -8,7 +8,16 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "api": "node server/index.js"
+    "api": "node server/index.js",
+    "start": "node server/index.js",
+    "backup:db": "node scripts/backup-database.js",
+    "test:api": "node --test tests/api.test.js",
+    "bootstrap:founder-authority": "node scripts/bootstrap-founder-authority.js",
+    "bootstrap:ceo": "node scripts/bootstrap-ceo.js",
+    "export:postgres": "node scripts/export-sqlite-for-postgres.js",
+    "postgres:migrations:list": "node scripts/migrate-postgres.js --list",
+    "postgres:migrate": "node scripts/migrate-postgres.js",
+    "test:postgres-migration": "node --test tests/postgres-migration.test.js"
   },
   "dependencies": {
     "react": "^19.3.1",

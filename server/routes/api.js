@@ -1,17 +1,25 @@
-import { login, logout } from '../auth/auth-service.js'
+import { changePassword, login, logout } from '../auth/auth-service.js'
+import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, resetStaffPassword, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
 import { authenticateSession } from '../auth/session-service.js'
 import { sendJson } from '../services/http-response.js'
+import { getClientAddress } from '../middleware/client-address.js'
+import {
+  listDepartments,
+  listWorkforcePositions,
+} from '../services/organization-service.js'
+import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
+import { assignIntervention, cancelIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus } from '../services/workspace-service.js'
+import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
 const SESSION_SECONDS = 8 * 60 * 60
 const MAX_BODY_BYTES = 8 * 1024
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
-const LOGIN_MAX_ATTEMPTS = 10
+const configuredLoginLimit = Number(process.env.DREYPELLA_RATE_LIMIT_MAX ?? 10)
+const LOGIN_MAX_ATTEMPTS = Number.isSafeInteger(configuredLoginLimit) && configuredLoginLimit >= 1 && configuredLoginLimit <= 1000 ? configuredLoginLimit : 10
 const loginAttempts = new Map()
 
-function getClientAddress(req) {
-  return req.socket.remoteAddress || 'unknown'
-}
 
 function getSessionToken(req) {
   const cookieHeader = req.headers.cookie || ''
@@ -26,7 +34,7 @@ function getSessionToken(req) {
 }
 
 function sessionCookie(req, token, maxAge) {
-  const secure = Boolean(req.socket.encrypted)
+  const secure = Boolean(req.socket.encrypted) || process.env.NODE_ENV === 'production' || process.env.DREYPELLA_COOKIE_SECURE === 'true'
   return [
     `${COOKIE_NAME}=${token}`,
     'Path=/',
@@ -65,6 +73,13 @@ function checkLoginLimit(req) {
 
   entry.count += 1
   return entry.count <= LOGIN_MAX_ATTEMPTS
+}
+
+export function cleanupLoginAttempts() {
+  const now=Date.now()
+  for(const [address,entry] of loginAttempts){
+    if(now-entry.startedAt>=LOGIN_WINDOW_MS)loginAttempts.delete(address)
+  }
 }
 
 function readJsonBody(req) {
@@ -175,12 +190,78 @@ function handleLogout(req, res) {
   })
 }
 
+function handleProtectedRead(req, res, permission, read) {
+  const token = getSessionToken(req)
+  const identity = token ? authenticateSession(token) : null
+
+  if (!identity) {
+    return sendJson(res, 401, { error: 'Authentication required.' })
+  }
+
+  const requiredPermissions = Array.isArray(permission) ? permission : [permission]
+  if (!requiredPermissions.some(item => identity.user.permissions.includes(item))) {
+    return sendJson(res, 403, { error: 'Permission denied.' })
+  }
+
+  try {
+    const payload = read(identity)
+    if (payload === null) return sendJson(res, 404, { error: 'Task not found.' })
+    return sendJson(res, 200, payload)
+  } catch (error) {
+    if (error.message === 'Task not found.') return sendJson(res, 404, { error: 'Task not found.' })
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found.", "Staff account not found.", "Intervention not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
+
+    if (error.message === 'Permission denied.') return sendJson(res, 403, { error: 'Permission denied.' })
+    if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
+    throw error
+  }
+}
+
+async function handleProtectedWrite(req, res, permission, write, successStatus = 200) {
+  if (!isSameOrigin(req)) {
+    return sendJson(res, 403, { error: 'Cross-origin request blocked.' })
+  }
+
+  const token = getSessionToken(req)
+  const identity = token ? authenticateSession(token) : null
+  if (!identity) return sendJson(res, 401, { error: 'Authentication required.' })
+  const requiredPermissions = Array.isArray(permission) ? permission : [permission]
+  if (!requiredPermissions.some(item => identity.user.permissions.includes(item))) {
+    return sendJson(res, 403, { error: 'Permission denied.' })
+  }
+
+  let body
+  try {
+    body = await readJsonBody(req)
+  } catch (error) {
+    return sendJson(res, error.status || 400, { error: error.message })
+  }
+
+  try {
+    const result=await write(body,identity)
+    return sendJson(res, successStatus, result)
+  } catch (error) {
+    if (error.status===429) return sendJson(res,429,{error:error.message},{'Retry-After':'300'})
+    if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
+    if (error.message === 'Task not found.') return sendJson(res, 404, { error: error.message })
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
+
+    if (error.message === 'Permission denied.') return sendJson(res, 403, { error: error.message })
+    if (error.message.startsWith('Transition from ') && error.message.endsWith(' is not allowed.')) {
+      return sendJson(res, 409, { error: error.message })
+    }
+    throw error
+  }
+}
+
 export async function handleApiRequest(req, res, url) {
   if (url.pathname === '/api/health' && req.method === 'GET') {
     return sendJson(res, 200, {
       status: 'ok',
       service: 'Dreypella HQ API',
-      environment: 'local-development',
+      environment: process.env.NODE_ENV || 'development',
       timestamp: new Date().toISOString(),
     })
   }
@@ -188,8 +269,9 @@ export async function handleApiRequest(req, res, url) {
   if (url.pathname === '/api' && req.method === 'GET') {
     return sendJson(res, 200, {
       name: 'Dreypella HQ API',
-      version: '0.1.0',
-      status: 'development-foundation',
+      version: '0.0.0',
+      status: 'available',
+      environment: process.env.NODE_ENV || 'development',
     })
   }
 
@@ -201,8 +283,326 @@ export async function handleApiRequest(req, res, url) {
     return handleSession(req, res)
   }
 
+  if (url.pathname === '/api/auth/change-password' && req.method === 'POST') {
+    if (!isSameOrigin(req)) return sendJson(res, 403, { error: 'Cross-origin request blocked.' })
+    const token = getSessionToken(req)
+    const identity = token ? authenticateSession(token) : null
+    if (!identity) return sendJson(res, 401, { error: 'Authentication required.' })
+    let body
+    try { body = await readJsonBody(req) }
+    catch (error) { return sendJson(res, error.status || 400, { error: error.message }) }
+    try { return sendJson(res, 200, changePassword(body, identity)) }
+    catch (error) {
+      if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
+      throw error
+    }
+  }
+
   if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
     return handleLogout(req, res)
+  }
+
+  if (url.pathname === '/api/departments') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET')
+      return sendJson(res, 405, { error: 'Method not allowed.' })
+    }
+    return handleProtectedRead(req, res, 'departments.read', () => ({
+      departments: listDepartments(),
+    }))
+  }
+
+  if (url.pathname === '/api/workforce/positions') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET')
+      return sendJson(res, 405, { error: 'Method not allowed.' })
+    }
+    return handleProtectedRead(req, res, 'workforce.read', () => ({
+      positions: listWorkforcePositions(),
+    }))
+  }
+
+  const positionReviewMatch = url.pathname.match(/^\/api\/workforce\/positions\/([^/]+)\/review$/)
+  if (positionReviewMatch) {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST')
+      return sendJson(res, 405, { error: 'Method not allowed.' })
+    }
+    let positionId
+    try {
+      positionId = decodeURIComponent(positionReviewMatch[1])
+    } catch {
+      return sendJson(res, 400, { error: 'Invalid workforce position ID.' })
+    }
+    return handleProtectedWrite(req, res, 'workforce.positions.approve', (body, identity) => ({
+      review: reviewWorkforcePosition(positionId, body, identity),
+    }))
+  }
+
+  const appointmentEndMatch = url.pathname.match(/^\/api\/workforce\/appointments\/([^/]+)\/end$/)
+  if (appointmentEndMatch) {
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST")
+      return sendJson(res, 405, { error: "Method not allowed." })
+    }
+    let appointmentId
+    try { appointmentId = decodeURIComponent(appointmentEndMatch[1]) }
+    catch { return sendJson(res, 400, { error: "Invalid workforce appointment ID." }) }
+    return handleProtectedWrite(req, res, "workforce.appointments.manage", (body, identity) => ({
+      appointment: endWorkforceAppointment(appointmentId, body, identity),
+    }))
+  }
+
+  if (url.pathname === "/api/workforce/eligible-employees") {
+    if (req.method !== "GET") {
+      res.setHeader("Allow", "GET")
+      return sendJson(res, 405, { error: "Method not allowed." })
+    }
+    return handleProtectedRead(req, res, "workforce.read", () => ({
+      employees: listEligibleHumanEmployees(),
+    }))
+  }
+
+  if (url.pathname === "/api/workforce/units" || url.pathname === "/api/workforce/posts" || url.pathname === "/api/workforce/appointments") {
+    const resource = url.pathname.endsWith("/units") ? "units" : url.pathname.endsWith("/posts") ? "posts" : "appointments";
+    const readers = { units: listOrganizationUnits, posts: listWorkforcePosts, appointments: listWorkforceAppointments };
+    const creators = { units: createOrganizationUnit, posts: createWorkforcePost, appointments: createWorkforceAppointment };
+    const createPermission = resource === "appointments" ? "workforce.appointments.manage" : "workforce.structure.manage";
+    if (req.method === "GET") {
+      return handleProtectedRead(req, res, "workforce.read", () => ({ [resource]: readers[resource]() }));
+    }
+    if (req.method === "POST") {
+      return handleProtectedWrite(req, res, createPermission, (body, identity) => ({
+        [resource === "units" ? "unit" : resource === "posts" ? "post" : "appointment"]: creators[resource](body, identity),
+      }), 201);
+    }
+    res.setHeader("Allow", "GET, POST");
+    return sendJson(res, 405, { error: "Method not allowed." });
+  }
+
+
+  const workspaceEventsMatch = url.pathname.match(/^\/api\/workspaces\/([a-z-]+)\/records\/([^/]+)\/events$/)
+  if(workspaceEventsMatch) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(workspaceEventsMatch[2])}catch{return sendJson(res,400,{error:'Invalid HQ record ID.'})}
+    const moduleKey=workspaceEventsMatch[1]
+    return handleProtectedRead(req,res,['workspace.'+moduleKey+'.read','workspace.'+moduleKey+'.manage'],()=>({events:listWorkspaceRecordEvents(moduleKey,id)}))
+  }
+  const workspaceMatch = url.pathname.match(/^\/api\/workspaces\/([a-z-]+)\/records(?:\/([^/]+))?$/)
+  if (workspaceMatch) {
+    const moduleKey=workspaceMatch[1]
+    let recordId=null
+    try { recordId=workspaceMatch[2]?decodeURIComponent(workspaceMatch[2]):null }
+    catch { return sendJson(res,400,{error:'Invalid HQ record ID.'}) }
+    if(!recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.'+moduleKey+'.read','workspace.'+moduleKey+'.manage'],()=>({records:listWorkspaceRecords(moduleKey,{status:url.searchParams.get('status')||undefined,limit:Number(url.searchParams.get('limit')??100)})}))
+    if(recordId&&req.method==='GET') return handleProtectedRead(req,res,['workspace.'+moduleKey+'.read','workspace.'+moduleKey+'.manage'],()=>({record:getWorkspaceRecord(moduleKey,recordId)}))
+    if(!recordId&&req.method==='POST') return handleProtectedWrite(req,res,['workspace.'+moduleKey+'.create','workspace.'+moduleKey+'.manage'],(body,identity)=>({record:createWorkspaceRecord(moduleKey,body,identity)}),201)
+    if(recordId&&req.method==='PATCH') return handleProtectedWrite(req,res,'workspace.'+moduleKey+'.manage',(body,identity)=>({record:updateWorkspaceRecord(moduleKey,recordId,body,identity)}))
+    res.setHeader('Allow',recordId?'GET, PATCH':'GET, POST'); return sendJson(res,405,{error:'Method not allowed.'})
+  }
+
+  if(url.pathname==='/api/hq/approvals') {
+    if(req.method==='GET') return handleProtectedRead(req,res,['hq.approvals.read','hq.approvals.decide'],()=>({approvals:listHqApprovals(url.searchParams.get('status')??'pending')}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'hq.approvals.request',(body,identity)=>({approval:createHqApproval(body,identity)}),201)
+    res.setHeader('Allow','GET, POST'); return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const hqApprovalMatch=url.pathname.match(/^\/api\/hq\/approvals\/([^/]+)\/decision$/)
+  if(hqApprovalMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id; try{id=decodeURIComponent(hqApprovalMatch[1])}catch{return sendJson(res,400,{error:'Invalid approval ID.'})}
+    return handleProtectedWrite(req,res,'hq.approvals.decide',(body,identity)=>({approval:decideHqApproval(id,body.decision,body.reason,identity)}))
+  }
+  if(url.pathname==='/api/hq/notifications') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,'hq.notifications.read',identity=>({notifications:listHqNotifications(identity,url.searchParams.get('unread')==='true')}))
+  }
+  const notificationMatch=url.pathname.match(/^\/api\/hq\/notifications\/([^/]+)\/read$/)
+  if(notificationMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(notificationMatch[1])}catch{return sendJson(res,400,{error:'Invalid notification ID.'})}
+    return handleProtectedWrite(req,res,'hq.notifications.manage',(body,identity)=>({notification:markHqNotificationRead(id,identity)}))
+  }
+  if(url.pathname==='/api/hq/audit') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,'hq.audit.read',()=>({events:listHqAuditEvents(Number(url.searchParams.get('limit')??100))}))
+  }
+  if(url.pathname==='/api/ai/employees') {
+    if(req.method==='GET') return handleProtectedRead(req,res,['ai_employees.manage','ai.policies.read','ai.policies.manage'],()=>({employees:listAiEmployees()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'ai_employees.manage',(body,identity)=>({employee:createAiEmployee(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/ai/agent-policies') {
+    if(req.method==='GET') return handleProtectedRead(req,res,['ai.policies.read','ai.policies.manage'],()=>({policies:listAiAgentPolicies()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'ai.policies.manage',(body,identity)=>({policy:saveAiAgentPolicy(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/admin/users') {
+    if(req.method==='GET') return handleProtectedRead(req,res,'users.manage',()=>({users:listManagedUsers()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({user:createStaffAccount(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/admin/permissions') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,'roles.manage',()=>({permissions:listAssignablePermissions()}))
+  }
+  const adminDepartmentsMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/departments$/)
+  if(adminDepartmentsMatch) {
+    let id;try{id=decodeURIComponent(adminDepartmentsMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    if(req.method==='GET')return handleProtectedRead(req,res,'departments.manage_members',()=>listStaffDepartmentMemberships(id))
+    if(req.method==='PUT')return handleProtectedWrite(req,res,'departments.manage_members',(body,identity)=>updateStaffDepartmentMemberships(id,body,identity))
+    res.setHeader('Allow','GET, PUT');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const adminPermissionsMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/permissions$/)
+  if(adminPermissionsMatch) {
+    if(req.method!=='PUT'){res.setHeader('Allow','PUT');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(adminPermissionsMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    return handleProtectedWrite(req,res,'roles.manage',(body,identity)=>({user:updateStaffPermissions(id,body,identity)}))
+  }
+  const adminPasswordMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/password$/)
+  if(adminPasswordMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(adminPasswordMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({result:resetStaffPassword(id,body,identity)}))
+  }
+  const adminStatusMatch=url.pathname.match(/^\/api\/admin\/users\/([^/]+)\/status$/)
+  if(adminStatusMatch) {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(adminStatusMatch[1])}catch{return sendJson(res,400,{error:'Invalid staff account ID.'})}
+    return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({user:setStaffAccountStatus(id,body.status,body.reason,identity)}))
+  }
+
+  if(url.pathname==='/api/assistant/status') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,'assistant.use',()=>({providerStatus:getAssistantProviderStatus()}))
+  }
+  if(url.pathname==='/api/assistant/messages') {
+    if(req.method==='GET') return handleProtectedRead(req,res,'assistant.use',identity=>({messages:listAssistantMessages(identity),providerStatus:getAssistantProviderStatus()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'assistant.use',(body,identity)=>submitAssistantInstruction(body,identity),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+
+  const aiPolicyReviewMatch=url.pathname.match(/^\/api\/ai\/agent-policies\/([^/]+)\/review$/)
+  if(aiPolicyReviewMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(aiPolicyReviewMatch[1])}catch{return sendJson(res,400,{error:'Invalid AI policy ID.'})}
+    return handleProtectedWrite(req,res,'ai.policies.approve',(body,identity)=>({review:reviewAiAgentPolicy(id,body.decision,body.reason,identity)}))
+  }
+
+  if(url.pathname==='/api/interventions') {
+    if(req.method==='GET')return handleProtectedRead(req,res,'interventions.read',identity=>({interventions:listInterventions(url.searchParams.get('status')??'open',Number(url.searchParams.get('limit')??50),identity)}))
+    if(req.method==='POST')return handleProtectedWrite(req,res,'interventions.create',(body,identity)=>({intervention:createIntervention({...body,actor:{type:'human',id:identity.user.id},identity})}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const interventionAssigneesMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/assignees$/)
+  if(interventionAssigneesMatch) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(interventionAssigneesMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
+    return handleProtectedRead(req,res,'interventions.resolve',identity=>({assignees:listEligibleInterventionAssignees(id,identity)}))
+  }
+  const interventionAssignMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/assign$/)
+  if(interventionAssignMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(interventionAssignMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
+    return handleProtectedWrite(req,res,'interventions.resolve',(body,identity)=>({intervention:assignIntervention(id,body.assignedTo,{type:'human',id:identity.user.id},identity,body.reason)}))
+  }
+  const interventionCancelMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/cancel$/)
+  if(interventionCancelMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(interventionCancelMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
+    return handleProtectedWrite(req,res,'interventions.resolve',(body,identity)=>({intervention:cancelIntervention(id,body.reason,{type:'human',id:identity.user.id},identity)}))
+  }
+  const interventionResolveMatch=url.pathname.match(/^\/api\/interventions\/([^/]+)\/resolve$/)
+  if(interventionResolveMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(interventionResolveMatch[1])}catch{return sendJson(res,400,{error:'Invalid intervention ID.'})}
+    return handleProtectedWrite(req,res,'interventions.resolve',(body,identity)=>({intervention:resolveIntervention(id,body.resolutionNote,{type:'human',id:identity.user.id},identity)}))
+  }
+
+  if (url.pathname === '/api/tasks') {
+    if (req.method === 'GET') {
+      const rawLimit = url.searchParams.get('limit')
+      const limit = rawLimit === null ? undefined : Number(rawLimit)
+      return handleProtectedRead(req, res, 'tasks.read', (identity) => ({
+        tasks: listTasks({
+          status: url.searchParams.get('status') ?? undefined,
+          department: url.searchParams.get('department') ?? undefined,
+          assignedEmployee: url.searchParams.get('assignedEmployee') ?? undefined,
+          limit,
+        }, identity),
+      }))
+    }
+    if (req.method === 'POST') {
+      return handleProtectedWrite(req, res, ['tasks.create', 'tasks.create_all'], (body, identity) => ({
+        task: createTask({
+          ...body,
+          createdBy: identity.user.id,
+          actor: { type: 'human', id: identity.user.id },
+          identity,
+        }),
+      }), 201)
+    }
+    res.setHeader('Allow', 'GET, POST')
+    return sendJson(res, 405, { error: 'Method not allowed.' })
+  }
+
+  const taskAssigneesMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/assignees$/)
+  if(taskAssigneesMatch) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(taskAssigneesMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
+    return handleProtectedRead(req,res,'tasks.assign',identity=>({assignees:listEligibleTaskAssignees(id,identity)}))
+  }
+  const taskAssignmentMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/assignment$/)
+  if(taskAssignmentMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(taskAssignmentMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
+    return handleProtectedWrite(req,res,'tasks.assign',(body,identity)=>({task:assignTask(id,body,identity)}))
+  }
+
+  const taskStatusMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/status$/)
+  if (taskStatusMatch) {
+    if (req.method !== 'PATCH') {
+      res.setHeader('Allow', 'PATCH')
+      return sendJson(res, 405, { error: 'Method not allowed.' })
+    }
+    let taskId
+    try {
+      taskId = decodeURIComponent(taskStatusMatch[1])
+    } catch {
+      return sendJson(res, 400, { error: 'Invalid task ID.' })
+    }
+    return handleProtectedWrite(req, res, ['tasks.update_assigned', 'tasks.update_department', 'tasks.update_all'], (body, identity) => {
+      if (typeof body.status !== 'string') throw new TypeError('A task status is required.')
+      if (typeof body.reason !== 'string' || !body.reason.trim()) throw new TypeError('A reason is required for every task status change.')
+      const details=body.details??{}
+      if(!details||typeof details!=='object'||Array.isArray(details))throw new TypeError('Task event details must be an object.')
+      return {
+        task: transitionTask(
+          taskId,
+          body.status,
+          { type: 'human', id: identity.user.id },
+          identity,
+          { ...details, reason: body.reason },
+        ),
+      }
+    })
+  }
+
+  const taskMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)$/)
+  if (taskMatch) {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET')
+      return sendJson(res, 405, { error: 'Method not allowed.' })
+    }
+    let taskId
+    try {
+      taskId = decodeURIComponent(taskMatch[1])
+    } catch {
+      return sendJson(res, 400, { error: 'Invalid task ID.' })
+    }
+    return handleProtectedRead(req, res, 'tasks.read', (identity) => {
+      const task = getTask(taskId, identity)
+      return task ? { task } : null
+    })
   }
 
   if (url.pathname.startsWith('/api/auth/')) {

@@ -4,5 +4,5 @@ if (!Number.isInteger(configuredPort) || configuredPort < 1 || configuredPort > 
   throw new Error('PORT must be a valid integer between 1 and 65535.')
 }
 
-export const HOST = '127.0.0.1'
+export const HOST = (process.env.DREYPELLA_HOST || '127.0.0.1').trim() || '127.0.0.1'
 export const PORT = configuredPort

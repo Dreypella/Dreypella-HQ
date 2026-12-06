@@ -1,0 +1,76 @@
+name: Dreypella HQ CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dreypella-hq-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Lint
+        run: npm run lint
+      - name: Build frontend
+        run: npm run build
+      - name: Build production container
+        run: docker build --tag dreypella-hq:ci .
+      - name: Smoke test production container
+        run: |
+          set -e
+          docker run --detach --name dreypella-hq-smoke --publish 127.0.0.1:18787:8787 --volume dreypella-hq-smoke-backups:/backups -e DREYPELLA_BACKUP_DIR=/backups dreypella-hq:ci
+          trap 'docker rm --force dreypella-hq-smoke >/dev/null 2>&1 || true; docker volume rm dreypella-hq-smoke-backups >/dev/null 2>&1 || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18787/api/health >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          curl --fail --silent http://127.0.0.1:18787/api/health | grep -q '"status":"ok"'
+          curl --fail --silent --head http://127.0.0.1:18787/ | grep -qi 'content-type: text/html'
+          docker exec dreypella-hq-smoke id -u | grep -qx '10001'
+          docker exec dreypella-hq-smoke npm run backup:db
+          docker exec dreypella-hq-smoke node -e "if(!require('node:fs').readdirSync('/backups').some(name=>name.endsWith('.sqlite')))process.exit(1)"
+      - name: Run API integration tests
+        env:
+          DREYPELLA_RATE_LIMIT_MAX: 250
+        run: npm run test:api
+      - name: Verify private SQLite to PostgreSQL export
+        run: |
+          set -e
+          export_root="$(mktemp -d)"
+          trap 'rm -rf "$export_root"' EXIT
+          DREYPELLA_DATA_DIR="$export_root/data" DREYPELLA_EXPORT_DIR="$export_root/export" npm run export:postgres
+          node --input-type=module - "$export_root/export" <<'NODE'
+          import { readdir, readFile } from 'node:fs/promises'
+          import path from 'node:path'
+          const directory = process.argv[2]
+          const files = (await readdir(directory)).filter(name => name.endsWith('.json'))
+          if (files.length !== 1) throw new Error('Expected exactly one migration export.')
+          const snapshot = JSON.parse(await readFile(path.join(directory, files[0]), 'utf8'))
+          if (snapshot.format !== 'dreypella-hq-sqlite-export' || snapshot.formatVersion !== 1) throw new Error('Unexpected export format.')
+          if (snapshot.source.integrityCheck !== 'ok' || snapshot.source.foreignKeyViolations !== 0) throw new Error('Export integrity metadata is invalid.')
+          if (!Array.isArray(snapshot.tables) || snapshot.tables.length === 0) throw new Error('No database tables were exported.')
+          if (!Array.isArray(snapshot.schemaObjects)) throw new Error('Schema object metadata is missing.')
+          console.log(`Verified ${snapshot.tables.length} tables and ${snapshot.schemaObjects.length} schema objects.`)
+          NODE

@@ -1,6 +1,6 @@
 import { randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { getDatabase } from '../database/connection.js'
-import { verifyPassword } from './crypto.js'
+import { hashPassword, verifyPassword } from './crypto.js'
 import { createSession, revokeSession } from './session-service.js'
 
 const MAX_FAILED_LOGINS = 5
@@ -108,6 +108,29 @@ export function login(emailInput, password) {
     token: session.token,
     expiresAt: session.expiresAt
   }
+}
+
+export function changePassword(input,identity) {
+  const currentPassword=input?.currentPassword
+  const newPassword=input?.newPassword
+  if(typeof currentPassword!=='string'||currentPassword.length===0||currentPassword.length>256)throw new TypeError('Enter your current password.')
+  if(typeof newPassword!=='string'||newPassword.length<12||newPassword.length>256)throw new TypeError('Your new password must contain between 12 and 256 characters.')
+  if(currentPassword===newPassword)throw new TypeError('Your new password must be different from your current password.')
+  const db=getDatabase(),userId=identity?.user?.id
+  if(typeof userId!=='string'||!userId)throw new TypeError('Authenticated user identity is required.')
+  const user=db.prepare('SELECT * FROM users WHERE id=?').get(userId)
+  if(!user||!verifyPassword(currentPassword,user))throw new TypeError('Your current password is incorrect.')
+  const credentials=hashPassword(newPassword),now=new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.prepare("UPDATE users SET password_hash=?,password_salt=?,password_algorithm='scrypt',must_change_password=0,failed_login_count=0,locked_until=NULL,updated_at=? WHERE id=?")
+      .run(credentials.hash,credentials.salt,now,userId)
+    db.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND id<>?')
+      .run(now,userId,identity.sessionId)
+    recordSecurityEvent('human',userId,'password_changed','success')
+    db.exec('COMMIT')
+  } catch(error) { db.exec('ROLLBACK');throw error }
+  return {success:true,mustChangePassword:false}
 }
 
 export function logout(token) {
