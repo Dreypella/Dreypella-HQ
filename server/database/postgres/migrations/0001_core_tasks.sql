@@ -31,8 +31,7 @@ CREATE TABLE IF NOT EXISTS task_events (
   action TEXT NOT NULL,
   previous_status TEXT,
   new_status TEXT,
-  details_json JSONB NOT NULL DEFAULT '{}'::jsonb
-    CHECK (jsonb_typeof(details_json) = 'object'),
+  details_json JSONB NOT NULL DEFAULT '{}'::jsonb,
   occurred_at TIMESTAMPTZ NOT NULL
 );
 
