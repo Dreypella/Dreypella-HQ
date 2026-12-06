@@ -7,7 +7,6 @@ import { spawnSync } from 'node:child_process'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MIGRATIONS_DIR = path.join(ROOT, 'server', 'database', 'postgres', 'migrations')
 const LEDGER = 'hq_postgres_schema_migrations'
-const LOCK_KEY = '4452455950454c4c' // Stable application-specific advisory-lock key.
 
 function quoteSql(value) {
   return `'${String(value).replaceAll("'", "''")}'`
@@ -65,7 +64,7 @@ if (!parsed.searchParams.has('sslmode')) {
 }
 
 const statements = [
-  'SELECT pg_advisory_xact_lock(492054525950454c);',
+  'SELECT pg_advisory_xact_lock(4923073592570498124);',
   `CREATE TABLE IF NOT EXISTS ${LEDGER} (
     migration_name TEXT PRIMARY KEY,
     checksum_sha256 CHAR(64) NOT NULL,
