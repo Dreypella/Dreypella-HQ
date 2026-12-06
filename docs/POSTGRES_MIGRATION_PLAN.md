@@ -103,6 +103,11 @@ SQLite triggers must be replaced with PostgreSQL trigger functions and triggers,
 - Do not use a publishable/anon key as a PostgreSQL connection password.
 - If the free tier cannot safely support the required uptime, storage or recovery guarantees, pause deployment rather than silently incur charges.
 
-## Required operator inputs before remote database connection
+## Supabase target confirmation and remaining operator inputs
 
-The implementation can proceed locally without credentials. Before connecting to the actual target, the operator must confirm the intended Supabase project for Dreypella HQ and provide its server-side PostgreSQL connection details through a secure secret/configuration channel—not in a public repository, frontend setting or chat message. A Supabase project used by another Dreypella application must not be assumed to be the HQ database.
+- [x] Operator confirmed that the selected Supabase project is dedicated exclusively to Dreypella HQ.
+- [ ] Before any remote connection, configure the PostgreSQL connection string through a secure server-side secret/configuration channel. Do not send credentials in chat, commit them to the repository, or expose them through React/Vite environment variables.
+- [ ] Confirm the project's current Free-tier limits, region, connection settings and backup/recovery constraints in the Supabase dashboard before running migrations.
+- [ ] Run schema creation and validation against the dedicated project only after the migration scripts have passed local tests.
+
+The project confirmation authorizes preparation for this target; it does not authorize a production data import, deployment, or cutover.
