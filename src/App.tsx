@@ -431,7 +431,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
         </div>
 
         <nav>
-          {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office', 'Staff Dashboard', 'User Administration', 'Human Interventions'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : isGroupCeo ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.name !== 'Staff Dashboard') })) : navigation.map(group => ({ ...group, items: group.items.filter(item => {
+          {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office', 'Boardroom', 'AI Voice Studio', 'Technology Team', 'Trading Desk', 'Staff Dashboard', 'User Administration', 'Human Interventions'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : isGroupCeo ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.name !== 'Staff Dashboard') })) : navigation.map(group => ({ ...group, items: group.items.filter(item => {
             if (['CEO Dashboard','CEO Command Centre','Executive Office','Boardroom','AI Voice Studio','Technology Team','Trading Desk'].includes(item.name)) return false
             if (item.name === 'User Administration') return user.permissions.includes('users.manage')
             if (item.name === 'My Account') return true
