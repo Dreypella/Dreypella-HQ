@@ -17,7 +17,9 @@
     "export:postgres": "node scripts/export-sqlite-for-postgres.js",
     "postgres:migrations:list": "node scripts/migrate-postgres.js --list",
     "postgres:migrate": "node scripts/migrate-postgres.js",
-    "test:postgres-migration": "node --test tests/postgres-migration.test.js"
+    "test:postgres-migration": "node --test tests/postgres-migration.test.js",
+    "test:trading": "node --test tests/trading-risk-engine.test.js",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "react": "^19.3.1",
