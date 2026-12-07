@@ -12,7 +12,7 @@ type Broker = {
   capabilities: string[]
   integration_status: string
   official_url: string | null
-  automation_allowed: boolean
+  automationAllowed: boolean
   notes: string
 }
 type Connection = {
@@ -285,7 +285,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                     <button className="td-secondary" type="button" onClick={() => setConnection((previous) => ({ ...previous, provider: broker.provider_id }))}>Set up connection</button>
                   )}
                   {!canConnectDirectly && <span className="td-hint">{broker.integration_status === 'bridge_required' ? 'Secure terminal bridge integration required' : 'Connector is not yet available'}</span>}
-                  {broker.automation_allowed === false && <span className="td-hint">Automated execution is currently disabled pending due diligence.</span>}
+                  {broker.automationAllowed === false && <span className="td-hint">Automated execution is currently disabled pending due diligence.</span>}
                 </article>
               )
             })}
