@@ -403,7 +403,7 @@ export async function handleApiRequest(req, res, url) {
   if(tradingPolicyMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(tradingPolicyMatch[1])}catch{return sendJson(res,400,{error:'Invalid broker connection ID.'})}
-    return handleProtectedWrite(req,res,'trading.live.manage',(body,identity)=>({result:activateTradingPolicy(id,body.enabled===true,identity)}))
+    return handleProtectedWrite(req,res,['trading.risk.manage','trading.live.manage'],(body,identity)=>({result:activateTradingPolicy(id,body.enabled===true,identity)}))
   }
   if(url.pathname==='/api/trading/orders') {
     if(req.method==='GET') return handleProtectedRead(req,res,'trading.read',()=>({orders:listTradingOrders()}))
