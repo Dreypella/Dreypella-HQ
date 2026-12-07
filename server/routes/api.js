@@ -10,6 +10,7 @@ import {
 import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
 import { assignIntervention, cancelIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus } from '../services/workspace-service.js'
+import { listTradingConnections, createTradingConnection, verifyTradingConnection, saveTradingRiskPolicy, activateTradingPolicy, listTradingPolicies, listTradingOrders, createTradingOrder, reviewTradingOrder, executeTradingOrder, listTradingEvents } from '../services/trading-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
 const COOKIE_NAME = 'dreypella_hq_session'
@@ -380,6 +381,51 @@ export async function handleApiRequest(req, res, url) {
     return sendJson(res, 405, { error: "Method not allowed." });
   }
 
+
+
+  if(url.pathname==='/api/trading/connections') {
+    if(req.method==='GET') return handleProtectedRead(req,res,'trading.read',()=>({connections:listTradingConnections()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'trading.brokers.manage',async(body,identity)=>({connection:await createTradingConnection(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const tradingVerifyMatch=url.pathname.match(/^\\/api\\/trading\\/connections\\/([^/]+)\\/verify$/)
+  if(tradingVerifyMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(tradingVerifyMatch[1])}catch{return sendJson(res,400,{error:'Invalid broker connection ID.'})}
+    return handleProtectedWrite(req,res,'trading.brokers.manage',async(_body,identity)=>({connection:await verifyTradingConnection(id,identity)}))
+  }
+  if(url.pathname==='/api/trading/policies') {
+    if(req.method==='GET') return handleProtectedRead(req,res,'trading.read',()=>({policies:listTradingPolicies()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'trading.risk.manage',(body,identity)=>({policy:saveTradingRiskPolicy(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const tradingPolicyMatch=url.pathname.match(/^\\/api\\/trading\\/policies\\/([^/]+)\\/activation$/)
+  if(tradingPolicyMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(tradingPolicyMatch[1])}catch{return sendJson(res,400,{error:'Invalid broker connection ID.'})}
+    return handleProtectedWrite(req,res,'trading.live.manage',(body,identity)=>({result:activateTradingPolicy(id,body.enabled===true,identity)}))
+  }
+  if(url.pathname==='/api/trading/orders') {
+    if(req.method==='GET') return handleProtectedRead(req,res,'trading.read',()=>({orders:listTradingOrders()}))
+    if(req.method==='POST') return handleProtectedWrite(req,res,'trading.orders.create',(body,identity)=>({order:createTradingOrder(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const tradingReviewMatch=url.pathname.match(/^\\/api\\/trading\\/orders\\/([^/]+)\\/review$/)
+  if(tradingReviewMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(tradingReviewMatch[1])}catch{return sendJson(res,400,{error:'Invalid order ID.'})}
+    return handleProtectedWrite(req,res,'trading.orders.approve',(body,identity)=>({order:reviewTradingOrder(id,body.decision,body.reason,identity)}))
+  }
+  const tradingExecuteMatch=url.pathname.match(/^\\/api\\/trading\\/orders\\/([^/]+)\\/execute$/)
+  if(tradingExecuteMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(tradingExecuteMatch[1])}catch{return sendJson(res,400,{error:'Invalid order ID.'})}
+    return handleProtectedWrite(req,res,'trading.orders.create',async(_body,identity)=>({order:await executeTradingOrder(id,identity)}))
+  }
+  if(url.pathname==='/api/trading/events') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,'trading.read',()=>({events:listTradingEvents()}))
+  }
 
   const workspaceEventsMatch = url.pathname.match(/^\/api\/workspaces\/([a-z-]+)\/records\/([^/]+)\/events$/)
   if(workspaceEventsMatch) {
