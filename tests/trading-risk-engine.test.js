@@ -3,41 +3,47 @@ import assert from 'node:assert/strict'
 import { evaluateTradingRisk } from '../server/services/trading-risk-engine.js'
 
 const now = Date.parse('2026-12-08T00:00:00.000Z')
-const policy = { enabled: true, maxDailyLoss: 100, maxOpenPositions: 3 }
-const account = { equity: 1000, realisedDayPnl: -20, brokerTimestamp: new Date(now - 1000).toISOString() }
-const order = { notional: 100 }
+const policy = { enabled: true, maxDailyLoss: 100, maxOpenPositions: 3, maxOrderNotional: 500 }
+const account = {
+  equity: 1000, marginAvailable: 500, realisedDayPnl: -20, unrealisedDayPnl: -5,
+  brokerTimestamp: new Date(now - 1000).toISOString(), reconciliationStatus: 'matched',
+}
+const positions = []
+const order = { notional: 100, requiredMargin: 50 }
 
-test('allows an order only when account evidence and limits are healthy', () => {
-  assert.deepEqual(evaluateTradingRisk({ policy, account, positions: [], proposedOrder: order, now }), {
-    allowed: true, reasons: [],
-  })
+test('allows an order only when fresh reconciled evidence and all configured limits are healthy', () => {
+  assert.deepEqual(evaluateTradingRisk({ policy, account, positions, proposedOrder: order, now }), { allowed: true, reasons: [] })
 })
-
-test('blocks when account snapshot is missing or stale', () => {
-  assert.ok(evaluateTradingRisk({ policy, account: null, positions: [], proposedOrder: order, now }).reasons.includes('ACCOUNT_SNAPSHOT_MISSING'))
-  const stale = { ...account, brokerTimestamp: new Date(now - 61_000).toISOString() }
-  assert.ok(evaluateTradingRisk({ policy, account: stale, positions: [], proposedOrder: order, now }).reasons.includes('ACCOUNT_SNAPSHOT_STALE'))
+test('blocks missing, stale and future-dated account evidence', () => {
+  assert.ok(evaluateTradingRisk({ policy, account: null, positions, proposedOrder: order, now }).reasons.includes('ACCOUNT_SNAPSHOT_MISSING'))
+  for (const timestamp of [now - 61_000, now + 6_000]) {
+    assert.ok(evaluateTradingRisk({ policy, account: { ...account, brokerTimestamp: new Date(timestamp).toISOString() }, positions, proposedOrder: order, now }).reasons.includes('ACCOUNT_SNAPSHOT_STALE'))
+  }
 })
-
-test('blocks at the configured realised daily loss limit', () => {
-  const breached = { ...account, realisedDayPnl: -100 }
-  assert.ok(evaluateTradingRisk({ policy, account: breached, positions: [], proposedOrder: order, now }).reasons.includes('DAILY_LOSS_LIMIT_REACHED'))
+test('blocks on combined realised and floating daily loss', () => {
+  const breached = { ...account, realisedDayPnl: -70, unrealisedDayPnl: -30 }
+  assert.ok(evaluateTradingRisk({ policy, account: breached, positions, proposedOrder: order, now }).reasons.includes('DAILY_LOSS_LIMIT_REACHED'))
 })
-
-test('blocks when open-position capacity is exhausted', () => {
-  const positions = Array.from({ length: 3 }, (_, index) => ({
-    id: String(index), status: 'open', quantity: 1, markPrice: 10,
-  }))
-  assert.ok(evaluateTradingRisk({ policy, account, positions, proposedOrder: order, now }).reasons.includes('MAX_OPEN_POSITIONS_REACHED'))
+test('blocks when open-position capacity is exhausted or position evidence is malformed', () => {
+  const full = Array.from({ length: 3 }, () => ({ status: 'open', side: 'long', quantity: 1, markPrice: 10 }))
+  assert.ok(evaluateTradingRisk({ policy, account, positions: full, proposedOrder: order, now }).reasons.includes('MAX_OPEN_POSITIONS_REACHED'))
+  assert.ok(evaluateTradingRisk({ policy, account, positions: [{ status: 'open', side: 'unknown', quantity: 1, markPrice: 10 }], proposedOrder: order, now }).reasons.includes('POSITION_DATA_INVALID'))
 })
-
-test('blocks on active kill switch, invalid position data, and oversized notional', () => {
+test('blocks active kill switch, reconciliation mismatch, oversized orders and insufficient margin', () => {
   const result = evaluateTradingRisk({
-    policy, account, positions: [{ status: 'open', quantity: 1, markPrice: 0 }],
-    proposedOrder: { notional: 2000 }, activeHalt: { reason: 'manual stop' }, now,
+    policy, account: { ...account, reconciliationStatus: 'mismatch' },
+    positions: [{ status: 'discrepancy', side: 'long', quantity: 1, markPrice: 10 }],
+    proposedOrder: { notional: 600, requiredMargin: 600 }, activeHalt: { reason: 'manual stop' }, now,
   })
-  assert.equal(result.allowed, false)
-  assert.ok(result.reasons.includes('ACCOUNT_HALTED'))
-  assert.ok(result.reasons.includes('POSITION_DATA_INVALID'))
-  assert.ok(result.reasons.includes('INSUFFICIENT_EQUITY_FOR_NOTIONAL'))
+  for (const reason of ['ACCOUNT_HALTED','ACCOUNT_RECONCILIATION_MISMATCH','POSITION_RECONCILIATION_MISMATCH','MAX_ORDER_NOTIONAL_EXCEEDED','INSUFFICIENT_MARGIN']) {
+    assert.ok(result.reasons.includes(reason), reason)
+  }
+})
+test('fails closed when daily loss controls are not configured', () => {
+  const result = evaluateTradingRisk({ policy: { ...policy, maxDailyLoss: 0 }, account, positions, proposedOrder: order, now })
+  assert.ok(result.reasons.includes('DAILY_LOSS_LIMIT_NOT_CONFIGURED'))
+})
+test('fails closed when policy or position evidence is missing', () => {
+  assert.ok(evaluateTradingRisk({ policy: null, account, positions: null, proposedOrder: order, now }).reasons.includes('MANDATE_DISABLED'))
+  assert.ok(evaluateTradingRisk({ policy, account, positions: null, proposedOrder: order, now }).reasons.includes('POSITIONS_UNAVAILABLE'))
 })
