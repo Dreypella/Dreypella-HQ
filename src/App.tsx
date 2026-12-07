@@ -6,6 +6,7 @@ import AiWorkforceModule from './modules/AiWorkforceModule'
 import UserAdministrationModule from './modules/UserAdministrationModule'
 import InterventionsModule from './modules/InterventionsModule'
 import MyAccountModule from './modules/MyAccountModule'
+import StrategicWorkspacesModule from './modules/StrategicWorkspacesModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
@@ -43,9 +44,9 @@ const divisions = [
 ]
 
 const navigation = [
-  { group: 'HEADQUARTERS', items: [{ name: 'CEO Dashboard', icon: '▦' }, { name: 'Executive Office', icon: '♙' }, { name: 'AI Workforce', icon: '◉' }, { name: 'Departments', icon: '♧' }, { name: 'Business Divisions', icon: '▣' }] },
+  { group: 'HEADQUARTERS', items: [{ name: 'CEO Dashboard', icon: '▦' }, { name: 'Executive Office', icon: '♙' }, { name: 'Boardroom', icon: '♜' }, { name: 'AI Voice Studio', icon: '◉' }, { name: 'AI Workforce', icon: '◉' }, { name: 'Technology Team', icon: '⌘' }, { name: 'Departments', icon: '♧' }, { name: 'Business Divisions', icon: '▣' }] },
   { group: 'MANAGEMENT', items: [{ name: 'Tasks & Projects', icon: '☷' }, { name: 'Human Interventions', icon: '⚑' }, { name: 'Approvals', icon: '✓' }, { name: 'Finance', icon: '₦' }, { name: 'Sales & CRM', icon: '↗' }, { name: 'Marketing', icon: '◈' }, { name: 'Human Resources', icon: '♙' }, { name: 'Operations', icon: '⚙' }, { name: 'Customer Relations', icon: '♡' }, { name: 'Notifications', icon: '♧' }] },
-  { group: 'INTELLIGENCE', items: [{ name: 'CEO Command Centre', icon: '✳' }, { name: 'Research Centre', icon: '⌕' }, { name: 'Company Reports', icon: '▤' }, { name: 'Company Memory', icon: '◷' }, { name: 'Investment Intelligence', icon: '₦' }, { name: 'Legal & Compliance', icon: '⚖' }, { name: 'Audit & Governance', icon: '⌑' }] },
+  { group: 'INTELLIGENCE', items: [{ name: 'CEO Command Centre', icon: '✳' }, { name: 'Research Centre', icon: '⌕' }, { name: 'Company Reports', icon: '▤' }, { name: 'Company Memory', icon: '◷' }, { name: 'Investment Intelligence', icon: '₦' }, { name: 'Trading Desk', icon: '⇄' }, { name: 'Legal & Compliance', icon: '⚖' }, { name: 'Audit & Governance', icon: '⌑' }] },
   { group: 'MY WORK', items: [{ name: 'Staff Dashboard', icon: '▦' }] },
   { group: 'ADMINISTRATION', items: [{ name: 'User Administration', icon: '♙' }] },
   { group: 'ACCOUNT', items: [{ name: 'My Account', icon: '◎' }] },
@@ -431,12 +432,16 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
 
         <nav>
           {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office', 'Staff Dashboard', 'User Administration', 'Human Interventions'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : isGroupCeo ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.name !== 'Staff Dashboard') })) : navigation.map(group => ({ ...group, items: group.items.filter(item => {
-            if (['CEO Dashboard','CEO Command Centre','Executive Office'].includes(item.name)) return false
+            if (['CEO Dashboard','CEO Command Centre','Executive Office','Boardroom','AI Voice Studio','Technology Team','Trading Desk'].includes(item.name)) return false
             if (item.name === 'User Administration') return user.permissions.includes('users.manage')
             if (item.name === 'My Account') return true
             if (item.name === 'Staff Dashboard') return true
             const access:Record<string,string[]> = {
               'AI Workforce':['ai_employees.manage','ai.policies.read','ai.policies.manage'],
+              'Technology Team':['workspace.projects.read','workspace.projects.create','workspace.projects.manage'],
+              'Boardroom':['workspace.executive-office.read','workspace.executive-office.create','workspace.executive-office.manage'],
+              'AI Voice Studio':['workspace.executive-office.read','workspace.executive-office.create','workspace.executive-office.manage'],
+              'Trading Desk':['workspace.investment.read','workspace.investment.create','workspace.investment.manage'],
               'Departments':['departments.read','workforce.read','workforce.positions.approve','workforce.structure.manage'],
               'Business Divisions':['workforce.read','workforce.structure.manage','workspace.business-divisions.read','workspace.business-divisions.manage'],
               'Tasks & Projects':['tasks.read','workspace.projects.read','workspace.projects.manage'],
@@ -670,6 +675,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           )}
 
           {active === 'AI Workforce' && <AiWorkforceModule user={user} />}
+          {(['Technology Team','Trading Desk','Boardroom','AI Voice Studio'] as const).includes(active as 'Technology Team'|'Trading Desk'|'Boardroom'|'AI Voice Studio') && <StrategicWorkspacesModule active={active as 'Technology Team'|'Trading Desk'|'Boardroom'|'AI Voice Studio'} user={user} />}
           {active === 'User Administration' && user.permissions.includes('users.manage') && <UserAdministrationModule />}
           {active === 'Human Interventions' && <InterventionsModule user={user} />}
           {active === 'My Account' && <MyAccountModule user={user} />}
