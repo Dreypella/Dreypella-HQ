@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AuthenticatedUser } from '../auth/types'
 import './TradingDeskModule.css'
-import './TradingDeskModule.css'
 
 type Connection={id:string;provider:string;environment:string;displayName:string;externalAccountId:string;accountCurrency:string;accountType:string;status:string;lastVerifiedAt:string|null}
 type Policy={id:string;broker_connection_id:string;broker_name:string;provider:string;mode:string;enabled:boolean;autoExecuteAi:boolean;max_order_notional:number;max_daily_loss:number;max_open_positions:number;risk_per_trade_percent:number;allowedMarkets:string[];allowedSymbols:string[];approved_by:string|null}
