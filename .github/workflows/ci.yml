@@ -55,6 +55,8 @@ jobs:
         env:
           DREYPELLA_RATE_LIMIT_MAX: 250
         run: npm run test:api
+      - name: Run trading risk, execution and fundamentals safety tests
+        run: npm run test:trading
       - name: Verify private SQLite to PostgreSQL export
         run: |
           set -e
