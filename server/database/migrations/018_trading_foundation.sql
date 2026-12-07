@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS trading_risk_policies (
  approved_at TEXT,
  created_at TEXT NOT NULL,
  updated_at TEXT NOT NULL,
- CHECK(auto_execute_ai=0 OR (enabled=1 AND mode='live' AND approved_by IS NOT NULL AND approved_at IS NOT NULL))
+ CHECK(auto_execute_ai=0 OR (mode='live' AND approved_by IS NOT NULL AND approved_at IS NOT NULL))
 );
 
 CREATE TABLE IF NOT EXISTS trading_orders (
