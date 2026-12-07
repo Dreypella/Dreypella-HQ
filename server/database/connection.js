@@ -29,16 +29,29 @@ function runMigrations(connection) {
     if (exists) continue
 
     const migration = readFileSync(path.join(migrationsDirectory, filename), 'utf8')
+    // Migration 019 rebuilds a referenced parent table to widen its provider CHECK constraint.
+    // SQLite cannot defer DROP TABLE's implicit FK actions, so disable enforcement before
+    // opening the transaction, then explicitly validate every FK before committing.
+    const rebuildsReferencedTradingTable = filename === '019_multi_broker_catalog.sql'
+    if (rebuildsReferencedTradingTable) connection.exec('PRAGMA foreign_keys = OFF')
     connection.exec('BEGIN IMMEDIATE')
     try {
       connection.exec(migration)
+      if (rebuildsReferencedTradingTable) {
+        const violations = connection.prepare('PRAGMA foreign_key_check').all()
+        if (violations.length) {
+          throw new Error(`Migration ${filename} produced ${violations.length} foreign-key violation(s).`)
+        }
+      }
       connection.prepare(
         'INSERT INTO schema_migrations (filename, applied_at) VALUES (?, ?)'
       ).run(filename, new Date().toISOString())
       connection.exec('COMMIT')
+      if (rebuildsReferencedTradingTable) connection.exec('PRAGMA foreign_keys = ON')
       console.log(`Applied database migration: ${filename}`)
     } catch (error) {
       connection.exec('ROLLBACK')
+      if (rebuildsReferencedTradingTable) connection.exec('PRAGMA foreign_keys = ON')
       throw error
     }
   }
