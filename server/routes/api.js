@@ -388,7 +388,7 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='POST') return handleProtectedWrite(req,res,'trading.brokers.manage',async(body,identity)=>({connection:await createTradingConnection(body,identity)}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
-  const tradingVerifyMatch=url.pathname.match(/^\\/api\\/trading\\/connections\\/([^/]+)\\/verify$/)
+  const tradingVerifyMatch=url.pathname.match(/^\/api\/trading\/connections\/([^/]+)\/verify$/)
   if(tradingVerifyMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(tradingVerifyMatch[1])}catch{return sendJson(res,400,{error:'Invalid broker connection ID.'})}
@@ -399,7 +399,7 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='POST') return handleProtectedWrite(req,res,'trading.risk.manage',(body,identity)=>({policy:saveTradingRiskPolicy(body,identity)}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
-  const tradingPolicyMatch=url.pathname.match(/^\\/api\\/trading\\/policies\\/([^/]+)\\/activation$/)
+  const tradingPolicyMatch=url.pathname.match(/^\/api\/trading\/policies\/([^/]+)\/activation$/)
   if(tradingPolicyMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(tradingPolicyMatch[1])}catch{return sendJson(res,400,{error:'Invalid broker connection ID.'})}
@@ -410,13 +410,13 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='POST') return handleProtectedWrite(req,res,'trading.orders.create',(body,identity)=>({order:createTradingOrder(body,identity)}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
-  const tradingReviewMatch=url.pathname.match(/^\\/api\\/trading\\/orders\\/([^/]+)\\/review$/)
+  const tradingReviewMatch=url.pathname.match(/^\/api\/trading\/orders\/([^/]+)\/review$/)
   if(tradingReviewMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(tradingReviewMatch[1])}catch{return sendJson(res,400,{error:'Invalid order ID.'})}
     return handleProtectedWrite(req,res,'trading.orders.approve',(body,identity)=>({order:reviewTradingOrder(id,body.decision,body.reason,identity)}))
   }
-  const tradingExecuteMatch=url.pathname.match(/^\\/api\\/trading\\/orders\\/([^/]+)\\/execute$/)
+  const tradingExecuteMatch=url.pathname.match(/^\/api\/trading\/orders\/([^/]+)\/execute$/)
   if(tradingExecuteMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(tradingExecuteMatch[1])}catch{return sendJson(res,400,{error:'Invalid order ID.'})}
