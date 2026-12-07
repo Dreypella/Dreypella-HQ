@@ -3,53 +3,441 @@ import type { FormEvent } from 'react'
 import type { AuthenticatedUser } from '../auth/types'
 import './TradingDeskModule.css'
 
-type Broker={provider_id:string;display_name:string;connection_method:string;supportedMarkets:string[];accountTypes:string[];capabilities:string[];integration_status:string;official_url:string|null;automation_allowed:boolean;notes:string}\ntype Connection={id:string;provider:string;environment:string;displayName:string;externalAccountId:string;accountCurrency:string;accountType:string;status:string;lastVerifiedAt:string|null}
-type Policy={id:string;broker_connection_id:string;broker_name:string;provider:string;mode:string;enabled:boolean;autoExecuteAi:boolean;max_order_notional:number;max_daily_loss:number;max_open_positions:number;risk_per_trade_percent:number;allowedMarkets:string[];allowedSymbols:string[];approved_by:string|null}
-type Order={id:string;broker_connection_id:string;symbol:string;market:string;side:string;quantity:number;estimated_entry:number;estimated_notional:number;currency:string;mode:string;status:string;requested_reason:string;created_at:string}
-type Event={id:string;event_type:string;actor_type:string;occurred_at:string;details_json:string;order_id:string|null}
-type Data={connections:Connection[];policies:Policy[];orders:Order[];events:Event[]}
-async function api<T>(url:string,init?:RequestInit):Promise<T>{const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json',...(init?.headers||{})},...init});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data as T}
-const blankConnection={provider:'oanda',environment:'paper',displayName:'',externalAccountId:'',accountCurrency:'USD',accountType:'standard',accessToken:'',apiKey:'',apiSecret:''}
-const blankPolicy={connectionId:'',mode:'paper',riskPerTradePercent:'0.5',maxOrderNotional:'2000',maxDailyLoss:'1000',maxOpenPositions:'2',allowedMarkets:['forex','metals'],allowedSymbols:'XAU_USD, EUR_USD',autoExecuteAi:false}
-const blankOrder={connectionId:'',market:'metals',symbol:'XAU_USD',side:'buy',quantity:'1',orderType:'market',estimatedEntry:'',limitPrice:'',stopLoss:'',takeProfit:'',reason:''}
-export default function TradingDeskModule({user}:{user:AuthenticatedUser}){
- const [brokers,setBrokers]=useState<Broker[]>([]),[data,setData]=useState<Data>({connections:[],policies:[],orders:[],events:[]}),[loading,setLoading]=useState(true),[busy,setBusy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('')
- const [connection,setConnection]=useState(blankConnection),[policy,setPolicy]=useState(blankPolicy),[order,setOrder]=useState(blankOrder)
- const canRead=user.permissions.includes('trading.read'),canConnect=user.permissions.includes('trading.brokers.manage'),canPolicy=user.permissions.includes('trading.risk.manage'),canCreate=user.permissions.includes('trading.orders.create'),canApprove=user.permissions.includes('trading.orders.approve'),canManageLive=user.permissions.includes('trading.live.manage'),isCeo=user.roles.includes('Group CEO')
- const refresh=useCallback(async()=>{if(!canRead)return;const [catalog,a,b,c,d]=await Promise.all([api<{brokers:Broker[]}>('/api/trading/brokers'),api<{connections:Connection[]}>('/api/trading/connections'),api<{policies:Policy[]}>('/api/trading/policies'),api<{orders:Order[]}>('/api/trading/orders'),api<{events:Event[]}>('/api/trading/events')]);setBrokers(catalog.brokers);setData({connections:a.connections,policies:b.policies,orders:c.orders,events:d.events})},[canRead])
- useEffect(()=>{let active=true;setLoading(true);refresh().catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[refresh])
- const selectedConnection=useMemo(()=>data.connections.find(x=>x.id===policy.connectionId),[data.connections,policy.connectionId])
- const activePolicies=data.policies.filter(p=>p.enabled)
- async function run(key:string,fn:()=>Promise<unknown>,message:string){setBusy(key);setError('');setNotice('');try{await fn();await refresh();setNotice(message)}catch(e){setError(e instanceof Error?e.message:'Operation failed.')}finally{setBusy('')}}
- function updateConnection(k:string,v:string){setConnection(p=>({...p,[k]:v}))}
- async function saveConnection(e:FormEvent){e.preventDefault();await run('connection',async()=>{await api('/api/trading/connections',{method:'POST',body:JSON.stringify({...connection,confirmLiveConnection:connection.environment==='live'})});setConnection(blankConnection)},'Broker connection saved. Verify it before creating a policy.')}
- async function verifyConnection(id:string){await run('verify:'+id,()=>api('/api/trading/connections/'+encodeURIComponent(id)+'/verify',{method:'POST',body:'{}'}),'Broker account verification completed.')}
- async function savePolicy(e:FormEvent){e.preventDefault();await run('policy',async()=>{await api('/api/trading/policies',{method:'POST',body:JSON.stringify({...policy,riskPerTradePercent:Number(policy.riskPerTradePercent),maxOrderNotional:Number(policy.maxOrderNotional),maxDailyLoss:Number(policy.maxDailyLoss),maxOpenPositions:Number(policy.maxOpenPositions),allowedSymbols:policy.allowedSymbols.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean)})});setPolicy(blankPolicy)},'Risk policy saved disabled. A mandate must be deliberately activated.')}
- async function togglePolicy(p:Policy,enabled:boolean){await run('activation:'+p.broker_connection_id,()=>api('/api/trading/policies/'+encodeURIComponent(p.broker_connection_id)+'/activation',{method:'POST',body:JSON.stringify({enabled})}),enabled?'Trading mandate activation requested.':'Trading kill switch applied.')}
- async function createOrder(e:FormEvent){e.preventDefault();await run('order',()=>api('/api/trading/orders',{method:'POST',body:JSON.stringify({...order,quantity:Number(order.quantity),estimatedEntry:Number(order.estimatedEntry),limitPrice:order.limitPrice?Number(order.limitPrice):undefined,stopLoss:Number(order.stopLoss),takeProfit:order.takeProfit?Number(order.takeProfit):undefined,idempotencyKey:crypto.randomUUID()})}), 'Trade proposal saved. Live orders remain blocked from transmission.')}
- async function review(id:string,decision:'approved'|'rejected'){const reason=window.prompt('Enter the reason for this decision:');if(!reason?.trim())return;await run('review:'+id,()=>api('/api/trading/orders/'+encodeURIComponent(id)+'/review',{method:'POST',body:JSON.stringify({decision,reason})}),'Trade decision recorded.')}
- 
- if(!canRead)return <section className="trading-desk"><h1>Trading Desk</h1><p className="td-alert">Your account does not have permission to view trading operations.</p></section>
- return <section className="trading-desk">
-  <header className="td-header"><div><span>FINANCE · INVESTMENT & TRADING</span><h1>Trading Desk</h1><p>Manage broker connections, risk mandates, trade proposals and audit history across stocks, metals, forex and crypto.</p></div><span className="td-mode">LIVE TRANSMISSION LOCKED</span></header>
-  {error&&<div className="td-alert" role="alert">{error}</div>}{notice&&<div className="td-notice" role="status">{notice}</div>}
-  <div className="td-metrics"><article><b>{data.connections.length}</b><span>Broker connections</span></article><article><b>{activePolicies.length}</b><span>Active mandates</span></article><article><b>{data.orders.length}</b><span>Trade proposals</span></article><article><b>{data.orders.filter(x=>x.mode==='live'&&x.status==='pending_approval').length}</b><span>Awaiting CEO review</span></article></div>
-  <div className="td-warning"><strong>Live trading safety boundary</strong><p>Live order transmission is deliberately disabled. The platform still needs verified account equity, realised and unrealised P&amp;L, open-position reconciliation, instrument precision, partial-fill handling, broker order-state reconciliation and tested kill-switch behaviour. No trade is guaranteed to be profitable. AI live execution must not be enabled before these safeguards pass independent tests.</p></div>
-  {loading?<p className="td-muted">Loading trading operations…</p>:null}
-  <div className="td-grid">
-   <section className="td-panel"><div className="td-panel-head"><div><h2>Broker directory</h2><p>Choose from direct API, MetaTrader bridge and manual broker connections. Availability depends on broker eligibility and verified permissions.</p></div></div><div className="td-broker-catalog">{brokers.map(b=><article key={b.provider_id}><div className="td-broker-top"><strong>{b.display_name}</strong><span className={'td-pill '+b.integration_status}>{b.integration_status.replaceAll('_',' ')}</span></div><small>`{b.connection_method.replaceAll('_',' ')} · {b.supportedMarkets.join(', ')||'Provider markets pending verification'}`</small><p>{b.notes}</p>{b.official_url&&<a href={b.official_url} target="_blank" rel="noreferrer">Official broker website</a>}{b.provider_id==='oanda'||b.provider_id==='alpaca'?<button className="td-secondary" type="button" onClick={()=>setConnection(p=>({...p,provider:b.provider_id}))}>Connect broker</button>:<button className="td-secondary" type="button" onClick={()=>setConnection(p=>({...p,provider:b.provider_id}))}>Register account reference</button>}</article>)}</div><div className="td-panel-head"><div><h2>Registered accounts</h2><p>Native credential entry is currently enabled for Alpaca and OANDA only. Other brokers require an approved bridge or manual setup.</p></div></div>${canConnect&&<form className="td-form" onSubmit={saveConnection}><label>Broker<select value={connection.provider} onChange={e=>updateConnection('provider',e.target.value)}><option value="oanda">OANDA</option><option value="alpaca">Alpaca</option></select></label><label>Environment<select value={connection.environment} onChange={e=>updateConnection('environment',e.target.value)}><option value="paper">Paper / Practice</option><option value="live">Live account (connection only)</option></select></label><label>Connection name<input required maxLength={120} value={connection.displayName} onChange={e=>updateConnection('displayName',e.target.value)} placeholder="My practice account"/></label><label>Broker account ID<input required value={connection.externalAccountId} onChange={e=>updateConnection('externalAccountId',e.target.value)} /></label><label>Account currency<input required maxLength={3} value={connection.accountCurrency} onChange={e=>updateConnection('accountCurrency',e.target.value.toUpperCase())} /></label><label>Account type<select value={connection.accountType} onChange={e=>updateConnection('accountType',e.target.value)}><option value="standard">Standard</option><option value="cent">Cent (only if broker confirms)</option><option value="cash">Cash</option><option value="margin">Margin</option><option value="paper">Paper</option></select></label>{connection.provider==='oanda'?<label className="td-wide">OANDA access token<input type="password" autoComplete="off" required value={connection.accessToken} onChange={e=>updateConnection('accessToken',e.target.value)} /></label>:<><label>Alpaca API key<input type="password" autoComplete="off" required value={connection.apiKey} onChange={e=>updateConnection('apiKey',e.target.value)} /></label><label>Alpaca API secret<input type="password" autoComplete="off" required value={connection.apiSecret} onChange={e=>updateConnection('apiSecret',e.target.value)} /></label></>}<p className="td-wide td-hint">Credentials are encrypted by the server. Only the configured broker adapter can access them. Account eligibility, supported markets and minimum order sizes vary by country and provider.</p><button disabled={busy==='connection'}>{busy==='connection'?'Saving…':'Save broker connection'}</button></form>}${data.connections.map(c=><article className="td-account-row" key={c.id}><div><strong>{c.displayName}</strong><small>{c.provider.toUpperCase()} · {c.environment} · {c.accountCurrency} · {c.accountType}</small></div><span className={'td-pill '+c.status}>{c.status.replaceAll('_',' ')}</span>{canConnect&&<button className="td-secondary" disabled={busy==='verify:'+c.id} onClick={()=>verifyConnection(c.id)}>Verify account</button>}</article>)}${!data.connections.length&&<p className="td-muted">No broker accounts registered.</p>}</section>}
-    <div className="td-list">{data.connections.map(c=><article key={c.id}><div><strong>{c.displayName}</strong><small>{c.provider.toUpperCase()} · {c.environment} · {c.accountCurrency} · {c.accountType}</small></div><span className={'td-pill '+c.status}>{c.status.replaceAll('_',' ')}</span>{canConnect&&<button className="td-secondary" disabled={busy==='verify:'+c.id} onClick={()=>verifyConnection(c.id)}>Verify account</button>}</article>)}{!data.connections.length&&<p className="td-muted">No broker connections registered.</p>}</div>
-   </section>
-   <section className="td-panel"><div className="td-panel-head"><div><h2>Risk mandates</h2><p>Every account has its own explicit, disabled-by-default limits.</p></div></div>
-    {canPolicy&&<form className="td-form" onSubmit={savePolicy}><label className="td-wide">Verified broker account<select required value={policy.connectionId} onChange={e=>setPolicy(p=>({...p,connectionId:e.target.value,mode:data.connections.find(c=>c.id===e.target.value)?.environment||'paper'}))}><option value="">Choose account</option>{data.connections.filter(c=>c.status==='verified').map(c=><option key={c.id} value={c.id}>{c.displayName} · {c.environment}</option>)}</select></label><label>Mode<select value={policy.mode} onChange={e=>setPolicy(p=>({...p,mode:e.target.value}))}><option value="paper">Paper</option><option value="live">Live (approval required)</option></select></label><label>Risk per trade (%)<input type="number" min="0.01" max="2" step="0.01" required value={policy.riskPerTradePercent} onChange={e=>setPolicy(p=>({...p,riskPerTradePercent:e.target.value}))}/></label><label>Maximum order notional<input type="number" min="1" required value={policy.maxOrderNotional} onChange={e=>setPolicy(p=>({...p,maxOrderNotional:e.target.value}))}/></label><label>Maximum daily loss<input type="number" min="1" required value={policy.maxDailyLoss} onChange={e=>setPolicy(p=>({...p,maxDailyLoss:e.target.value}))}/></label><label>Maximum open positions<input type="number" min="1" max="100" required value={policy.maxOpenPositions} onChange={e=>setPolicy(p=>({...p,maxOpenPositions:e.target.value}))}/></label><label className="td-wide">Allowed markets<div className="td-checks">{['stocks','metals','forex','crypto'].map(m=><label key={m}><input type="checkbox" checked={policy.allowedMarkets.includes(m)} onChange={e=>setPolicy(p=>({...p,allowedMarkets:e.target.checked?[...p.allowedMarkets,m]:p.allowedMarkets.filter(x=>x!==m)}))}/>{m}</label>)}</div></label><label className="td-wide">Allowed symbols (comma separated)<input value={policy.allowedSymbols} onChange={e=>setPolicy(p=>({...p,allowedSymbols:e.target.value}))} placeholder="XAU_USD, EUR_USD"/></label>{policy.mode==='live'&&<p className="td-wide td-hint">Live mandates require Group CEO approval and remain non-executable until the remaining safety work is complete.</p>}{isCeo&&policy.mode==='live'&&<label className="td-wide td-check"><input type="checkbox" checked={policy.autoExecuteAi} onChange={e=>setPolicy(p=>({...p,autoExecuteAi:e.target.checked}))}/> Authorise AI live-order proposals under this mandate (transmission remains locked)</label>}<button disabled={busy==='policy'||!selectedConnection||selectedConnection.environment!==policy.mode}>{busy==='policy'?'Saving…':'Save disabled risk mandate'}</button></form>}
-    <div className="td-list">{data.policies.map(p=><article key={p.id}><div><strong>{p.broker_name}</strong><small>{p.mode} · {p.risk_per_trade_percent}% risk · max {p.max_order_notional} {p.autoExecuteAi?'· AI mandate':''}</small></div><span className={'td-pill '+(p.enabled?'verified':'disabled')}>{p.enabled?'active':'disabled'}</span>{canManageLive&&<button className="td-secondary" onClick={()=>togglePolicy(p,!p.enabled)}>{p.enabled?'Kill switch':'Activate'}</button>}</article>)}{!data.policies.length&&<p className="td-muted">No risk mandates saved.</p>}</div>
-   </section>
-  </div>
-  <section className="td-panel"><div className="td-panel-head"><div><h2>Trade proposal</h2><p>Record a paper-market proposal or a live proposal for CEO review. Broker submission is currently locked for all environments.</p></div></div>
-   {canCreate&&<form className="td-form" onSubmit={createOrder}><label className="td-wide">Account<select required value={order.connectionId} onChange={e=>setOrder(p=>({...p,connectionId:e.target.value,market:p.market,symbol:p.market==='metals'?'XAU_USD':p.symbol}))}><option value="">Choose a verified account with an active mandate</option>{data.connections.filter(c=>c.status==='verified'&&activePolicies.some(p=>p.broker_connection_id===c.id)).map(c=><option key={c.id} value={c.id}>{c.displayName} · {c.environment}</option>)}</select></label><label>Market<select value={order.market} onChange={e=>setOrder(p=>({...p,market:e.target.value,symbol:e.target.value==='metals'?'XAU_USD':e.target.value==='forex'?'EUR_USD':e.target.value==='crypto'?'BTC/USD':''}))}><option value="stocks">Stocks</option><option value="metals">Metals</option><option value="forex">Forex</option><option value="crypto">Crypto</option></select></label><label>Instrument<input required value={order.symbol} onChange={e=>setOrder(p=>({...p,symbol:e.target.value.toUpperCase()}))}/></label><label>Side<select value={order.side} onChange={e=>setOrder(p=>({...p,side:e.target.value}))}><option value="buy">Buy</option><option value="sell">Sell</option></select></label><label>Quantity<input required type="number" min="0.000001" step="any" value={order.quantity} onChange={e=>setOrder(p=>({...p,quantity:e.target.value}))}/></label><label>Order type<select value={order.orderType} onChange={e=>setOrder(p=>({...p,orderType:e.target.value}))}><option value="market">Market</option><option value="limit">Limit</option></select></label><label>Estimated entry<input required type="number" min="0.000001" step="any" value={order.estimatedEntry} onChange={e=>setOrder(p=>({...p,estimatedEntry:e.target.value}))}/></label>{order.orderType==='limit'&&<label>Limit price<input required type="number" min="0.000001" step="any" value={order.limitPrice} onChange={e=>setOrder(p=>({...p,limitPrice:e.target.value}))}/></label>}<label>Stop loss<input required type="number" min="0.000001" step="any" value={order.stopLoss} onChange={e=>setOrder(p=>({...p,stopLoss:e.target.value}))}/></label><label>Take profit (optional)<input type="number" min="0.000001" step="any" value={order.takeProfit} onChange={e=>setOrder(p=>({...p,takeProfit:e.target.value}))}/></label><label className="td-wide">Trade rationale<textarea required minLength={3} maxLength={1000} value={order.reason} onChange={e=>setOrder(p=>({...p,reason:e.target.value}))}/></label><button disabled={busy==='order'}>{busy==='order'?'Submitting…':'Save trade proposal'}</button></form>}
-  </section>
-  <div className="td-grid"><section className="td-panel"><h2>Orders & approvals</h2><div className="td-list">{data.orders.map(o=><article key={o.id}><div><strong>{o.symbol} · {o.side.toUpperCase()}</strong><small>{o.quantity} units · {o.estimated_notional} {o.currency} · {o.mode} · {o.status.replaceAll('_',' ')}</small></div>{o.mode==='live'&&o.status==='pending_approval'&&canApprove&&<><button className="td-secondary" onClick={()=>review(o.id,'approved')}>Approve</button><button className="td-danger" onClick={()=>review(o.id,'rejected')}>Reject</button></>}{o.status==='approved'&&<span className="td-pill disabled">Submission locked</span>}</article>)}{!data.orders.length&&<p className="td-muted">No trade proposals yet.</p>}</div></section>
-   <section className="td-panel"><h2>Trading audit</h2><div className="td-list">{data.events.slice(0,30).map(e=><article key={e.id}><div><strong>{e.event_type.replaceAll('_',' ')}</strong><small>{e.actor_type} · {new Date(e.occurred_at).toLocaleString()}</small></div></article>)}{!data.events.length&&<p className="td-muted">No trading events recorded.</p>}</div></section></div>
-  <p className="td-footer">Trading access is permission-controlled. Broker support, account eligibility, currency conversion, minimum deposits, order sizes and fees must be verified with each provider. A displayed proposal is not a broker-confirmed order.</p>
- </section>
+type Broker = {
+  provider_id: string
+  display_name: string
+  connection_method: string
+  supportedMarkets: string[]
+  accountTypes: string[]
+  capabilities: string[]
+  integration_status: string
+  official_url: string | null
+  automation_allowed: boolean
+  notes: string
+}
+type Connection = {
+  id: string
+  provider: string
+  environment: string
+  displayName: string
+  externalAccountId: string
+  accountCurrency: string
+  accountType: string
+  status: string
+  lastVerifiedAt: string | null
+}
+type Policy = {
+  id: string
+  broker_connection_id: string
+  broker_name: string
+  provider: string
+  mode: string
+  enabled: boolean
+  autoExecuteAi: boolean
+  max_order_notional: number
+  max_daily_loss: number
+  max_open_positions: number
+  risk_per_trade_percent: number
+  allowedMarkets: string[]
+  allowedSymbols: string[]
+  approved_by: string | null
+}
+type Order = {
+  id: string
+  broker_connection_id: string
+  symbol: string
+  market: string
+  side: string
+  quantity: number
+  estimated_entry: number
+  estimated_notional: number
+  currency: string
+  mode: string
+  status: string
+  requested_reason: string
+  created_at: string
+}
+type Event = {
+  id: string
+  event_type: string
+  actor_type: string
+  occurred_at: string
+  details_json: string
+  order_id: string | null
+}
+type Data = { connections: Connection[]; policies: Policy[]; orders: Order[]; events: Event[] }
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    ...init,
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error || 'The request could not be completed.')
+  return data as T
+}
+
+const blankConnection = {
+  provider: 'oanda', environment: 'paper', displayName: '', externalAccountId: '',
+  accountCurrency: 'USD', accountType: 'standard', accessToken: '', apiKey: '', apiSecret: '',
+}
+const blankPolicy = {
+  connectionId: '', mode: 'paper', riskPerTradePercent: '0.5', maxOrderNotional: '2000',
+  maxDailyLoss: '1000', maxOpenPositions: '2', allowedMarkets: ['forex', 'metals'],
+  allowedSymbols: 'XAU_USD, EUR_USD', autoExecuteAi: false,
+}
+const blankOrder = {
+  connectionId: '', market: 'metals', symbol: 'XAU_USD', side: 'buy', quantity: '1',
+  orderType: 'market', estimatedEntry: '', limitPrice: '', stopLoss: '', takeProfit: '', reason: '',
+}
+
+export default function TradingDeskModule({ user }: { user: AuthenticatedUser }) {
+  const [brokers, setBrokers] = useState<Broker[]>([])
+  const [data, setData] = useState<Data>({ connections: [], policies: [], orders: [], events: [] })
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [connection, setConnection] = useState(blankConnection)
+  const [policy, setPolicy] = useState(blankPolicy)
+  const [order, setOrder] = useState(blankOrder)
+
+  const canRead = user.permissions.includes('trading.read')
+  const canConnect = user.permissions.includes('trading.brokers.manage')
+  const canPolicy = user.permissions.includes('trading.risk.manage')
+  const canCreate = user.permissions.includes('trading.orders.create')
+  const canApprove = user.permissions.includes('trading.orders.approve')
+  const canManageLive = user.permissions.includes('trading.live.manage')
+  const isCeo = user.roles.includes('Group CEO')
+
+  const refresh = useCallback(async () => {
+    if (!canRead) return
+    const [catalog, connections, policies, orders, events] = await Promise.all([
+      api<{ brokers: Broker[] }>('/api/trading/brokers'),
+      api<{ connections: Connection[] }>('/api/trading/connections'),
+      api<{ policies: Policy[] }>('/api/trading/policies'),
+      api<{ orders: Order[] }>('/api/trading/orders'),
+      api<{ events: Event[] }>('/api/trading/events'),
+    ])
+    setBrokers(catalog.brokers)
+    setData({
+      connections: connections.connections,
+      policies: policies.policies,
+      orders: orders.orders,
+      events: events.events,
+    })
+  }, [canRead])
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    refresh()
+      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'Unable to load trading operations.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [refresh])
+
+  const selectedConnection = useMemo(
+    () => data.connections.find((item) => item.id === policy.connectionId),
+    [data.connections, policy.connectionId],
+  )
+  const activePolicies = data.policies.filter((item) => item.enabled)
+  const connectableProviders = brokers.filter((item) =>
+    item.integration_status === 'available' && ['alpaca', 'oanda'].includes(item.provider_id),
+  )
+
+  async function run(key: string, action: () => Promise<unknown>, successMessage: string) {
+    setBusy(key)
+    setError('')
+    setNotice('')
+    try {
+      await action()
+      await refresh()
+      setNotice(successMessage)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The operation failed.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  function updateConnection(key: string, value: string) {
+    setConnection((previous) => ({ ...previous, [key]: value }))
+  }
+
+  async function saveConnection(event: FormEvent) {
+    event.preventDefault()
+    await run('connection', async () => {
+      await api('/api/trading/connections', {
+        method: 'POST',
+        body: JSON.stringify({ ...connection, confirmLiveConnection: connection.environment === 'live' }),
+      })
+      setConnection(blankConnection)
+    }, 'Broker connection saved. Verify the account before creating a risk mandate.')
+  }
+
+  async function verifyConnection(id: string) {
+    await run('verify:' + id, () => api('/api/trading/connections/' + encodeURIComponent(id) + '/verify', {
+      method: 'POST', body: '{}',
+    }), 'Broker account verification completed.')
+  }
+
+  async function savePolicy(event: FormEvent) {
+    event.preventDefault()
+    await run('policy', async () => {
+      await api('/api/trading/policies', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...policy,
+          riskPerTradePercent: Number(policy.riskPerTradePercent),
+          maxOrderNotional: Number(policy.maxOrderNotional),
+          maxDailyLoss: Number(policy.maxDailyLoss),
+          maxOpenPositions: Number(policy.maxOpenPositions),
+          allowedSymbols: policy.allowedSymbols.split(',').map((value) => value.trim().toUpperCase()).filter(Boolean),
+        }),
+      })
+      setPolicy(blankPolicy)
+    }, 'Risk mandate saved in the disabled state. Review it before activation.')
+  }
+
+  async function togglePolicy(item: Policy, enabled: boolean) {
+    await run('activation:' + item.broker_connection_id, () => api(
+      '/api/trading/policies/' + encodeURIComponent(item.broker_connection_id) + '/activation',
+      { method: 'POST', body: JSON.stringify({ enabled }) },
+    ), enabled ? 'Trading mandate activation requested.' : 'Emergency trading kill switch applied.')
+  }
+
+  async function createOrder(event: FormEvent) {
+    event.preventDefault()
+    await run('order', () => api('/api/trading/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...order,
+        quantity: Number(order.quantity),
+        estimatedEntry: Number(order.estimatedEntry),
+        limitPrice: order.limitPrice ? Number(order.limitPrice) : undefined,
+        stopLoss: Number(order.stopLoss),
+        takeProfit: order.takeProfit ? Number(order.takeProfit) : undefined,
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    }), 'Trade proposal saved. Broker order transmission is still safety-locked.')
+  }
+
+  async function review(id: string, decision: 'approved' | 'rejected') {
+    const reason = window.prompt('Enter the reason for this decision:')
+    if (!reason?.trim()) return
+    await run('review:' + id, () => api('/api/trading/orders/' + encodeURIComponent(id) + '/review', {
+      method: 'POST', body: JSON.stringify({ decision, reason }),
+    }), 'Trade decision recorded.')
+  }
+
+  if (!canRead) {
+    return <section className="trading-desk"><h1>Trading Desk</h1><p className="td-alert">Your account does not have permission to view trading operations.</p></section>
+  }
+
+  return (
+    <section className="trading-desk">
+      <header className="td-header">
+        <div>
+          <span>FINANCE · INVESTMENT &amp; TRADING</span>
+          <h1>Trading Desk</h1>
+          <p>Manage broker connections, autonomous AI mandates, account-level risk limits, trade records and audit history.</p>
+        </div>
+        <span className="td-mode">BROKER EXECUTION SAFETY-LOCKED</span>
+      </header>
+
+      {error && <div className="td-alert" role="alert">{error}</div>}
+      {notice && <div className="td-notice" role="status">{notice}</div>}
+
+      <div className="td-metrics">
+        <article><b>{data.connections.length}</b><span>Broker accounts</span></article>
+        <article><b>{activePolicies.length}</b><span>Active mandates</span></article>
+        <article><b>{data.policies.filter((item) => item.enabled && item.autoExecuteAi).length}</b><span>AI auto-trade mandates</span></article>
+        <article><b>{data.orders.length}</b><span>Trade records</span></article>
+      </div>
+
+      <div className="td-warning">
+        <strong>Autonomous trading architecture</strong>
+        <p>AI traders are designed to analyse, propose and execute automatically within your approved account mandates. The current release records mandates and trade proposals, but broker order transmission remains disabled until live equity and P&amp;L reconciliation, open-position checks, instrument precision, partial fills, idempotency, broker-state reconciliation and emergency-stop tests are complete. Enabling a mandate here does not bypass that execution lock.</p>
+      </div>
+
+      {loading && <p className="td-muted">Loading trading operations…</p>}
+
+      <div className="td-grid">
+        <section className="td-panel">
+          <div className="td-panel-head">
+            <div><h2>Broker directory</h2><p>Broker access is provider-specific. Native APIs, MetaTrader bridges and manual integrations are shown separately so an unbuilt connector is never presented as ready.</p></div>
+          </div>
+          <div className="td-broker-catalog">
+            {brokers.map((broker) => {
+              const canConnectDirectly = connectableProviders.some((item) => item.provider_id === broker.provider_id)
+              return (
+                <article key={broker.provider_id}>
+                  <div className="td-broker-top">
+                    <strong>{broker.display_name}</strong>
+                    <span className={'td-pill ' + broker.integration_status}>{broker.integration_status.replaceAll('_', ' ')}</span>
+                  </div>
+                  <small>{broker.connection_method.replaceAll('_', ' ')} · {broker.supportedMarkets.join(', ') || 'Markets pending verification'}</small>
+                  <p>{broker.notes}</p>
+                  {broker.official_url && <a href={broker.official_url} target="_blank" rel="noreferrer">Official broker website</a>}
+                  {canConnect && canConnectDirectly && (
+                    <button className="td-secondary" type="button" onClick={() => setConnection((previous) => ({ ...previous, provider: broker.provider_id }))}>Set up connection</button>
+                  )}
+                  {!canConnectDirectly && <span className="td-hint">{broker.integration_status === 'bridge_required' ? 'Secure terminal bridge integration required' : 'Connector is not yet available'}</span>}
+                  {broker.automation_allowed === false && <span className="td-hint">Automated execution is currently disabled pending due diligence.</span>}
+                </article>
+              )
+            })}
+            {!brokers.length && <p className="td-muted">Broker directory is unavailable.</p>}
+          </div>
+
+          <div className="td-panel-head"><div><h2>Connect a supported broker</h2><p>Credential entry is currently available for the native Alpaca and OANDA adapters only. Never enter a broker password into an unsupported connector.</p></div></div>
+          {canConnect && (
+            <form className="td-form" onSubmit={saveConnection}>
+              <label>Broker
+                <select value={connection.provider} onChange={(event) => updateConnection('provider', event.target.value)}>
+                  {connectableProviders.map((broker) => <option key={broker.provider_id} value={broker.provider_id}>{broker.display_name}</option>)}
+                </select>
+              </label>
+              <label>Environment
+                <select value={connection.environment} onChange={(event) => updateConnection('environment', event.target.value)}>
+                  <option value="paper">Paper / Practice</option>
+                  <option value="live">Live account (connection only)</option>
+                </select>
+              </label>
+              <label>Connection name<input required maxLength={120} value={connection.displayName} onChange={(event) => updateConnection('displayName', event.target.value)} placeholder="My practice account" /></label>
+              <label>Broker account ID<input required value={connection.externalAccountId} onChange={(event) => updateConnection('externalAccountId', event.target.value)} /></label>
+              <label>Account currency<input required maxLength={3} value={connection.accountCurrency} onChange={(event) => updateConnection('accountCurrency', event.target.value.toUpperCase())} /></label>
+              <label>Account type
+                <select value={connection.accountType} onChange={(event) => updateConnection('accountType', event.target.value)}>
+                  <option value="standard">Standard</option><option value="cent">Cent (if supported)</option>
+                  <option value="cash">Cash</option><option value="margin">Margin</option><option value="paper">Paper</option>
+                </select>
+              </label>
+              {connection.provider === 'oanda' ? (
+                <label className="td-wide">OANDA access token<input type="password" autoComplete="off" required value={connection.accessToken} onChange={(event) => updateConnection('accessToken', event.target.value)} /></label>
+              ) : (
+                <>
+                  <label>Alpaca API key<input type="password" autoComplete="off" required value={connection.apiKey} onChange={(event) => updateConnection('apiKey', event.target.value)} /></label>
+                  <label>Alpaca API secret<input type="password" autoComplete="off" required value={connection.apiSecret} onChange={(event) => updateConnection('apiSecret', event.target.value)} /></label>
+                </>
+              )}
+              <p className="td-wide td-hint">Credentials are encrypted server-side. Use broker-issued trading credentials with no withdrawal permissions. Account eligibility, supported instruments, currency and minimum order sizes vary by provider.</p>
+              <button disabled={busy === 'connection' || !connectableProviders.length}>{busy === 'connection' ? 'Saving…' : 'Save broker connection'}</button>
+            </form>
+          )}
+
+          <div className="td-list">
+            {data.connections.map((item) => (
+              <article key={item.id}>
+                <div><strong>{item.displayName}</strong><small>{item.provider.toUpperCase()} · {item.environment} · {item.accountCurrency} · {item.accountType}</small></div>
+                <span className={'td-pill ' + item.status}>{item.status.replaceAll('_', ' ')}</span>
+                {canConnect && <button className="td-secondary" disabled={busy === 'verify:' + item.id} onClick={() => verifyConnection(item.id)}>Verify account</button>}
+              </article>
+            ))}
+            {!data.connections.length && <p className="td-muted">No broker accounts registered.</p>}
+          </div>
+        </section>
+
+        <section className="td-panel">
+          <div className="td-panel-head"><div><h2>AI trading mandates</h2><p>Assign each verified account a clear risk envelope. Every new mandate starts disabled.</p></div></div>
+          {canPolicy && (
+            <form className="td-form" onSubmit={savePolicy}>
+              <label className="td-wide">Verified broker account
+                <select required value={policy.connectionId} onChange={(event) => setPolicy((previous) => ({
+                  ...previous,
+                  connectionId: event.target.value,
+                  mode: data.connections.find((item) => item.id === event.target.value)?.environment || 'paper',
+                }))}>
+                  <option value="">Choose account</option>
+                  {data.connections.filter((item) => item.status === 'verified').map((item) => <option key={item.id} value={item.id}>{item.displayName} · {item.environment}</option>)}
+                </select>
+              </label>
+              <label>Trading mode<select value={policy.mode} onChange={(event) => setPolicy((previous) => ({ ...previous, mode: event.target.value }))}><option value="paper">Paper</option><option value="live">Live</option></select></label>
+              <label>Risk per trade (%)<input type="number" min="0.01" max="2" step="0.01" required value={policy.riskPerTradePercent} onChange={(event) => setPolicy((previous) => ({ ...previous, riskPerTradePercent: event.target.value }))} /></label>
+              <label>Maximum order notional<input type="number" min="1" required value={policy.maxOrderNotional} onChange={(event) => setPolicy((previous) => ({ ...previous, maxOrderNotional: event.target.value }))} /></label>
+              <label>Maximum daily loss<input type="number" min="1" required value={policy.maxDailyLoss} onChange={(event) => setPolicy((previous) => ({ ...previous, maxDailyLoss: event.target.value }))} /></label>
+              <label>Maximum open positions<input type="number" min="1" max="100" required value={policy.maxOpenPositions} onChange={(event) => setPolicy((previous) => ({ ...previous, maxOpenPositions: event.target.value }))} /></label>
+              <label className="td-wide">Allowed markets
+                <div className="td-checks">{['stocks', 'metals', 'forex', 'crypto'].map((market) => (
+                  <label key={market}><input type="checkbox" checked={policy.allowedMarkets.includes(market)} onChange={(event) => setPolicy((previous) => ({
+                    ...previous, allowedMarkets: event.target.checked ? [...previous.allowedMarkets, market] : previous.allowedMarkets.filter((value) => value !== market),
+                  }))} />{market}</label>
+                ))}</div>
+              </label>
+              <label className="td-wide">Allowed symbols (comma separated)<input value={policy.allowedSymbols} onChange={(event) => setPolicy((previous) => ({ ...previous, allowedSymbols: event.target.value }))} placeholder="XAU_USD, EUR_USD" /></label>
+              {isCeo && policy.mode === 'live' && (
+                <label className="td-wide td-check"><input type="checkbox" checked={policy.autoExecuteAi} onChange={(event) => setPolicy((previous) => ({ ...previous, autoExecuteAi: event.target.checked }))} />
+                  Authorise autonomous AI trading under this live risk mandate
+                </label>
+              )}
+              {policy.mode === 'live' && <p className="td-wide td-hint">Live mandates require Group CEO authority. The autonomous execution switch only records the mandate; the independent broker execution safety lock remains active.</p>}
+              <button disabled={busy === 'policy' || !selectedConnection || selectedConnection.environment !== policy.mode}>{busy === 'policy' ? 'Saving…' : 'Save disabled mandate'}</button>
+            </form>
+          )}
+          <div className="td-list">
+            {data.policies.map((item) => (
+              <article key={item.id}>
+                <div><strong>{item.broker_name}</strong><small>{item.mode} · {item.risk_per_trade_percent}% risk · max {item.max_order_notional} · {item.autoExecuteAi ? 'AI auto-trade authorised' : 'AI auto-trade off'}</small></div>
+                <span className={'td-pill ' + (item.enabled ? 'verified' : 'disabled')}>{item.enabled ? 'active' : 'disabled'}</span>
+                {(canPolicy || canManageLive) && <button className={item.enabled ? 'td-danger' : 'td-secondary'} onClick={() => togglePolicy(item, !item.enabled)}>{item.enabled ? 'Kill switch' : 'Activate'}</button>}
+              </article>
+            ))}
+            {!data.policies.length && <p className="td-muted">No AI trading mandates saved.</p>}
+          </div>
+        </section>
+      </div>
+
+      <section className="td-panel">
+        <div className="td-panel-head"><div><h2>Trade proposal</h2><p>Record a trade idea for a verified account with an active risk mandate. AI-originated proposals will be subject to the same account limits.</p></div></div>
+        {canCreate && (
+          <form className="td-form" onSubmit={createOrder}>
+            <label className="td-wide">Account
+              <select required value={order.connectionId} onChange={(event) => setOrder((previous) => ({ ...previous, connectionId: event.target.value }))}>
+                <option value="">Choose a verified account with an active mandate</option>
+                {data.connections.filter((item) => item.status === 'verified' && activePolicies.some((mandate) => mandate.broker_connection_id === item.id)).map((item) => <option key={item.id} value={item.id}>{item.displayName} · {item.environment}</option>)}
+              </select>
+            </label>
+            <label>Market<select value={order.market} onChange={(event) => setOrder((previous) => ({ ...previous, market: event.target.value, symbol: event.target.value === 'metals' ? 'XAU_USD' : event.target.value === 'forex' ? 'EUR_USD' : event.target.value === 'crypto' ? 'BTC/USD' : '' }))}><option value="stocks">Stocks</option><option value="metals">Metals</option><option value="forex">Forex</option><option value="crypto">Crypto</option></select></label>
+            <label>Instrument<input required value={order.symbol} onChange={(event) => setOrder((previous) => ({ ...previous, symbol: event.target.value.toUpperCase() }))} /></label>
+            <label>Side<select value={order.side} onChange={(event) => setOrder((previous) => ({ ...previous, side: event.target.value }))}><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
+            <label>Quantity<input required type="number" min="0.000001" step="any" value={order.quantity} onChange={(event) => setOrder((previous) => ({ ...previous, quantity: event.target.value }))} /></label>
+            <label>Order type<select value={order.orderType} onChange={(event) => setOrder((previous) => ({ ...previous, orderType: event.target.value }))}><option value="market">Market</option><option value="limit">Limit</option></select></label>
+            <label>Estimated entry<input required type="number" min="0.000001" step="any" value={order.estimatedEntry} onChange={(event) => setOrder((previous) => ({ ...previous, estimatedEntry: event.target.value }))} /></label>
+            {order.orderType === 'limit' && <label>Limit price<input required type="number" min="0.000001" step="any" value={order.limitPrice} onChange={(event) => setOrder((previous) => ({ ...previous, limitPrice: event.target.value }))} /></label>}
+            <label>Stop loss<input required type="number" min="0.000001" step="any" value={order.stopLoss} onChange={(event) => setOrder((previous) => ({ ...previous, stopLoss: event.target.value }))} /></label>
+            <label>Take profit (optional)<input type="number" min="0.000001" step="any" value={order.takeProfit} onChange={(event) => setOrder((previous) => ({ ...previous, takeProfit: event.target.value }))} /></label>
+            <label className="td-wide">Trade rationale<textarea required minLength={3} maxLength={1000} value={order.reason} onChange={(event) => setOrder((previous) => ({ ...previous, reason: event.target.value }))} /></label>
+            <button disabled={busy === 'order'}>{busy === 'order' ? 'Submitting…' : 'Save trade proposal'}</button>
+          </form>
+        )}
+      </section>
+
+      <div className="td-grid">
+        <section className="td-panel">
+          <h2>Orders &amp; approvals</h2>
+          <div className="td-list">
+            {data.orders.map((item) => (
+              <article key={item.id}>
+                <div><strong>{item.symbol} · {item.side.toUpperCase()}</strong><small>{item.quantity} units · {item.estimated_notional} {item.currency} · {item.mode} · {item.status.replaceAll('_', ' ')}</small></div>
+                {item.mode === 'live' && item.status === 'pending_approval' && canApprove && <><button className="td-secondary" onClick={() => review(item.id, 'approved')}>Approve</button><button className="td-danger" onClick={() => review(item.id, 'rejected')}>Reject</button></>}
+                {item.status === 'approved' && <span className="td-pill disabled">Submission locked</span>}
+              </article>
+            ))}
+            {!data.orders.length && <p className="td-muted">No trade proposals yet.</p>}
+          </div>
+        </section>
+        <section className="td-panel">
+          <h2>Trading audit</h2>
+          <div className="td-list">
+            {data.events.slice(0, 30).map((item) => <article key={item.id}><div><strong>{item.event_type.replaceAll('_', ' ')}</strong><small>{item.actor_type} · {new Date(item.occurred_at).toLocaleString()}</small></div></article>)}
+            {!data.events.length && <p className="td-muted">No trading events recorded.</p>}
+          </div>
+        </section>
+      </div>
+
+      <p className="td-footer">Trading access is permission-controlled. Broker support, account eligibility, currency conversion, minimum deposits, order sizes and fees must be verified with each provider. A saved proposal is not a broker-confirmed order.</p>
+    </section>
+  )
 }
