@@ -33,7 +33,11 @@ ALTER TABLE trading_broker_connections_new RENAME TO trading_broker_connections;
 
 CREATE INDEX IF NOT EXISTS idx_trading_connections_status ON trading_broker_connections(status,environment);
 
-CREATE TABLE IF NOT EXISTS trading_broker_catalog (
+-- The preceding 019_broker_directory migration created a legacy catalog schema.
+-- Rebuild it into this canonical schema and retain its existing provider records.
+ALTER TABLE trading_broker_catalog RENAME TO trading_broker_catalog_legacy;
+
+CREATE TABLE trading_broker_catalog (
  provider_id TEXT PRIMARY KEY,
  display_name TEXT NOT NULL,
  connection_method TEXT NOT NULL CHECK(connection_method IN ('native_api','mt5_bridge','mt4_bridge','manual_only','custom_adapter')),
@@ -47,11 +51,20 @@ CREATE TABLE IF NOT EXISTS trading_broker_catalog (
  updated_at TEXT NOT NULL
 );
 
-INSERT OR REPLACE INTO trading_broker_catalog
+INSERT INTO trading_broker_catalog
 (provider_id,display_name,connection_method,supported_markets_json,account_types_json,capabilities_json,integration_status,official_url,automation_allowed,notes,updated_at)
+SELECT provider_id,display_name,
+ CASE connection_method WHEN 'manual' THEN 'manual_only' WHEN 'custom' THEN 'custom_adapter' ELSE connection_method END,
+ markets_json,'[]','[]',
+ CASE integration_status WHEN 'active' THEN 'available' WHEN 'manual_only' THEN 'manual_only' ELSE 'planned' END,
+ COALESCE(documentation_url,''),automated_trading_allowed,capability_notes,updated_at
+FROM trading_broker_catalog_legacy;
+
+DROP TABLE trading_broker_catalog_legacy;
+
 VALUES
-('alpaca','Alpaca','native_api','["stocks","crypto"]','["cash","margin","paper"]','["account_verification","orders","positions"]','available','https://alpaca.markets',1,strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-('oanda','OANDA','native_api','["forex","metals"]','["standard","practice"]','["account_verification","orders","positions"]','available','https://www.oanda.com',1,strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+('alpaca','Alpaca','native_api','["stocks","crypto"]','["cash","margin","paper"]','["account_verification","orders","positions"]','available','https://alpaca.markets',1,'Existing native API adapter; verify account and asset eligibility.',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+('oanda','OANDA','native_api','["forex","metals"]','["standard","practice"]','["account_verification","orders","positions"]','available','https://www.oanda.com',1,'Existing native API adapter; verify account region and instrument availability.',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 ('exness','Exness','native_api','["forex","metals","crypto"]','["standard","standard_cent","pro","raw","zero","demo"]','["account_verification","account_equity","market_data","orders","positions","order_updates"]','planned','https://www.exness.com',1,'Exness API is documented by the broker, but requires an eligible fully verified Exness account and API authorisation. Standard MT4/MT5 accounts do not connect to this API. Current API instrument endpoints exclude stocks and indices.',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 ('headway','Headway','mt5_bridge','["forex","metals","indices","stocks","crypto"]','["standard","cent","pro","raw","demo"]','["mt4_terminal_bridge","mt5_terminal_bridge","account_sync","trade_sync"]','bridge_required','https://hw.site',1,'Headway documents MT4/MT5 order execution and Expert Advisor support. A secured terminal bridge is still required.',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 ('assex_markets','Assex Markets','mt5_bridge','["forex","metals","indices","crypto"]','["standard","demo"]','["mt5_terminal_bridge","account_sync","trade_sync"]','bridge_required','https://www.assexmarkets.com',0,'Broker website advertises MT5 and algorithmic trading. Integration remains blocked pending independent regulatory due diligence, jurisdictional eligibility review, and confirmation of permitted automated execution. Treat as high-risk pending verification.',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
