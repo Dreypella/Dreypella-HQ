@@ -152,8 +152,25 @@ export function createFinanceJournalEntry(input,identity) {
   if(validation.currency!==currency)throw new TypeError('Journal currency must match every journal line.')
   const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString(),id=randomUUID()
   return transaction(db,()=>{
-    const prior=db.prepare('SELECT id FROM finance_journal_entries WHERE idempotency_key=?').get(idempotencyKey)
-    if(prior)return listFinanceJournalEntries(200).find(entry=>entry.id===prior.id)
+    const prior=db.prepare(`SELECT id,description,currency,source_type AS sourceType,source_reference AS sourceReference
+      FROM finance_journal_entries WHERE idempotency_key=?`).get(idempotencyKey)
+    if(prior){
+      const priorLines=db.prepare(`SELECT account_code AS accountCode,side,amount_minor_units AS amountMinorUnits,memo
+        FROM finance_journal_lines WHERE journal_entry_id=? ORDER BY line_number`).all(prior.id)
+      const expectedLines=lines.map(line=>({
+        accountCode:line.accountCode,
+        side:line.side,
+        amountMinorUnits:Math.round(line.amount*100),
+        memo:typeof line.memo==='string'?line.memo.trim().slice(0,500):'',
+      }))
+      const sameHeader=prior.description===description&&prior.currency===currency&&
+        prior.sourceType===(input.sourceType??'manual')&&prior.sourceReference===(input.sourceReference??null)
+      const sameLines=priorLines.length===expectedLines.length&&priorLines.every((line,index)=>
+        line.accountCode===expectedLines[index].accountCode&&line.side===expectedLines[index].side&&
+        line.amountMinorUnits===expectedLines[index].amountMinorUnits&&line.memo===expectedLines[index].memo)
+      if(!sameHeader||!sameLines)throw Object.assign(new Error('This idempotency key has already been used for a different journal entry.'),{status:409})
+      return listFinanceJournalEntries(200).find(entry=>entry.id===prior.id)
+    }
     for(const line of lines){
       const account=db.prepare('SELECT code,currency,is_active FROM finance_accounts WHERE code=?').get(line.accountCode)
       if(!account||!account.is_active)throw new TypeError('Account '+line.accountCode+' does not exist or is inactive.')
