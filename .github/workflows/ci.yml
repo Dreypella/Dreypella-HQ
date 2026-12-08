@@ -67,6 +67,8 @@ jobs:
         run: npm run test:api
       - name: Run trading risk, execution and fundamentals safety tests
         run: npm run test:trading
+      - name: Run finance journal validation tests
+        run: npm run test:finance
       - name: Verify private SQLite to PostgreSQL export
         run: |
           set -e
