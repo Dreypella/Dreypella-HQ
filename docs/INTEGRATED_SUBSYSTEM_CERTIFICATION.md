@@ -1,0 +1,55 @@
+# Dreypella HQ Integrated Subsystem Certification
+
+**Assessment date:** 2026-12-08  
+**Repository:** `Dreypella/Dreypella-HQ`  
+**Assessment branch:** `migration/supabase-hq-dedicated-target`  
+**Assessment basis:** Source inspection of the branch, linked service routes, schema/migration files, and existing automated test definitions. This document is an engineering gate report, not a claim of production certification.
+
+## Certification standard
+
+A subsystem is **CERTIFIED** only when its implementation is integrated into the production request path, authorization and data boundaries are tested, persistence and recovery behavior are verified, required automated tests pass on the assessed commit, and any external provider or production dependency is proven in its target environment.
+
+Statuses:
+- **PARTIAL** — useful implementation exists, but one or more required integration or assurance gates remain open.
+- **BLOCKED** — a deliberate safety lock or missing external dependency prevents production operation.
+- **NOT CERTIFIED** — evidence is insufficient to attest to end-to-end correctness.
+- **CERTIFIED** — all applicable gates have passing evidence attached to the exact release commit.
+
+## Subsystem results
+
+| Subsystem | Current status | Verified implementation evidence | Open certification gates |
+|---|---|---|---|
+| Finance and accounting | PARTIAL — NOT CERTIFIED | Finance workspace APIs and journal-line validation exist in `workspace-service.js`; `tests/finance-journal-validation.test.js` covers balanced entries, unbalanced entries, invalid sides and mixed currencies. | A complete, independently verified posting ledger and migration chain was not established by this audit. Trial balance, P&L, balance sheet, cash-flow statement, bank import/matching, reconciliation, reversals, period close, and end-to-end persistence/reporting tests are not evidenced. |
+| Boardroom governance | NOT CERTIFIED | A Boardroom workspace form stores generic executive-office records. Generic HQ approvals and governance events exist. | No verified dedicated meeting, agenda/paper pack, attendee/attendance, quorum calculation, human vote, resolution, minutes, or immutable board decision workflow was found in the inspected implementation. Generic records are not board governance. |
+| AI workforce and executive coordination | PARTIAL — NOT CERTIFIED | Task lifecycle, assignments, department scoping, immutable task events, human interventions, AI employee identities, policy drafts/reviews, and a text assistant provider integration exist. | End-to-end autonomous agent runtime, tool execution sandbox, retries/timeouts, durable job queue, task-to-agent execution, escalation guarantees, permission-bound tool enforcement, and integration tests across the complete delegation path remain unproven. The assistant itself explicitly cannot execute external actions. |
+| Voice and presence | BLOCKED — NOT CERTIFIED | The UI supports browser speech synthesis and optional browser speech recognition. The text assistant can use the configured OpenAI Responses API when a server key exists. | No realtime audio session backend, streaming speech-to-text/text-to-speech, interruption handling, session authorization, consent/retention controls, or verified voice-provider integration was found. Browser speech APIs are not realtime AI voice. |
+| Broker connectivity and trading | BLOCKED — NOT CERTIFIED | Encrypted credential storage, Alpaca/OANDA account verification code, risk policy records, risk/fundamental/execution helper modules, and unit tests exist. The broker catalog also describes bridge-required providers. | The active connection service only accepts `alpaca` and `oanda`; catalog entries for Exness, Headway and Assex are not equivalent to working adapters. Most importantly, `executeTradingOrder()` explicitly throws and states broker transmission is disabled. Risk/fundamental helpers are not evidence of an end-to-end broker execution path. Account/position snapshots, instrument metadata, broker reconciliation, partial-fill persistence, emergency stop and provider-specific conformance tests must be integrated before transmission. |
+| SQLite to PostgreSQL and production deployment | PARTIAL — NOT CERTIFIED | SQLite migrations and a PostgreSQL migration runner exist. The runner requires a PostgreSQL URL with SSL mode, uses an advisory lock and checksum ledger, and has tests for inventory and refusing missing credentials. | The migration test currently expects exactly one PostgreSQL migration file. No successful target-database migration, data parity comparison, row-count/checksum reconciliation, rollback rehearsal, backup/restore drill, production secrets validation, or deployed health check was evidenced. Production cutover and deployment are not certified. |
+
+## Safety and release decisions
+
+1. **Real-money trading remains disabled.** The current trading service explicitly blocks all broker order transmission. Do not bypass this lock.
+2. **Paper execution also remains disabled** until the execution adapter, persistence, broker-state reconciliation and end-to-end tests are complete; the current service's lock covers both paper and live transmission.
+3. **Live trading mandates require Founder Authority approval** and must remain disabled by default. No agent may approve its own policy or expand its own permissions.
+4. **Board decisions remain human-governed.** AI-generated analysis or recommendations must not be represented as human attendance, votes, quorum or resolutions.
+5. **Realtime voice must not be advertised as available** until a realtime provider integration is configured and tested.
+6. **PostgreSQL production cutover and deployment require explicit owner approval** after migration, backup, restore, security and rollback evidence is available.
+7. No credentials, tokens, private account identifiers or secrets belong in source control or chat.
+
+## Required release evidence
+
+For each subsystem, attach evidence to the exact commit SHA:
+- Passing focused tests and full CI run.
+- API authorization tests for allowed and denied roles.
+- Persistence, transaction rollback, idempotency and audit-history tests.
+- Failure-mode tests (timeouts, provider outage, malformed or stale data, duplicate requests).
+- Security review of secrets, permissions, data access and external side effects.
+- Integration test report from the actual provider/database environment where applicable.
+- Operator runbook, monitoring/alerts, backup and recovery procedure.
+- Explicit approval for irreversible production changes.
+
+## Current overall verdict
+
+**Dreypella HQ is not yet certified for production operation as a fully integrated headquarters platform.** Some foundations are implemented and test files exist, but the open gates above are material. The correct release posture is controlled development with broker transmission, production cutover and unsupported realtime capabilities kept disabled.
+
+This assessment must be refreshed after code changes and test execution. A passing unit test suite alone does not certify a subsystem or its external integrations.
