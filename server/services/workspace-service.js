@@ -120,6 +120,64 @@ export function listWorkspaceRecordEvents(moduleKey,itemId) {
     FROM hq_work_item_events WHERE work_item_id=? ORDER BY occurred_at DESC,rowid DESC LIMIT 100`).all(id)
     .map(event=>({...event,previousState:event.previousStateJson?JSON.parse(event.previousStateJson):null,newState:JSON.parse(event.newStateJson)}))
 }
+
+export function listFinanceAccounts() {
+  return getDatabase().prepare("SELECT code,name,account_type AS accountType,currency,is_active AS isActive FROM finance_accounts ORDER BY code").all()
+}
+
+export function listFinanceJournalEntries(limit=100) {
+  const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,200)):100
+  const db=getDatabase()
+  const entries=db.prepare(`SELECT e.id,e.entry_number AS entryNumber,e.description,e.currency,e.source_type AS sourceType,
+    e.source_reference AS sourceReference,e.total_minor_units AS totalMinorUnits,e.created_at AS createdAt,
+    e.posted_at AS postedAt,u.display_name AS createdByName
+    FROM finance_journal_entries e JOIN users u ON u.id=e.created_by
+    ORDER BY e.entry_number DESC LIMIT ?`).all(safeLimit)
+  const lines=db.prepare(`SELECT l.journal_entry_id AS journalEntryId,l.line_number AS lineNumber,
+    l.account_code AS accountCode,a.name AS accountName,l.side,l.amount_minor_units AS amountMinorUnits,l.memo
+    FROM finance_journal_lines l JOIN finance_accounts a ON a.code=l.account_code
+    WHERE l.journal_entry_id=? ORDER BY l.line_number`)
+  return entries.map(entry=>({...entry,total:Number((entry.totalMinorUnits/100).toFixed(2)),
+    lines:lines.all(entry.id).map(line=>({...line,amount:Number((line.amountMinorUnits/100).toFixed(2))}))}))
+}
+
+export function createFinanceJournalEntry(input,identity) {
+  const description=requiredText(input.description,'Journal description',500)
+  const currency=requiredText(input.currency,'Journal currency',3).toUpperCase()
+  if(!/^[A-Z]{3}$/.test(currency))throw new TypeError('Journal currency must be a three-letter code.')
+  const idempotencyKey=requiredText(input.idempotencyKey,'Idempotency key',120)
+  if(idempotencyKey.length<8)throw new TypeError('Idempotency key must contain at least 8 characters.')
+  const lines=input.lines
+  const validation=validateFinanceJournalLines(lines)
+  if(validation.currency!==currency)throw new TypeError('Journal currency must match every journal line.')
+  const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString(),id=randomUUID()
+  return transaction(db,()=>{
+    const prior=db.prepare('SELECT id FROM finance_journal_entries WHERE idempotency_key=?').get(idempotencyKey)
+    if(prior)return listFinanceJournalEntries(200).find(entry=>entry.id===prior.id)
+    for(const line of lines){
+      const account=db.prepare('SELECT code,currency,is_active FROM finance_accounts WHERE code=?').get(line.accountCode)
+      if(!account||!account.is_active)throw new TypeError('Account '+line.accountCode+' does not exist or is inactive.')
+      if(account.currency!==currency)throw new TypeError('Account '+line.accountCode+' is configured for '+account.currency+', not '+currency+'.')
+    }
+    const nextNumber=db.prepare('SELECT COALESCE(MAX(entry_number),0)+1 AS next FROM finance_journal_entries').get().next
+    const totalMinorUnits=Math.round(validation.totalDebit*100)
+    db.prepare(`INSERT INTO finance_journal_entries(id,entry_number,description,currency,source_type,source_reference,idempotency_key,status,total_minor_units,created_by,created_at,posted_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,nextNumber,description,currency,input.sourceType??'manual',input.sourceReference??null,idempotencyKey,'posted',totalMinorUnits,actor,now,now)
+    const insertLine=db.prepare(`INSERT INTO finance_journal_lines(id,journal_entry_id,line_number,account_code,side,amount_minor_units,memo)
+      VALUES(?,?,?,?,?,?,?)`)
+    lines.forEach((line,index)=>insertLine.run(randomUUID(),id,index+1,line.accountCode,line.side,Math.round(line.amount*100),typeof line.memo==='string'?line.memo.trim().slice(0,500):''))
+    recordGovernanceEvent(db,'finance_journal_entry',id,actor,'journal_entry_posted',{entryNumber:nextNumber,currency,totalMinorUnits,lineCount:lines.length},now)
+    return listFinanceJournalEntries(200).find(entry=>entry.id===id)
+  })
+}
+
+export function getFinanceAccountBalances() {
+  return getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
+    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS netMinorUnits
+    FROM finance_accounts a LEFT JOIN finance_journal_lines l ON l.account_code=a.code
+    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.code`).all().map(row=>({...row,netBalance:Number((row.netMinorUnits/100).toFixed(2))}))
+}
+
 export function validateFinanceJournalLines(lines) {
   if (!Array.isArray(lines) || lines.length < 2 || lines.length > 100) {
     throw new TypeError('A journal entry must contain between 2 and 100 lines.')
