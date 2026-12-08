@@ -195,6 +195,131 @@ export function getFinanceAccountBalances() {
     WHERE a.is_active=1 GROUP BY a.code ORDER BY a.code`).all().map(row=>({...row,netBalance:Number((row.netMinorUnits/100).toFixed(2))}))
 }
 
+
+function financeReportDates(fromDate,toDate) {
+  const valid=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value
+  if(fromDate!==undefined&&!valid(fromDate))throw new TypeError('From date must use YYYY-MM-DD.')
+  if(toDate!==undefined&&!valid(toDate))throw new TypeError('To date must use YYYY-MM-DD.')
+  if(fromDate&&toDate&&fromDate>toDate)throw new TypeError('From date cannot be after to date.')
+  return {fromDate:fromDate||'0001-01-01',toDate:toDate||'9999-12-31'}
+}
+
+export function getFinanceTrialBalance(filters={}) {
+  const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
+  const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
+    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS netMinorUnits
+    FROM finance_accounts a LEFT JOIN finance_journal_lines l ON l.account_code=a.code
+    LEFT JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
+      AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
+    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code\`).all(fromDate,toDate)
+  const accounts=rows.map(row=>{
+    const debitNature=['asset','expense'].includes(row.accountType)
+    const natural=row.netMinorUnits*(debitNature?1:-1)
+    return {...row,debit:Number((Math.max(natural,0)/100).toFixed(2)),credit:Number((Math.max(-natural,0)/100).toFixed(2))}
+  })
+  const currencies=[...new Set(accounts.map(row=>row.currency))]
+  const totals=currencies.map(currency=>{
+    const selected=accounts.filter(row=>row.currency===currency)
+    const debit=selected.reduce((sum,row)=>sum+Math.round(row.debit*100),0)
+    const credit=selected.reduce((sum,row)=>sum+Math.round(row.credit*100),0)
+    return {currency,totalDebit:Number((debit/100).toFixed(2)),totalCredit:Number((credit/100).toFixed(2)),balanced:debit===credit}
+  })
+  return {fromDate,toDate,accounts,totals,balanced:totals.every(row=>row.balanced)}
+}
+
+export function getFinanceProfitAndLoss(filters={}) {
+  const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
+  const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
+    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS debitNetMinorUnits
+    FROM finance_accounts a JOIN finance_journal_lines l ON l.account_code=a.code
+    JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
+      AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
+    WHERE a.is_active=1 AND a.account_type IN ('income','expense')
+    GROUP BY a.code ORDER BY a.currency,a.account_type,a.code\`).all(fromDate,toDate)
+  const currencies=[...new Set(rows.map(row=>row.currency))]
+  const statements=currencies.map(currency=>{
+    const selected=rows.filter(row=>row.currency===currency)
+    const income=selected.filter(row=>row.accountType==='income').map(row=>({...row,amount:Number((-row.debitNetMinorUnits/100).toFixed(2))}))
+    const expenses=selected.filter(row=>row.accountType==='expense').map(row=>({...row,amount:Number((row.debitNetMinorUnits/100).toFixed(2))}))
+    const revenueMinor=income.reduce((sum,row)=>sum+Math.round(row.amount*100),0)
+    const expenseMinor=expenses.reduce((sum,row)=>sum+Math.round(row.amount*100),0)
+    return {currency,income,expenses,totalIncome:Number((revenueMinor/100).toFixed(2)),totalExpenses:Number((expenseMinor/100).toFixed(2)),netProfit:Number(((revenueMinor-expenseMinor)/100).toFixed(2))}
+  })
+  return {fromDate,toDate,statements}
+}
+
+export function getFinanceBalanceSheet(filters={}) {
+  const {toDate}=financeReportDates(undefined,filters.toDate)
+  const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
+    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS debitNetMinorUnits
+    FROM finance_accounts a LEFT JOIN finance_journal_lines l ON l.account_code=a.code
+    LEFT JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted' AND substr(e.posted_at,1,10)<=?
+    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code\`).all(toDate)
+  const incomeExpense=getDatabase().prepare(\`SELECT a.currency,
+    COALESCE(SUM(CASE WHEN a.account_type='income' AND l.side='credit' THEN l.amount_minor_units WHEN a.account_type='income' AND l.side='debit' THEN -l.amount_minor_units WHEN a.account_type='expense' AND l.side='debit' THEN -l.amount_minor_units ELSE 0 END),0) AS earningsMinorUnits
+    FROM finance_accounts a JOIN finance_journal_lines l ON l.account_code=a.code
+    JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted' AND substr(e.posted_at,1,10)<=?
+    WHERE a.account_type IN ('income','expense') GROUP BY a.currency\`).all(toDate)
+  const currencies=[...new Set(rows.map(row=>row.currency))]
+  const statements=currencies.map(currency=>{
+    const selected=rows.filter(row=>row.currency===currency)
+    const assets=selected.filter(row=>row.accountType==='asset').map(row=>({...row,amount:Number((row.debitNetMinorUnits/100).toFixed(2))}))
+    const liabilities=selected.filter(row=>row.accountType==='liability').map(row=>({...row,amount:Number((-row.debitNetMinorUnits/100).toFixed(2))}))
+    const equity=selected.filter(row=>row.accountType==='equity').map(row=>({...row,amount:Number((-row.debitNetMinorUnits/100).toFixed(2))}))
+    const retainedMinor=incomeExpense.find(row=>row.currency===currency)?.earningsMinorUnits??0
+    const sum=items=>items.reduce((total,row)=>total+Math.round(row.amount*100),0)
+    const assetMinor=sum(assets),liabilityMinor=sum(liabilities),equityMinor=sum(equity)+retainedMinor
+    return {currency,assets,liabilities,equity,retainedEarnings:Number((retainedMinor/100).toFixed(2)),
+      totalAssets:Number((assetMinor/100).toFixed(2)),totalLiabilities:Number((liabilityMinor/100).toFixed(2)),
+      totalEquity:Number((equityMinor/100).toFixed(2)),balanced:assetMinor===liabilityMinor+equityMinor}
+  })
+  return {asOf:toDate,statements}
+}
+
+export function getFinanceCashFlow(filters={}) {
+  const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
+  const db=getDatabase()
+  const cash=db.prepare(\`SELECT e.id,e.currency,e.posted_at AS postedAt,
+    SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS cashDelta
+    FROM finance_journal_entries e JOIN finance_journal_lines l ON l.journal_entry_id=e.id
+    JOIN finance_accounts a ON a.code=l.account_code AND a.is_cash_account=1
+    WHERE e.status='posted' AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
+    GROUP BY e.id,e.currency,e.posted_at\`).all(fromDate,toDate)
+  const offsets=db.prepare(\`SELECT l.journal_entry_id AS journalEntryId,a.cash_flow_category AS category,
+    SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS offsetDelta
+    FROM finance_journal_lines l JOIN finance_accounts a ON a.code=l.account_code
+    WHERE a.is_cash_account=0 GROUP BY l.journal_entry_id,a.cash_flow_category\`).all()
+  const byEntry=new Map()
+  for(const row of offsets){const list=byEntry.get(row.journalEntryId)||[];list.push(row);byEntry.set(row.journalEntryId,list)}
+  const currencies=[...new Set(cash.map(row=>row.currency))]
+  const statements=currencies.map(currency=>{
+    const movements={operating:0,investing:0,financing:0,unclassified:0}
+    let netCashChange=0
+    for(const entry of cash.filter(row=>row.currency===currency)){
+      netCashChange+=entry.cashDelta
+      for(const offset of byEntry.get(entry.id)||[]){
+        const category=Object.hasOwn(movements,offset.category)?offset.category:'unclassified'
+        movements[category]-=offset.offsetDelta
+      }
+    }
+    return {currency,operating:Number((movements.operating/100).toFixed(2)),investing:Number((movements.investing/100).toFixed(2)),
+      financing:Number((movements.financing/100).toFixed(2)),unclassified:Number((movements.unclassified/100).toFixed(2)),
+      netCashChange:Number((netCashChange/100).toFixed(2)),
+      classifiedCashChange:Number(((movements.operating+movements.investing+movements.financing+movements.unclassified)/100).toFixed(2)),
+      classificationComplete:movements.unclassified===0}
+  })
+  return {fromDate,toDate,statements}
+}
+
+export function updateFinanceCashFlowClassification(accountCode,category) {
+  const code=requiredText(accountCode,'Account code',40)
+  if(!['operating','investing','financing','unclassified'].includes(category))throw new TypeError('Cash-flow category must be operating, investing, financing or unclassified.')
+  const db=getDatabase()
+  const result=db.prepare('UPDATE finance_accounts SET cash_flow_category=? WHERE code=? AND is_cash_account=0').run(category,code)
+  if(!result.changes)throw new TypeError('Non-cash finance account not found.')
+  return db.prepare('SELECT code,name,currency,cash_flow_category AS cashFlowCategory FROM finance_accounts WHERE code=?').get(code)
+}
+
 export function validateFinanceJournalLines(lines) {
   if (!Array.isArray(lines) || lines.length < 2 || lines.length > 100) {
     throw new TypeError('A journal entry must contain between 2 and 100 lines.')
