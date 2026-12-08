@@ -26,6 +26,7 @@ async function readSession(): Promise<AuthenticatedUser | null> {
 }
 
 function SecureAuthGate() {
+  const isGitHubPagesPreview = window.location.hostname.endsWith('.github.io')
   const [status, setStatus] = useState<GateStatus>('checking')
   const [user, setUser] = useState<AuthenticatedUser | null>(null)
   const [email, setEmail] = useState('')
@@ -52,6 +53,7 @@ function SecureAuthGate() {
   }
 
   useEffect(() => {
+    if (isGitHubPagesPreview) return () => {}
     let active = true
 
     readSession()
@@ -148,6 +150,21 @@ function SecureAuthGate() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (isGitHubPagesPreview) {
+    return (
+      <main className="auth-screen">
+        <section className="auth-card">
+          <img src={logoSrc} alt="Dreypella HQ" className="auth-logo"/>
+          <div className="auth-kicker">DREYPELLA GROUP · HEADQUARTERS</div>
+          <h1>Frontend preview published</h1>
+          <p>This GitHub Pages site hosts the static headquarters interface only. Secure sign-in, company data, AI services, database operations and broker integrations require the separately hosted Dreypella HQ backend.</p>
+          <p>The backend is not connected to this preview. Do not enter account credentials here.</p>
+          <p><strong>Live trading is not available on this preview.</strong></p>
+        </section>
+      </main>
+    )
   }
 
   if (status === 'checking') {
