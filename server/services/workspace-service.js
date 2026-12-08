@@ -150,11 +150,13 @@ export function validateFinanceJournalLines(lines) {
     if (line.side === 'debit') debit += amount
     else credit += amount
   }
+  const currencies = new Set(lines.map(line => String(line.currency).toUpperCase()))
+  if (currencies.size !== 1) throw new TypeError('A journal entry must use one currency. Record currency conversions as separate, explicitly valued journal entries.')
   if (accounts.size < 2) throw new TypeError('A journal entry must affect at least two distinct accounts.')
   if (Math.round(debit * 100) !== Math.round(credit * 100)) {
     throw new TypeError('Journal entry is not balanced: total debits must equal total credits.')
   }
-  return { balanced: true, currencyCount: new Set(lines.map(line => String(line.currency).toUpperCase())).size, totalDebit: Math.round(debit*100)/100, totalCredit: Math.round(credit*100)/100 }
+  return { balanced: true, currency: [...currencies][0], totalDebit: Math.round(debit*100)/100, totalCredit: Math.round(credit*100)/100 }
 }
 
 export function createWorkspaceRecord(moduleKey,input,identity) {
