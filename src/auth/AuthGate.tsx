@@ -26,7 +26,7 @@ async function readSession(): Promise<AuthenticatedUser | null> {
 }
 
 function SecureAuthGate() {
-  const isGitHubPagesPreview = window.location.hostname.endsWith('.github.io')
+  const isGitHubPagesPreview = window.location.hostname.endsWith('.github.io') || import.meta.env.VITE_HQ_PREVIEW === 'true'
   const [status, setStatus] = useState<GateStatus>('checking')
   const [user, setUser] = useState<AuthenticatedUser | null>(null)
   const [email, setEmail] = useState('')
