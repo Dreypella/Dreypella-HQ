@@ -96,7 +96,7 @@ test('isolated task API integration', async () => {
     assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='users.manage'").get(), undefined)
     assert.equal(db.prepare("SELECT 1 FROM role_permissions WHERE role_id='founder_authority' AND permission_id='workspace.manage'").get(), undefined)
     assert.throws(() => db.prepare("INSERT INTO user_roles (user_id,role_id,granted_at) VALUES (?,'staff',?)").run(founderId, now), /cannot receive additional roles/)
-    assert.throws(() => db.prepare("INSERT INTO role_permissions (role_id,permission_id,granted_at) VALUES ('founder_authority','users.manage',?)").run(now), /read-only oversight/)
+    assert.throws(() => db.prepare("INSERT INTO role_permissions (role_id,permission_id,granted_at) VALUES ('founder_authority','users.manage',?)").run(now), /governance and approved trading oversight/)
     assert.throws(() => db.prepare("DELETE FROM role_permissions WHERE role_id='founder_authority' AND permission_id='tasks.read'").run(), /permissions are protected/)
     db.close()
     db = null
