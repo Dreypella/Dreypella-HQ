@@ -43,9 +43,19 @@ jobs:
           ready=0
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:18787/api/health >/dev/null; then ready=1; break; fi
+            running="$(docker inspect --format '{{.State.Running}}' dreypella-hq-smoke 2>/dev/null || echo false)"
+            if [ "$running" != "true" ]; then
+              echo "Container exited before becoming healthy. Startup logs follow:"
+              docker logs dreypella-hq-smoke || true
+              exit 1
+            fi
             sleep 1
           done
-          test "$ready" = 1
+          if [ "$ready" != 1 ]; then
+            echo "Container did not become healthy within 30 seconds. Startup logs follow:"
+            docker logs dreypella-hq-smoke || true
+            exit 1
+          fi
           curl --fail --silent http://127.0.0.1:18787/api/health | grep -q '"status":"ok"'
           curl --fail --silent --head http://127.0.0.1:18787/ | grep -qi 'content-type: text/html'
           docker exec dreypella-hq-smoke id -u | grep -qx '10001'
