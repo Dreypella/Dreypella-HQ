@@ -19,7 +19,8 @@
     "postgres:migrate": "node scripts/migrate-postgres.js",
     "test:postgres-migration": "node --test tests/postgres-migration.test.js",
     "test:trading": "node --test tests/trading-risk-engine.test.js tests/trading-execution-engine.test.js tests/trading-fundamental-engine.test.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:finance": "node --test tests/finance-journal-validation.test.js"
   },
   "dependencies": {
     "react": "^19.3.1",
