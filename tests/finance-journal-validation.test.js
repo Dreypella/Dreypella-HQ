@@ -6,7 +6,7 @@ test('accepts a balanced two-account journal entry', () => {
   assert.deepEqual(validateFinanceJournalLines([
     {accountCode:'1000-CASH',currency:'NGN',amount:2500,side:'debit'},
     {accountCode:'4000-SALES',currency:'NGN',amount:2500,side:'credit'},
-  ]), {balanced:true,currencyCount:1,totalDebit:2500,totalCredit:2500})
+  ]), {balanced:true,currency:'NGN',totalDebit:2500,totalCredit:2500})
 })
 test('rejects unbalanced journal entries', () => {
   assert.throws(() => validateFinanceJournalLines([
@@ -24,10 +24,8 @@ test('rejects single-line entries and invalid sides', () => {
   ]), /debit or credit/)
 })
 test('rejects mixed-currency entries without an explicit conversion model', () => {
-  const result=validateFinanceJournalLines([
+  assert.throws(() => validateFinanceJournalLines([
     {accountCode:'1000-CASH',currency:'NGN',amount:10,side:'debit'},
     {accountCode:'4000-SALES',currency:'USD',amount:10,side:'credit'},
-  ])
-  assert.equal(result.balanced,true)
-  assert.equal(result.currencyCount,2)
+  ]), /one currency/)
 })
