@@ -119,6 +119,44 @@ export function listWorkspaceRecordEvents(moduleKey,itemId) {
     FROM hq_work_item_events WHERE work_item_id=? ORDER BY occurred_at DESC,rowid DESC LIMIT 100`).all(id)
     .map(event=>({...event,previousState:event.previousStateJson?JSON.parse(event.previousStateJson):null,newState:JSON.parse(event.newStateJson)}))
 }
+export function validateFinanceJournalLines(lines) {
+  if (!Array.isArray(lines) || lines.length < 2 || lines.length > 100) {
+    throw new TypeError('A journal entry must contain between 2 and 100 lines.')
+  }
+  let debit = 0
+  let credit = 0
+  const accounts = new Set()
+  for (const [index, line] of lines.entries()) {
+    if (!line || typeof line !== 'object' || Array.isArray(line)) {
+      throw new TypeError('Journal line '+(index+1)+' must be an object.')
+    }
+    const account = requiredText(line.accountCode,'Account code',40)
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(account)) {
+      throw new TypeError('Journal line '+(index+1)+' has an invalid account code.')
+    }
+    const currency = requiredText(line.currency,'Journal currency',3).toUpperCase()
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      throw new TypeError('Journal line '+(index+1)+' requires a valid three-letter currency.')
+    }
+    const amount = line.amount
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 ||
+        Math.round(amount * 100) !== amount * 100) {
+      throw new TypeError('Journal line '+(index+1)+' amount must be positive with no more than two decimal places.')
+    }
+    if (!['debit','credit'].includes(line.side)) {
+      throw new TypeError('Journal line '+(index+1)+' must be a debit or credit.')
+    }
+    accounts.add(account)
+    if (line.side === 'debit') debit += amount
+    else credit += amount
+  }
+  if (accounts.size < 2) throw new TypeError('A journal entry must affect at least two distinct accounts.')
+  if (Math.round(debit * 100) !== Math.round(credit * 100)) {
+    throw new TypeError('Journal entry is not balanced: total debits must equal total credits.')
+  }
+  return { balanced: true, currencyCount: new Set(lines.map(line => String(line.currency).toUpperCase())).size, totalDebit: Math.round(debit*100)/100, totalCredit: Math.round(credit*100)/100 }
+}
+
 export function createWorkspaceRecord(moduleKey,input,identity) {
   if(!MODULE_SET.has(moduleKey)) throw new TypeError('Unknown HQ module.')
   const title=requiredText(input.title,'Title',180)
