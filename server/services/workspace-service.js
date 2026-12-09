@@ -218,11 +218,11 @@ export function getFinanceTrialBalance(filters={}) {
       WHERE substr(e.posted_at,1,10)<=? GROUP BY l.account_code
     ) activity ON activity.account_code=a.code
     WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code`).all(toDate)
-  const accounts=rows.map(row=>{
-    const debitNature=['asset','expense'].includes(row.accountType)
-    const natural=row.netMinorUnits*(debitNature?1:-1)
-    return {...row,debit:Number((Math.max(natural,0)/100).toFixed(2)),credit:Number((Math.max(-natural,0)/100).toFixed(2))}
-  })
+  const accounts=rows.map(row=>({
+    ...row,
+    debit:Number((Math.max(row.netMinorUnits,0)/100).toFixed(2)),
+    credit:Number((Math.max(-row.netMinorUnits,0)/100).toFixed(2)),
+  }))
   const currencies=[...new Set(accounts.map(row=>row.currency))]
   const totals=currencies.map(currency=>{
     const selected=accounts.filter(row=>row.currency===currency)
