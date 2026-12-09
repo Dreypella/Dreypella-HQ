@@ -8,7 +8,7 @@ type Attendee={id:string;attendeeType:'human'|'ai_employee'|'guest';userId:strin
 type AgendaItem={id:string;position:number;title:string;description:string;leadName:string;status:string}
 type Vote={voterUserId:string;voterName:string;voteChoice:string;castAt:string}
 type Resolution={id:string;agendaItemId:string|null;title:string;motion:string;status:string;votesFor:number;votesAgainst:number;abstentions:number;totalVotes:number;votes:Vote[]}
-type Meeting={id:string;roomType:'formal_board'|'ai_executive';title:string;agendaSummary:string;meetingAt:string;timezone:string;quorumRequired:number;status:string;minutes:string;attendeeCount:number;presentVotingCount:number;quorumMet:boolean;attendees:Attendee[];agendaItems:AgendaItem[];resolutions:Resolution[];events:{id:string;eventType:string;occurredAt:string;details:Record<string,unknown>}[]}
+type Meeting={id:string;roomType:'formal_board'|'ai_executive';title:string;agendaSummary:string;meetingAt:string;timezone:string;quorumRequired:number;status:string;minutes:string;attendeeCount:number;presentVotingCount:number;quorumMet:boolean;attendees:Attendee[];agendaItems:AgendaItem[];resolutions:Resolution[];events:{id:string;eventType:string;actorId:string;actorName:string;occurredAt:string;details:Record<string,unknown>}[]}
 
 async function api<T>(url:string,options?:RequestInit):Promise<T>{
   const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json',...(options?.headers||{})},...options})
@@ -154,7 +154,7 @@ export default function BoardroomModule({user}:{user:AuthenticatedUser}){
           </section>
           {meeting.status==='in_session'&&canManage&&<form className="boardroom-inline-form" onSubmit={finishMeeting}><h3>Complete meeting and archive minutes</h3><textarea value={minutes} onChange={event=>setMinutes(event.target.value)} rows={5} placeholder="Record minutes, key discussion points, decisions and action owners…" required/><button disabled={saving||!minutes.trim()}>Complete meeting</button></form>}
           {meeting.status==='completed'&&<section className="boardroom-section"><h3>Approved meeting minutes</h3><p className="boardroom-minutes">{meeting.minutes}</p></section>}
-          <section className="boardroom-section"><h3>Immutable governance event history</h3>{meeting.events.map(event=><article key={event.id}><div><strong>{event.eventType.replaceAll('_',' ')}</strong><small>{new Date(event.occurredAt).toLocaleString()}</small></div></article>)}</section>
+          <section className="boardroom-section"><h3>Immutable governance event history</h3>{meeting.events.map(event=><article key={event.id}><div><strong>{event.eventType.replaceAll('_',' ')}</strong><small>By {event.actorName} · {new Date(event.occurredAt).toLocaleString()}</small></div></article>)}</section>
         </>}
       </main>
     </div>
