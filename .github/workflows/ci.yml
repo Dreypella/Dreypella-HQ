@@ -16,7 +16,21 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dreypella_hq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dreypella_hq_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -71,6 +85,18 @@ jobs:
         run: npm run test:finance
       - name: Verify PostgreSQL migration inventory and safety
         run: npm run test:postgres-migration
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install --yes postgresql-client
+      - name: Apply PostgreSQL migrations to isolated CI database
+        env:
+          DREYPELLA_HQ_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dreypella_hq_test?sslmode=disable
+        run: |
+          set -e
+          npm run postgres:migrate
+          npm run postgres:migrate
+          applied="$(psql "$DREYPELLA_HQ_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command "SELECT COUNT(*) FROM hq_postgres_schema_migrations")"
+          test "$applied" = "6"
+          echo "Verified $applied PostgreSQL migrations and idempotent re-application."
       - name: Verify private SQLite to PostgreSQL export
         run: |
           set -e
