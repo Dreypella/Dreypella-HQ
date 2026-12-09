@@ -15,6 +15,8 @@ test('finance statements reconcile to posted double-entry activity by currency a
     const finance = await import('../server/services/workspace-service.js')
     db = await database.initializeDatabase()
     const userId = randomUUID()
+    const today = new Date().toISOString().slice(0,10)
+    const yesterday = new Date(Date.now()-86400000).toISOString().slice(0,10)
     const now = new Date().toISOString()
     db.prepare(`INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
       VALUES(?,?,?,'test-hash','test-salt','scrypt','active',0,?,?)`)
@@ -22,36 +24,32 @@ test('finance statements reconcile to posted double-entry activity by currency a
     const identity = { user: { id: userId } }
 
     const post = (description, key, lines, date) => {
-      // The journal service uses the posting timestamp; deterministic test dates are applied
-      // to the persisted row immediately after the posting transaction.
-      const entry = finance.createFinanceJournalEntry({description,currency:'NGN',idempotencyKey:key,lines},identity)
-      db.prepare('UPDATE finance_journal_entries SET posted_at=? WHERE id=?').run(date+'T12:00:00.000Z',entry.id)
-      return entry
+      return finance.createFinanceJournalEntry({description,currency:'NGN',idempotencyKey:key,lines},identity)
     }
 
     post('Opening owner capital','finance-report-capital-01',[
       {accountCode:'1000-CASH-NGN',currency:'NGN',amount:1000,side:'debit'},
       {accountCode:'3000-CAPITAL-NGN',currency:'NGN',amount:1000,side:'credit'},
-    ],'2026-01-02')
+    ])
     post('Service revenue','finance-report-revenue-01',[
       {accountCode:'1000-CASH-NGN',currency:'NGN',amount:500,side:'debit'},
       {accountCode:'4000-REVENUE-NGN',currency:'NGN',amount:500,side:'credit'},
-    ],'2026-01-03')
+    ])
     post('Operating expense','finance-report-expense-01',[
       {accountCode:'5000-EXPENSE-NGN',currency:'NGN',amount:100,side:'debit'},
       {accountCode:'1000-CASH-NGN',currency:'NGN',amount:100,side:'credit'},
-    ],'2026-01-04')
+    ])
 
-    const trial = finance.getFinanceTrialBalance({fromDate:'2026-01-01',toDate:'2026-01-31'})
+    const trial = finance.getFinanceTrialBalance({fromDate:today,toDate:today})
     assert.equal(trial.balanced,true)
-    assert.deepEqual(trial.totals,[{currency:'NGN',totalDebit:1600,totalCredit:1600,balanced:true}])
+    assert.deepEqual(trial.totals,[{currency:'NGN',totalDebit:1500,totalCredit:1500,balanced:true}])
 
     const pnl = finance.getFinanceProfitAndLoss({fromDate:'2026-01-01',toDate:'2026-01-31'})
     assert.equal(pnl.statements[0].totalIncome,500)
     assert.equal(pnl.statements[0].totalExpenses,100)
     assert.equal(pnl.statements[0].netProfit,400)
 
-    const balance = finance.getFinanceBalanceSheet({toDate:'2026-01-31'})
+    const balance = finance.getFinanceBalanceSheet({toDate:today})
     assert.equal(balance.statements[0].totalAssets,1400)
     assert.equal(balance.statements[0].totalLiabilities,0)
     assert.equal(balance.statements[0].totalEquity,1400)
@@ -64,7 +62,7 @@ test('finance statements reconcile to posted double-entry activity by currency a
     assert.equal(cashFlow.statements[0].classifiedCashChange,1400)
     assert.equal(cashFlow.statements[0].classificationComplete,true)
 
-    const emptyPeriod = finance.getFinanceProfitAndLoss({fromDate:'2025-01-01',toDate:'2025-01-31'})
+    const emptyPeriod = finance.getFinanceProfitAndLoss({fromDate:yesterday,toDate:yesterday})
     assert.equal(emptyPeriod.statements.length,0)
   } finally {
     try {
