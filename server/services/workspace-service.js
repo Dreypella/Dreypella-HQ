@@ -205,13 +205,13 @@ function financeReportDates(fromDate,toDate) {
 }
 
 export function getFinanceTrialBalance(filters={}) {
-  const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
+  const {toDate}=financeReportDates(undefined,filters.toDate)
   const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
     COALESCE(MAX(activity.netMinorUnits),0) AS netMinorUnits
     FROM finance_accounts a LEFT JOIN (
       SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
       FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
-      WHERE substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=? GROUP BY l.account_code
+      WHERE substr(e.posted_at,1,10)<=? GROUP BY l.account_code
     ) activity ON activity.account_code=a.code
     WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code\`).all(fromDate,toDate)
   const accounts=rows.map(row=>{
@@ -226,7 +226,7 @@ export function getFinanceTrialBalance(filters={}) {
     const credit=selected.reduce((sum,row)=>sum+Math.round(row.credit*100),0)
     return {currency,totalDebit:Number((debit/100).toFixed(2)),totalCredit:Number((credit/100).toFixed(2)),balanced:debit===credit}
   })
-  return {fromDate,toDate,accounts,totals,balanced:totals.every(row=>row.balanced)}
+  return {asOf:toDate,accounts,totals,balanced:totals.every(row=>row.balanced)}
 }
 
 export function getFinanceProfitAndLoss(filters={}) {
@@ -316,13 +316,17 @@ export function getFinanceCashFlow(filters={}) {
   return {fromDate,toDate,statements}
 }
 
-export function updateFinanceCashFlowClassification(accountCode,category) {
+export function updateFinanceCashFlowClassification(accountCode,category,identity) {
   const code=requiredText(accountCode,'Account code',40)
   if(!['operating','investing','financing','unclassified'].includes(category))throw new TypeError('Cash-flow category must be operating, investing, financing or unclassified.')
-  const db=getDatabase()
-  const result=db.prepare('UPDATE finance_accounts SET cash_flow_category=? WHERE code=? AND is_cash_account=0').run(category,code)
-  if(!result.changes)throw new TypeError('Non-cash finance account not found.')
-  return db.prepare('SELECT code,name,currency,cash_flow_category AS cashFlowCategory FROM finance_accounts WHERE code=?').get(code)
+  const db=getDatabase(),actor=actorId(identity),now=new Date().toISOString()
+  return transaction(db,()=>{
+    const current=db.prepare('SELECT code,name,currency,cash_flow_category AS cashFlowCategory FROM finance_accounts WHERE code=? AND is_cash_account=0').get(code)
+    if(!current)throw new TypeError('Non-cash finance account not found.')
+    db.prepare('UPDATE finance_accounts SET cash_flow_category=? WHERE code=? AND is_cash_account=0').run(category,code)
+    recordGovernanceEvent(db,'finance_account',code,actor,'cash_flow_classification_changed',{previousCategory:current.cashFlowCategory,newCategory:category},now)
+    return {...current,cashFlowCategory:category}
+  })
 }
 
 export function validateFinanceJournalLines(lines) {
