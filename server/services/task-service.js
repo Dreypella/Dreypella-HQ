@@ -250,6 +250,88 @@ export function listEligibleTaskAssignees(taskId,identity) {
     ORDER BY u.display_name COLLATE NOCASE
   `).all(task.department_id)
 }
+const AI_TASK_MODULE_BY_DEPARTMENT_CODE={
+  EXEC:'executive-office',FIN:'finance',SALES:'sales-crm',MKT:'marketing',HR:'hr',
+  OPS:'operations',BIZDEV:'sales-crm',CX:'customer-relations',LEGAL:'legal-compliance',
+  INVEST:'investment',RESEARCH:'research',TRADING:'investment',DIVOPS:'business-divisions',
+}
+
+function taskModuleKey(db,task){
+  const department=db.prepare('SELECT code FROM departments WHERE id=?').get(task.department_id)
+  return department?AI_TASK_MODULE_BY_DEPARTMENT_CODE[department.code]||null:null
+}
+
+function readAiTaskAssignees(task,identity){
+  const db=getDatabase(),moduleKey=taskModuleKey(db,task)
+  if(!moduleKey)return []
+  return db.prepare(`SELECT e.id,e.employee_code AS employeeCode,e.display_name AS displayName,
+    e.department,e.role_title AS roleTitle,p.id AS policyId,p.autonomy_level AS autonomyLevel,
+    p.allowed_modules_json AS allowedModulesJson,p.provider_key_name AS providerKeyName
+    FROM ai_employees e JOIN ai_agent_policies p ON p.employee_id=e.id
+    WHERE e.status='active' AND p.status='active' ORDER BY e.display_name COLLATE NOCASE`).all()
+    .filter(employee=>{
+      let modules=[]
+      try{modules=JSON.parse(employee.allowedModulesJson)}catch{return false}
+      return modules.includes(moduleKey)&&Boolean(employee.providerKeyName&&process.env[employee.providerKeyName]?.trim())
+    })
+    .map(employee=>({...employee,allowedModules:JSON.parse(employee.allowedModulesJson),moduleKey}))
+}
+
+export function listEligibleAiTaskAssignees(taskId,identity){
+  requireAssignmentPermission(identity)
+  const id=requiredText(taskId,'Task ID',120),db=getDatabase()
+  const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(id)
+  if(!task)throw new Error('Task not found.')
+  assertCanAssignTask(task,identity)
+  return readAiTaskAssignees(task,identity).map(({allowedModulesJson,providerKeyName,...employee})=>employee)
+}
+
+export function assignTaskToAiEmployee(taskId,input,identity){
+  const actorId=requireAssignmentPermission(identity),id=requiredText(taskId,'Task ID',120)
+  const aiEmployeeId=requiredText(input.aiEmployeeId,'AI employee ID',120),reason=requiredText(input.reason,'Assignment reason',1000)
+  const db=getDatabase(),now=new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try{
+    const task=db.prepare('SELECT * FROM tasks WHERE id=?').get(id)
+    if(!task)throw new Error('Task not found.')
+    assertCanAssignTask(task,identity)
+    if(!['queued','assigned','running'].includes(task.status))throw new TypeError('Only queued, assigned or running tasks can be assigned to an AI employee.')
+    const employee=readAiTaskAssignees(task,identity).find(item=>item.id===aiEmployeeId)
+    if(!employee)throw Object.assign(new Error('Select an active AI employee with an approved policy, configured provider secret and permission for this department.'),{status:409})
+    const current=db.prepare('SELECT assignee_type AS assigneeType,assignee_id AS assigneeId FROM task_assignments WHERE task_id=? AND revoked_at IS NULL').get(id)
+    if(current?.assigneeType==='ai_employee'&&current.assigneeId===aiEmployeeId){db.exec('COMMIT');return readTask(id)}
+    if(current)db.prepare('UPDATE task_assignments SET revoked_at=? WHERE task_id=? AND revoked_at IS NULL').run(now,id)
+    db.prepare(`INSERT INTO task_assignments(id,task_id,assignee_type,assignee_id,assigned_by_type,assigned_by_id,reason,assigned_at)
+      VALUES(?,?,'ai_employee',?,'human',?,?,?)`).run(randomUUID(),id,aiEmployeeId,actorId,reason,now)
+    const requiresHumanApproval=employee.autonomyLevel==='supervised'||['high','urgent'].includes(task.priority)||
+      ['finance','hr','legal-compliance','investment'].includes(employee.moduleKey)
+    let nextStatus=task.status
+    if(task.status==='queued'){
+      db.prepare("UPDATE tasks SET status='assigned',updated_at=? WHERE id=?").run(now,id)
+      recordEvent(db,id,{type:'human',id:actorId},'ai_task_assigned','queued','assigned',{
+        aiEmployeeId,aiEmployeeName:employee.displayName,autonomyLevel:employee.autonomyLevel,moduleKey:employee.moduleKey,reason,
+      })
+      nextStatus='assigned'
+    }
+    if(requiresHumanApproval&&nextStatus!=='awaiting_approval'){
+      db.prepare("UPDATE tasks SET status='awaiting_approval',updated_at=? WHERE id=?").run(now,id)
+      recordEvent(db,id,{type:'human',id:actorId},'ai_task_human_approval_required',nextStatus,'awaiting_approval',{
+        aiEmployeeId,autonomyLevel:employee.autonomyLevel,moduleKey:employee.moduleKey,reason,
+        approvalBoundary:'Human review is required before AI work begins in this risk category.',
+      })
+      nextStatus='awaiting_approval'
+    }
+    if(current?.assigneeType==='human'){
+      db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(randomUUID(),current.assigneeId,'task_reassignment','Task reassigned to AI workforce','The task '+task.title+' has been assigned to an authorised AI employee.','task',id,now)
+    }
+    db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(randomUUID(),task.created_by,'ai_workforce','AI employee assigned',employee.displayName+' has been assigned to "'+task.title+'".'+(requiresHumanApproval?' Human approval is required before work begins.':''),'task',id,now)
+    db.exec('COMMIT')
+  }catch(error){db.exec('ROLLBACK');throw error}
+  return readTask(id)
+}
+
 export function assignTask(taskId,input,identity) {
   const actorId=requireAssignmentPermission(identity),id=requiredText(taskId,'Task ID',120)
   const assigneeId=requiredText(input.assigneeId,'Assignee ID',120),reason=requiredText(input.reason,'Assignment reason',1000)
