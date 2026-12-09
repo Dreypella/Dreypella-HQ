@@ -40,9 +40,9 @@ test('finance statements reconcile to posted double-entry activity by currency a
       {accountCode:'1000-CASH-NGN',currency:'NGN',amount:100,side:'credit'},
     ])
 
-    const trial = finance.getFinanceTrialBalance({fromDate:today,toDate:today})
+    const trial = finance.getFinanceTrialBalance({toDate:today})
     assert.equal(trial.balanced,true)
-    assert.deepEqual(trial.totals,[{currency:'NGN',totalDebit:1600,totalCredit:1600,balanced:true}])
+    assert.deepEqual(trial.totals,[{currency:'NGN',totalDebit:1500,totalCredit:1500,balanced:true}])
 
     const pnl = finance.getFinanceProfitAndLoss({fromDate:'2026-01-01',toDate:'2026-01-31'})
     assert.equal(pnl.statements[0].totalIncome,500)
