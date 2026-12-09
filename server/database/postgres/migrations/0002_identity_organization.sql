@@ -266,18 +266,18 @@ DECLARE t TEXT;
 BEGIN
   FOREACH t IN ARRAY ARRAY['security_events','department_membership_events','workforce_events','workforce_position_reviews','hq_governance_events']
   LOOP
-    EXECUTE format('DROP TRIGGER IF EXISTS prevent_%I_update ON %I',t,t);
-    EXECUTE format('CREATE TRIGGER prevent_%I_update BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION dreypella_reject_immutable_record_mutation()',t,t);
-    EXECUTE format('DROP TRIGGER IF EXISTS prevent_%I_delete ON %I',t,t);
-    EXECUTE format('CREATE TRIGGER prevent_%I_delete BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION dreypella_reject_immutable_record_mutation()',t,t);
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I','prevent_'||t||'_update',t);
+    EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION dreypella_reject_immutable_record_mutation()','prevent_'||t||'_update',t);
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I','prevent_'||t||'_delete',t);
+    EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION dreypella_reject_immutable_record_mutation()','prevent_'||t||'_delete',t);
   END LOOP;
 END;
 $$;
 
 INSERT INTO roles (id,name,description,is_system_role,created_at) VALUES
-('ceo','Group CEO','Reserved authority assigned only through protected bootstrap.',1,'2026-01-01T00:00:00.000Z'),
-('staff','Staff','Human staff with explicitly granted permissions.',1,'2026-01-01T00:00:00.000Z'),
-('ai_employee','AI Employee','AI workforce identity with role-specific permissions.',1,'2026-01-01T00:00:00.000Z') ON CONFLICT DO NOTHING;
+('ceo','Group CEO','Reserved authority assigned only through protected bootstrap.',TRUE,'2026-01-01T00:00:00.000Z'),
+('staff','Staff','Human staff with explicitly granted permissions.',TRUE,'2026-01-01T00:00:00.000Z'),
+('ai_employee','AI Employee','AI workforce identity with role-specific permissions.',TRUE,'2026-01-01T00:00:00.000Z') ON CONFLICT DO NOTHING;
 INSERT INTO permissions (id,description) VALUES
 ('dashboard.read','Read permitted dashboard information.'),
 ('tasks.read','Read tasks within assigned scope.'),
