@@ -11,7 +11,7 @@
     "api": "node server/index.js",
     "start": "node server/index.js",
     "backup:db": "node scripts/backup-database.js",
-    "test:api": "node --test tests/api.test.js tests/boardroom-governance.test.js tests/ai-workforce-governance.test.js tests/ai-task-delegation.test.js",
+    "test:api": "node --test tests/api.test.js tests/boardroom-governance.test.js tests/ai-workforce-governance.test.js tests/ai-task-delegation.test.js tests/ai-task-runtime.test.js",
     "bootstrap:founder-authority": "node scripts/bootstrap-founder-authority.js",
     "bootstrap:ceo": "node scripts/bootstrap-ceo.js",
     "export:postgres": "node scripts/export-sqlite-for-postgres.js",
