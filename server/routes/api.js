@@ -8,7 +8,7 @@ import {
   listDepartments,
   listWorkforcePositions,
 } from '../services/organization-service.js'
-import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
+import { assignTask, assignTaskToAiEmployee, createTask, getTask, listEligibleTaskAssignees, listEligibleAiTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
 import { assignIntervention, cancelIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, setAiEmployeeStatus, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification, listFinanceBankStatementLines, importFinanceBankStatementLines, reconcileFinanceBankStatementLine, reverseFinanceJournalEntry, listFinancePeriodCloses, closeFinancePeriod } from '../services/workspace-service.js'
 import { listTradingBrokerCatalog, listTradingConnections, createTradingConnection, verifyTradingConnection, saveTradingRiskPolicy, activateTradingPolicy, listTradingPolicies, listTradingOrders, createTradingOrder, reviewTradingOrder, executeTradingOrder, listTradingEvents } from '../services/trading-service.js'
@@ -723,6 +723,19 @@ export async function handleApiRequest(req, res, url) {
     let id;try{id=decodeURIComponent(taskAssigneesMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
     return handleProtectedRead(req,res,'tasks.assign',identity=>({assignees:listEligibleTaskAssignees(id,identity)}))
   }
+  const taskAiAssigneesMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/ai-assignees$/)
+  if(taskAiAssigneesMatch) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(taskAiAssigneesMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
+    return handleProtectedRead(req,res,'tasks.assign',identity=>({assignees:listEligibleAiTaskAssignees(id,identity)}))
+  }
+  const taskAiAssignmentMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/ai-assignment$/)
+  if(taskAiAssignmentMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(taskAiAssignmentMatch[1])}catch{return sendJson(res,400,{error:'Invalid task ID.'})}
+    return handleProtectedWrite(req,res,'tasks.assign',(body,identity)=>({task:assignTaskToAiEmployee(id,body,identity)}))
+  }
+
   const taskAssignmentMatch=url.pathname.match(/^\/api\/tasks\/([^/]+)\/assignment$/)
   if(taskAssignmentMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
