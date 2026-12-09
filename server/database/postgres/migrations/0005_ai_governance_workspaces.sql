@@ -166,6 +166,7 @@ INSERT INTO permissions(id,description) VALUES
 ('ai.policies.approve','Review and approve or suspend AI employee operating policies.'),
 ('assistant.use','Use the persistent CEO executive coordination assistant.'),
 ('founder.authority.read','Read protected Founder Authority oversight information.'),
+('departments.read','Read the company department registry.'),
 ('security.audit.read','Read security audit history.'),
 ('tasks.scope_all','Read tasks across all departments.'),
 ('tasks.create_all','Create tasks across all departments.'),
@@ -183,8 +184,8 @@ ON CONFLICT(id) DO NOTHING;
 
 INSERT INTO permissions(id,description)
 SELECT 'workspace.'||module||'.'||permission,upper(permission)||' access for the '||module||' workspace.'
-FROM unnest(ARRAY['executive-office','finance','sales-crm','marketing','hr','projects','research','reports','company-memory','investment','legal-compliance','business-divisions','operations','customer-relations']) AS module
-CROSS JOIN unnest(ARRAY['read','create','manage']) AS permission
+FROM unnest(ARRAY['executive-office','finance','sales-crm','marketing','hr','projects','research','reports','company-memory','investment','legal-compliance','business-divisions','operations','customer-relations']) AS m(module)
+CROSS JOIN unnest(ARRAY['read','create','manage']) AS p(permission)
 ON CONFLICT(id) DO NOTHING;
 
 INSERT INTO role_permissions(role_id,permission_id,granted_at)
