@@ -51,7 +51,8 @@ test('AI task delegation requires active policy and secret, applies risk approva
     assert.equal(blocked.status,'blocked_human_intervention')
     assert.equal(blocked.assignment,null)
     assert.equal(tasks.listEligibleAiTaskAssignees(normalTask.id,identity).length,0)
-    assert.throws(()=>tasks.assignTaskToAiEmployee(normalTask.id,{aiEmployeeId:employee.id,reason:'Attempt suspended employee assignment'},identity),error=>error.status===409)
+    const postSuspensionTask=tasks.createTask({title:'Post-suspension operations task',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
+    assert.throws(()=>tasks.assignTaskToAiEmployee(postSuspensionTask.id,{aiEmployeeId:employee.id,reason:'Attempt suspended employee assignment'},identity),error=>error.status===409)
   }finally{
     try{const database=await import('../server/database/connection.js');database.closeDatabase()}catch{}
     if(previousDataDir===undefined)delete process.env.DREYPELLA_DATA_DIR
