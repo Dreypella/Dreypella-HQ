@@ -357,6 +357,7 @@ export function importFinanceBankStatementLines(input,identity) {
   const account=db.prepare('SELECT code,currency,is_cash_account FROM finance_accounts WHERE code=? AND is_active=1').get(accountCode)
   if(!account||account.is_cash_account!==1)throw new TypeError('Select an active account configured as a cash or bank account.')
   const normalized=input.lines.map((line,index)=>{
+    if(!line||typeof line!=='object'||Array.isArray(line))throw new TypeError('Each bank statement line must be an object.')
     const externalReference=requiredText(line.externalReference,'External reference on line '+(index+1),160)
     const description=requiredText(line.description||'Bank statement transaction','Description on line '+(index+1),500)
     const transactionDate=requiredText(line.transactionDate,'Transaction date on line '+(index+1),10)
@@ -401,6 +402,8 @@ export function reconcileFinanceBankStatementLine(statementLineId,journalEntryId
     const entry=db.prepare(`SELECT id,currency,status FROM finance_journal_entries WHERE id=?`).get(entryId)
     if(!entry||entry.status!=='posted')throw new TypeError('Select an existing posted journal entry.')
     if(entry.currency!==line.currency)throw new TypeError('Journal entry currency does not match the bank statement line.')
+    const priorMatch=db.prepare('SELECT id FROM finance_bank_statement_lines WHERE account_code=? AND matched_journal_entry_id=?').get(line.accountCode,entryId)
+    if(priorMatch)throw Object.assign(new Error('This journal entry has already been matched to a statement line for this account.'),{status:409})
     const movement=db.prepare(`SELECT COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS amountMinorUnits
       FROM finance_journal_lines l JOIN finance_accounts a ON a.code=l.account_code
       WHERE l.journal_entry_id=? AND l.account_code=? AND a.is_cash_account=1`).get(entryId,line.accountCode)
