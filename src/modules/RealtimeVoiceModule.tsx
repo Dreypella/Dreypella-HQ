@@ -37,7 +37,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
     if(activeRef.current){setConnecting(false);setStatus('Not connected')}
   }
 
-  useEffect(()=>()=>{activeRef.current=false;cleanup()},[])
+  useEffect(()=>()=>{activeRef.current=false;channelRef.current?.close();peerRef.current?.close();microphoneRef.current?.getTracks().forEach(track=>track.stop());if(audioRef.current)audioRef.current.srcObject=null},[])
 
   async function startSession(){
     if(connecting||!consented)return
