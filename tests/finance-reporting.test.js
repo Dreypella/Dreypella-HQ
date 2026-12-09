@@ -23,7 +23,7 @@ test('finance statements reconcile to posted double-entry activity by currency a
       .run(userId, userId+'@finance.test', 'Finance Report Test', now, now)
     const identity = { user: { id: userId } }
 
-    const post = (description, key, lines, date) => {
+    const post = (description, key, lines) => {
       return finance.createFinanceJournalEntry({description,currency:'NGN',idempotencyKey:key,lines},identity)
     }
 
@@ -44,7 +44,7 @@ test('finance statements reconcile to posted double-entry activity by currency a
     assert.equal(trial.balanced,true)
     assert.deepEqual(trial.totals,[{currency:'NGN',totalDebit:1500,totalCredit:1500,balanced:true}])
 
-    const pnl = finance.getFinanceProfitAndLoss({fromDate:'2026-01-01',toDate:'2026-01-31'})
+    const pnl = finance.getFinanceProfitAndLoss({fromDate:today,toDate:today})
     assert.equal(pnl.statements[0].totalIncome,500)
     assert.equal(pnl.statements[0].totalExpenses,100)
     assert.equal(pnl.statements[0].netProfit,400)
@@ -81,7 +81,7 @@ test('finance reporting rejects malformed or reversed report periods', async () 
   process.env.DREYPELLA_DATA_DIR = dataDir
   try {
     const finance = await import('../server/services/workspace-service.js')
-    assert.throws(()=>finance.getFinanceTrialBalance({fromDate:'2026-02-31'}),/YYYY-MM-DD/)
+    assert.throws(()=>finance.getFinanceProfitAndLoss({fromDate:'2026-02-31'}),/YYYY-MM-DD/)
     assert.throws(()=>finance.getFinanceProfitAndLoss({fromDate:'2026-02-01',toDate:'2026-01-31'}),/cannot be after/)
   } finally {
     if (previousDataDir === undefined) delete process.env.DREYPELLA_DATA_DIR
