@@ -22,6 +22,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
   const [connecting,setConnecting]=useState(false)
   const [sessionId,setSessionId]=useState<string|null>(null)
   const [model,setModel]=useState('')
+  const [sessionVoice,setSessionVoice]=useState('marin')
   const [voiceUsageSeconds,setVoiceUsageSeconds]=useState(0)
   const peerRef=useRef<RTCPeerConnection|null>(null)
   const channelRef=useRef<RTCDataChannel|null>(null)
@@ -110,7 +111,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
       const data=await response.json() as LiveSessionResponse&{error?:string}
       if(!response.ok||!data.session?.sdp)throw new Error(data.error||'GPT-Live session could not be created.')
       await peer.setRemoteDescription({type:'answer',sdp:data.session.sdp})
-      setSessionId(data.session.sessionId);setModel(data.session.model)
+      setSessionId(data.session.sessionId);setModel(data.session.model);setSessionVoice(data.session.voice)
       setConnecting(false);setStatus('Connected · waiting for speech')
     }catch(e){
       setError(e instanceof Error?e.message:'Realtime voice could not be started.')
@@ -122,21 +123,23 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
     const channel=channelRef.current
     if(!channel||channel.readyState!=='open'){cleanup();return}
     let finalised=false
-    await new Promise<void>(resolve=>{
-      const timeout=setTimeout(()=>{channel.removeEventListener('message',onMessage);resolve()},15000)
-      const onMessage=(message:MessageEvent)=>{
-        try{
-          const event=JSON.parse(message.data) as {type?:string;usage?:{seconds?:number}}
-          if(event.type==='session.closed'){
-            finalised=true
-            if(typeof event.usage?.seconds==='number')setVoiceUsageSeconds(event.usage.seconds)
-            clearTimeout(timeout);channel.removeEventListener('message',onMessage);resolve()
-          }
-        }catch{}
-      }
-      channel.addEventListener('message',onMessage)
-      channel.send(JSON.stringify({type:'session.close'}))
-    })
+    try{
+      await new Promise<void>(resolve=>{
+        const timeout=setTimeout(()=>{channel.removeEventListener('message',onMessage);resolve()},15000)
+        const onMessage=(message:MessageEvent)=>{
+          try{
+            const event=JSON.parse(message.data) as {type?:string;usage?:{seconds?:number}}
+            if(event.type==='session.closed'){
+              finalised=true
+              if(typeof event.usage?.seconds==='number')setVoiceUsageSeconds(event.usage.seconds)
+              clearTimeout(timeout);channel.removeEventListener('message',onMessage);resolve()
+            }
+          }catch{}
+        }
+        channel.addEventListener('message',onMessage)
+        channel.send(JSON.stringify({type:'session.close'}))
+      })
+    }catch{setError('The Live session could not be closed cleanly.')}
     cleanup()
     setStatus(finalised?'Session closed · usage confirmed':'Disconnected · final usage unconfirmed')
     if(!finalised)setError('The session closed without a final usage event. The connection was released, but final usage is unconfirmed.')
@@ -153,7 +156,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
     </div>
     {error&&<div className="voice-error" role="alert">{error}</div>}
     <div className="voice-controls"><button onClick={()=>void startSession()} disabled={!consented||connecting||status.startsWith('Connected')}>{connecting?'Connecting…':'Start live conversation'}</button><button className="voice-stop" onClick={()=>void stopSession()} disabled={!peerRef.current}>End conversation</button></div>
-    {sessionId&&<small className="voice-expiry">Session {sessionId} · {model} · {voiceUsageSeconds}s used · voice: marin</small>}
+    {sessionId&&<small className="voice-expiry">Session {sessionId} · {model} · {voiceUsageSeconds}s used · voice: {sessionVoice}</small>}
     <audio ref={audioRef} autoPlay playsInline controls className="voice-audio"/>
     <section className="voice-transcript"><h2>Live transcript</h2>{transcript.length===0?<p>Conversation text will appear here while the session is active. Transcripts are held in this page only.</p>:transcript.map(line=><article key={line.id} className={'voice-line '+line.role}><strong>{line.role==='user'?'You':'Dreypella Assistant'}</strong><p>{line.text}</p></article>)}</section>
     <footer>Ending the session waits for the provider's final usage event when available, then stops microphone tracks and closes the peer connection.</footer>
