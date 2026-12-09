@@ -4,9 +4,10 @@ This directory contains PostgreSQL-only schema migrations for Dreypella HQ. They
 
 ## Current status
 
-- `migrations/0001_core_tasks.sql` is the first PostgreSQL schema slice. It covers the four core task-operation tables and indexes, and preserves append-only task-event protection.
-- The remaining authentication, sessions, permissions, organization, workforce, approvals, governance, AI policy and workspace schema has **not** yet been translated. Do not treat this initial migration as a complete HQ database.
-- The application still boots and operates through SQLite. No runtime adapter switch has been made.
+- `migrations/0001_core_tasks.sql` establishes core task operations and append-only task-event protection.
+- `migrations/0002_identity_organization.sql` adds users, roles, permissions, sessions, security events, AI employee identities and credentials, departments, workforce positions, department memberships, task assignments, organisational units, posts, appointments and immutable governance history.
+- Approvals, AI policies and assistant conversations, individual staff grants, workspace records, trading, finance, Boardroom and AI task-run schemas still need PostgreSQL migrations. Do not treat this migration chain as a complete HQ database.
+- The application still boots and operates through SQLite. No PostgreSQL runtime adapter switch has been made, and the new PostgreSQL migration has only been statically verified in CI; it has not yet been applied to a disposable PostgreSQL instance.
 
 ## Commands
 
