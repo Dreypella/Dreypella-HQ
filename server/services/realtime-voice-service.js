@@ -26,6 +26,13 @@ export async function createLiveVoiceSession(identity,sdp,fetchImpl=globalThis.f
     session:{
       model,instructions,store:false,delegation:{type:'client'},
       audio:{output:{voice}},
+      client:{data_channel:{
+        allowed_client_events:['session.close'],
+        allowed_server_events:[
+          {type:'session.started'},{type:'session.closed'},{type:'session.input_transcript.delta'},
+          {type:'session.output_transcript.delta'},{type:'session.usage.updated'},{type:'error'},
+        ],
+      }},
     },
     transport:{type:'webrtc',sdp},
   }
