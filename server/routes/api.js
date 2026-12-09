@@ -209,6 +209,7 @@ function handleProtectedRead(req, res, permission, read) {
     if (payload === null) return sendJson(res, 404, { error: 'Task not found.' })
     return sendJson(res, 200, payload)
   } catch (error) {
+    if (Number.isInteger(error.status)&&error.status>=400&&error.status<500) return sendJson(res,error.status,{error:error.message})
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: 'Task not found.' })
     if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found.", "Staff account not found.", "Intervention not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
     if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
@@ -244,6 +245,7 @@ async function handleProtectedWrite(req, res, permission, write, successStatus =
     return sendJson(res, successStatus, result)
   } catch (error) {
     if (error.status===429) return sendJson(res,429,{error:error.message},{'Retry-After':'300'})
+    if (Number.isInteger(error.status)&&error.status>=400&&error.status<500) return sendJson(res,error.status,{error:error.message})
     if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: error.message })
     if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
