@@ -9,7 +9,7 @@ import {
 } from '../services/organization-service.js'
 import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
 import { assignIntervention, cancelIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
-import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification } from '../services/workspace-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification, listFinanceBankStatementLines, importFinanceBankStatementLines, reconcileFinanceBankStatementLine } from '../services/workspace-service.js'
 import { listTradingBrokerCatalog, listTradingConnections, createTradingConnection, verifyTradingConnection, saveTradingRiskPolicy, activateTradingPolicy, listTradingPolicies, listTradingOrders, createTradingOrder, reviewTradingOrder, executeTradingOrder, listTradingEvents } from '../services/trading-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
@@ -452,6 +452,25 @@ export async function handleApiRequest(req, res, url) {
   if(url.pathname==='/api/finance/accounts/cash-flow-classification') {
     if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
     return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({account:updateFinanceCashFlowClassification(body.accountCode,body.category,identity)}))
+  }
+  if(url.pathname==='/api/finance/reconciliation/statement-lines') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({lines:listFinanceBankStatementLines({
+      accountCode:url.searchParams.get('accountCode')||undefined,
+      status:url.searchParams.get('status')||undefined,
+      limit:Number(url.searchParams.get('limit')??100),
+    })}))
+  }
+  if(url.pathname==='/api/finance/reconciliation/import') {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({result:importFinanceBankStatementLines(body,identity)}),201)
+  }
+  const financeMatchRoute=url.pathname.match(/^\/api\/finance\/reconciliation\/statement-lines\/([^/]+)\/match$/)
+  if(financeMatchRoute) {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    let statementLineId
+    try{statementLineId=decodeURIComponent(financeMatchRoute[1])}catch{return sendJson(res,400,{error:'Invalid statement line ID.'})}
+    return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({line:reconcileFinanceBankStatementLine(statementLineId,body.journalEntryId,identity)}))
   }
   if(url.pathname==='/api/finance/journals') {
     if(req.method==='GET')return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({entries:listFinanceJournalEntries(Number(url.searchParams.get('limit')??100))}))
