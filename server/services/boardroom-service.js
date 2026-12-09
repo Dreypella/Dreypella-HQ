@@ -30,15 +30,15 @@ function mapMeeting(db,row){
 }
 function voteTally(db,resolutionId){
   return db.prepare(`SELECT
-    SUM(CASE WHEN vote_choice='for' THEN 1 ELSE 0 END) AS votesFor,
-    SUM(CASE WHEN vote_choice='against' THEN 1 ELSE 0 END) AS votesAgainst,
-    SUM(CASE WHEN vote_choice='abstain' THEN 1 ELSE 0 END) AS abstentions,
+    COALESCE(SUM(CASE WHEN vote_choice='for' THEN 1 ELSE 0 END),0) AS votesFor,
+    COALESCE(SUM(CASE WHEN vote_choice='against' THEN 1 ELSE 0 END),0) AS votesAgainst,
+    COALESCE(SUM(CASE WHEN vote_choice='abstain' THEN 1 ELSE 0 END),0) AS abstentions,
     COUNT(*) AS totalVotes
     FROM boardroom_votes WHERE resolution_id=?`).get(resolutionId)
 }
 
 export function listBoardroomEligibleAttendees(){
-  return getDatabase().prepare(`SELECT id AS userId,display_name AS displayName,email
+  return getDatabase().prepare(`SELECT id AS userId,display_name AS displayName
     FROM users WHERE status='active' ORDER BY display_name COLLATE NOCASE`).all()
 }
 
@@ -62,6 +62,7 @@ export function createBoardroomMeeting(input,identity){
   const agendaItems=input.agendaItems
   if(!Array.isArray(agendaItems)||agendaItems.length<1||agendaItems.length>50)throw new TypeError('Provide between 1 and 50 agenda items.')
   const db=getDatabase(),now=new Date().toISOString(),meetingId=randomUUID()
+  const seenParticipants=new Set()
   const normalizedAttendees=attendees.map((item,index)=>{
     if(!item||typeof item!=='object'||Array.isArray(item))throw new TypeError('Attendee '+(index+1)+' must be an object.')
     const attendeeType=item.attendeeType||'human'
@@ -72,12 +73,14 @@ export function createBoardroomMeeting(input,identity){
     const isVotingMember=item.isVotingMember===true
     if(isVotingMember&&(roomType!=='formal_board'||attendeeType!=='human'||!userId))
       throw new TypeError('Only identified human attendees at a formal board meeting may be voting members.')
-    if(attendeeType==='ai_employee'&&userId)throw new TypeError('AI attendees cannot be assigned human user accounts.')
+    if(attendeeType!=='human'&&userId)throw new TypeError('Only human attendees can be linked to user accounts.')
     if(attendeeType==='human'&&userId){
       const user=db.prepare("SELECT id FROM users WHERE id=? AND status='active'").get(userId)
       if(!user)throw new TypeError('An attendee user account is missing or inactive.')
     }
     const participantRef=userId?'user:'+userId:attendeeType+':'+randomUUID()
+    if(seenParticipants.has(participantRef))throw new TypeError('The same user cannot be added to a meeting more than once.')
+    seenParticipants.add(participantRef)
     return {id:randomUUID(),participantRef,attendeeType,userId,displayName,roleTitle,isVotingMember:isVotingMember?1:0}
   })
   const votingCount=normalizedAttendees.filter(item=>item.isVotingMember===1).length
