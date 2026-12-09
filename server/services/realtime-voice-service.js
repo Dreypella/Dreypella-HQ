@@ -1,59 +1,50 @@
 import { createHash } from 'node:crypto'
 
-const VOICES=new Set(['alloy','ash','ballad','coral','echo','sage','shimmer','verse','marin','cedar'])
+const VOICES=new Set(['alloy','ash','ballad','beacon','bossa','brise','calandria','cedar','cinder','compas','coral','delta','destello','echo','flitz','gleam','halo','harema','hornero','juni','luciernaga','marin','meridian','nira','noeul','nuri','pearl','quartz','ripple','sage','shida','shimmer','sillage','stone','tempo','verse','vesper','willow'])
 
-export async function createRealtimeVoiceToken(identity,fetchImpl=globalThis.fetch){
+export async function createLiveVoiceSession(identity,sdp,fetchImpl=globalThis.fetch){
   const userId=identity?.user?.id
   if(typeof userId!=='string'||!userId.trim())throw Object.assign(new Error('Authenticated user is required.'),{status:401})
   const apiKey=process.env.OPENAI_API_KEY
-  if(!apiKey?.trim())throw Object.assign(new Error('Realtime voice is not configured on the server.'),{status:503})
+  if(!apiKey?.trim())throw Object.assign(new Error('Live voice is not configured on the server.'),{status:503})
   if(typeof fetchImpl!=='function')throw Object.assign(new Error('Server fetch support is unavailable.'),{status:503})
-  const model=(process.env.DREYPELLA_REALTIME_MODEL||'gpt-realtime-2.1-mini').trim()
-  if(!/^[a-z0-9._-]{3,100}$/i.test(model))throw new TypeError('Realtime model configuration is invalid.')
-  const configuredVoice=(process.env.DREYPELLA_REALTIME_VOICE||'marin').trim()
+  if(typeof sdp!=='string'||!sdp.startsWith('v=0')||sdp.length>120000)throw new TypeError('A valid WebRTC SDP offer is required.')
+  const model=(process.env.DREYPELLA_LIVE_MODEL||'gpt-live-1.1').trim()
+  if(!/^[a-z0-9._-]{3,100}$/i.test(model))throw new TypeError('Live model configuration is invalid.')
+  const configuredVoice=(process.env.DREYPELLA_LIVE_VOICE||'marin').trim()
   const voice=VOICES.has(configuredVoice)?configuredVoice:'marin'
   const instructions=[
     'You are the Dreypella HQ real-time voice assistant.',
     'Be clear, professional, concise and respectful.',
     'Help the authenticated user understand company operations and prepare work.',
-    'Do not claim that you changed company records, sent messages, moved money, executed trades, approved decisions or deployed software.',
+    'You have client delegation only; do not claim to access company records or perform external actions.',
+    'Do not claim that you changed records, sent messages, moved money, executed trades, approved decisions or deployed software.',
     'Never bypass Founder Authority, human approvals, financial controls or task review.',
     'When asked to take an action, explain what approval or confirmed system action is required.',
   ].join(' ')
   const payload={
-    expires_after:{anchor:'created_at',seconds:600},
     session:{
-      type:'realtime',model,instructions,output_modalities:['audio'],max_output_tokens:1200,
-      audio:{
-        input:{
-          noise_reduction:{type:'near_field'},
-          transcription:{model:'gpt-realtime-whisper',language:'en'},
-          turn_detection:{type:'server_vad',create_response:true,interrupt_response:true},
-        },
-        output:{voice},
-      },
+      model,instructions,store:false,delegation:{type:'client'},
+      audio:{output:{voice}},
     },
+    transport:{type:'webrtc',sdp},
   }
   const safetyIdentifier=createHash('sha256').update('dreypella-hq-user:'+userId).digest('hex')
   let response
   try{
-    response=await fetchImpl('https://api.openai.com/v1/realtime/client_secrets',{
+    response=await fetchImpl('https://api.openai.com/v1/live/sessions',{
       method:'POST',
-      headers:{
-        Authorization:'Bearer '+apiKey,
-        'Content-Type':'application/json',
-        'OpenAI-Safety-Identifier':safetyIdentifier,
-      },
+      headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','OpenAI-Safety-Identifier':safetyIdentifier},
       body:JSON.stringify(payload),
-      signal:AbortSignal.timeout(12000),
+      signal:AbortSignal.timeout(15000),
     })
   }catch{
-    throw Object.assign(new Error('Realtime voice provider could not be reached.'),{status:502})
+    throw Object.assign(new Error('Live voice provider could not be reached.'),{status:502})
   }
   let data
   try{data=await response.json()}catch{data={}}
-  if(!response.ok)throw Object.assign(new Error('Realtime voice session could not be created. Provider status: '+response.status+'.'),{status:502})
-  if(typeof data.value!=='string'||!data.value.startsWith('ek_')||!Number.isFinite(data.expires_at))
-    throw Object.assign(new Error('Realtime provider returned an invalid short-lived client secret.'),{status:502})
-  return {value:data.value,expiresAt:data.expires_at,model,voice,sessionId:typeof data.session?.id==='string'?data.session.id:null}
+  if(!response.ok)throw Object.assign(new Error('Live voice session could not be created. Provider status: '+response.status+'.'),{status:502})
+  if(typeof data.session?.id!=='string'||!data.session.id.trim()||data.transport?.type!=='webrtc'||typeof data.transport?.sdp!=='string'||!data.transport.sdp.startsWith('v=0'))
+    throw Object.assign(new Error('Live provider returned an invalid WebRTC session response.'),{status:502})
+  return {sessionId:data.session.id,sdp:data.transport.sdp,model,voice}
 }
