@@ -174,6 +174,7 @@ export function createFinanceJournalEntry(input,identity) {
       if(!sameHeader||!sameLines)throw Object.assign(new Error('This idempotency key has already been used for a different journal entry.'),{status:409})
       return listFinanceJournalEntries(200).find(entry=>entry.id===prior.id)
     }
+    assertFinancePeriodOpen(db,now.slice(0,10))
     for(const line of lines){
       const account=db.prepare('SELECT code,currency,is_active FROM finance_accounts WHERE code=?').get(line.accountCode)
       if(!account||!account.is_active)throw new TypeError('Account '+line.accountCode+' does not exist or is inactive.')
@@ -258,6 +259,12 @@ export function getFinanceAccountBalances() {
     WHERE a.is_active=1 ORDER BY a.code`).all().map(row=>({...row,netBalance:Number((row.netMinorUnits/100).toFixed(2))}))
 }
 
+
+function assertFinancePeriodOpen(db,dateValue) {
+  const periodKey=dateValue.slice(0,7)
+  const closed=db.prepare('SELECT period_key FROM finance_period_closes WHERE period_key=?').get(periodKey)
+  if(closed)throw Object.assign(new Error('Finance period '+periodKey+' is closed; new postings are blocked.'),{status:409})
+}
 
 function financeReportDates(fromDate,toDate) {
   const valid=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value
@@ -440,6 +447,7 @@ export function importFinanceBankStatementLines(input,identity) {
         duplicates++
         continue
       }
+      assertFinancePeriodOpen(db,line.transactionDate)
       const id=randomUUID()
       insert.run(id,accountCode,line.externalReference,line.transactionDate,line.description,line.currency,line.amountMinorUnits,actor,now)
       recordGovernanceEvent(db,'finance_account',accountCode,actor,'bank_statement_line_imported',{statementLineId:id,externalReference:line.externalReference,amountMinorUnits:line.amountMinorUnits},now)
@@ -475,6 +483,48 @@ export function reconcileFinanceBankStatementLine(statementLineId,journalEntryId
   })
 }
 
+export function listFinancePeriodCloses() {
+  return getDatabase().prepare(`SELECT period_key AS periodKey,period_start AS periodStart,period_end AS periodEnd,
+    close_reason AS closeReason,closed_by AS closedBy,closed_at AS closedAt
+    FROM finance_period_closes ORDER BY period_key DESC`).all()
+}
+
+export function closeFinancePeriod(periodKey,reason,identity) {
+  const key=requiredText(periodKey,'Finance period',7)
+  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(key))throw new TypeError('Finance period must use YYYY-MM.')
+  const year=Number(key.slice(0,4)),month=Number(key.slice(5,7))
+  const periodStart=key+'-01'
+  const periodEnd=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10)
+  financeReportDates(periodStart,periodEnd)
+  if(periodEnd>new Date().toISOString().slice(0,10))throw new TypeError('A finance period can only be closed after its final calendar day.')
+  const closeReason=requiredText(reason,'Period close reason',1000)
+  const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString()
+  const existing=db.prepare(`SELECT period_key AS periodKey,period_start AS periodStart,period_end AS periodEnd,
+    close_reason AS closeReason,closed_by AS closedBy,closed_at AS closedAt
+    FROM finance_period_closes WHERE period_key=?`).get(key)
+  if(existing){
+    if(existing.closeReason!==closeReason)throw Object.assign(new Error('This finance period is already closed with a different reason.'),{status:409})
+    return existing
+  }
+  const unmatched=db.prepare(`SELECT COUNT(*) AS count FROM finance_bank_statement_lines
+    WHERE transaction_date>=? AND transaction_date<=? AND status='unmatched'`).get(periodStart,periodEnd).count
+  if(unmatched>0)throw Object.assign(new Error('Cannot close '+key+' while '+unmatched+' imported bank statement transaction(s) remain unmatched.'),{status:409})
+  const trial=getFinanceTrialBalance({toDate:periodEnd})
+  if(!trial.balanced)throw Object.assign(new Error('Cannot close '+key+' because the cumulative trial balance is not balanced.'),{status:409})
+  return transaction(db,()=>{
+    const concurrent=db.prepare(`SELECT period_key AS periodKey,period_start AS periodStart,period_end AS periodEnd,
+      close_reason AS closeReason,closed_by AS closedBy,closed_at AS closedAt
+      FROM finance_period_closes WHERE period_key=?`).get(key)
+    if(concurrent){
+      if(concurrent.closeReason!==closeReason)throw Object.assign(new Error('This finance period is already closed with a different reason.'),{status:409})
+      return concurrent
+    }
+    db.prepare(`INSERT INTO finance_period_closes(period_key,period_start,period_end,close_reason,closed_by,closed_at)
+      VALUES(?,?,?,?,?,?)`).run(key,periodStart,periodEnd,closeReason,actor,now)
+    return {periodKey:key,periodStart,periodEnd,closeReason,closedBy:actor,closedAt:now}
+  })
+}
+
 export function updateFinanceCashFlowClassification(accountCode,category,identity) {
   const code=requiredText(accountCode,'Account code',40)
   if(!['operating','investing','financing','unclassified'].includes(category))throw new TypeError('Cash-flow category must be operating, investing, financing or unclassified.')
@@ -482,6 +532,8 @@ export function updateFinanceCashFlowClassification(accountCode,category,identit
   return transaction(db,()=>{
     const current=db.prepare('SELECT code,name,currency,cash_flow_category AS cashFlowCategory FROM finance_accounts WHERE code=? AND is_cash_account=0').get(code)
     if(!current)throw new TypeError('Non-cash finance account not found.')
+    const locked=db.prepare(`SELECT c.period_key FROM finance_period_closes c JOIN finance_journal_entries e ON substr(e.posted_at,1,7)=c.period_key JOIN finance_journal_lines l ON l.journal_entry_id=e.id WHERE l.account_code=? LIMIT 1`).get(code)
+    if(locked)throw Object.assign(new Error('Cash-flow classification cannot be changed after a related accounting period has been closed.'),{status:409})
     db.prepare('UPDATE finance_accounts SET cash_flow_category=? WHERE code=? AND is_cash_account=0').run(category,code)
     recordGovernanceEvent(db,'finance_account',code,actor,'cash_flow_classification_changed',{previousCategory:current.cashFlowCategory,newCategory:category},now)
     return {...current,cashFlowCategory:category}
