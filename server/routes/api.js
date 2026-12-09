@@ -492,7 +492,7 @@ export async function handleApiRequest(req, res, url) {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     let meetingId
     try{meetingId=decodeURIComponent(boardroomMeetingRoute[1])}catch{return sendJson(res,400,{error:'Invalid meeting ID.'})}
-    return handleProtectedRead(req,res,boardroomRead,()=>({meeting:getBoardroomMeeting(meetingId)}))
+    return handleProtectedRead(req,res,boardroomRead,()=>{const meeting=getBoardroomMeeting(meetingId);if(!meeting)throw Object.assign(new Error('Boardroom meeting not found.'),{status:404});return {meeting}})
   }
   const boardroomStatusRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/status$/)
   if(boardroomStatusRoute) {
