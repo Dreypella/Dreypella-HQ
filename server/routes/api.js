@@ -9,7 +9,7 @@ import {
 } from '../services/organization-service.js'
 import { assignTask, createTask, getTask, listEligibleTaskAssignees, listTasks, transitionTask } from '../services/task-service.js'
 import { assignIntervention, cancelIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
-import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances } from '../services/workspace-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification } from '../services/workspace-service.js'
 import { listTradingBrokerCatalog, listTradingConnections, createTradingConnection, verifyTradingConnection, saveTradingRiskPolicy, activateTradingPolicy, listTradingPolicies, listTradingOrders, createTradingOrder, reviewTradingOrder, executeTradingOrder, listTradingEvents } from '../services/trading-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 
@@ -436,6 +436,22 @@ export async function handleApiRequest(req, res, url) {
   }
   if(url.pathname==='/api/finance/balances'&&req.method==='GET') {
     return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({balances:getFinanceAccountBalances()}))
+  }
+  const financeReportPermissions=['workspace.finance.read','workspace.finance.manage']
+  const financeReportRoutes={
+    '/api/finance/reports/trial-balance':getFinanceTrialBalance,
+    '/api/finance/reports/profit-and-loss':getFinanceProfitAndLoss,
+    '/api/finance/reports/balance-sheet':getFinanceBalanceSheet,
+    '/api/finance/reports/cash-flow':getFinanceCashFlow,
+  }
+  if(financeReportRoutes[url.pathname]) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    const filters={fromDate:url.searchParams.get('from')||undefined,toDate:url.searchParams.get('to')||undefined}
+    return handleProtectedRead(req,res,financeReportPermissions,()=>({report:financeReportRoutes[url.pathname](filters)}))
+  }
+  if(url.pathname==='/api/finance/accounts/cash-flow-classification') {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedWrite(req,res,'workspace.finance.manage',(body)=>({account:updateFinanceCashFlowClassification(body.accountCode,body.category)}))
   }
   if(url.pathname==='/api/finance/journals') {
     if(req.method==='GET')return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({entries:listFinanceJournalEntries(Number(url.searchParams.get('limit')??100))}))
