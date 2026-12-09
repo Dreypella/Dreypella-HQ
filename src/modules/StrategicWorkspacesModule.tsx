@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AuthenticatedUser } from '../auth/types'
 import './StrategicWorkspacesModule.css'
+import BoardroomModule from './BoardroomModule'
 import TradingDeskModule from './TradingDeskModule'
 
 type Area='Technology Team'|'Trading Desk'|'Boardroom'|'AI Voice Studio'
@@ -24,6 +25,7 @@ export default function StrategicWorkspacesModule({active,user}:{active:Area;use
  function speak(text:string){if(!('speechSynthesis'in window)){setError('Speech synthesis is not supported in this browser.');return}window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(text);const voices=window.speechSynthesis.getVoices();const chosen=voices.find(v=>v.name===voice)||voices.find(v=>/english/i.test(v.lang))||voices[0];if(chosen)utterance.voice=chosen;utterance.rate=1;utterance.pitch=1;window.speechSynthesis.speak(utterance)}
  function startListening(){const SpeechRecognition=(window as Window&{SpeechRecognition?:new()=>any;webkitSpeechRecognition?:new()=>any}).SpeechRecognition||(window as Window&{webkitSpeechRecognition?:new()=>any}).webkitSpeechRecognition;if(!SpeechRecognition){setError('Speech recognition is not available in this browser. You can still type and use voice output.');return}const recognition=new SpeechRecognition();recognition.lang='en-NG';recognition.interimResults=false;recognition.onresult=(event:any)=>{const value=event.results?.[0]?.[0]?.transcript||'';setSpoken(value);setReply('Your message was captured. Connect an approved AI provider to receive a generated response.');setListening(false)};recognition.onerror=()=>{setListening(false);setError('Microphone input failed or permission was denied.')} ;recognition.onend=()=>setListening(false);recognition.start();setListening(true)}
  if(active==='Trading Desk')return <TradingDeskModule user={user}/>;
+ if(active==='Boardroom')return <BoardroomModule user={user}/>;
  return <section className="strategic-module"><header className="strategic-heading"><div><span>{definition.eyebrow}</span><h1>{active}</h1><p>{definition.intro}</p></div><span className="strategic-status">HQ WORKSPACE</span></header>
  {error&&<div className="strategic-error" role="alert">{error}</div>}
  {active==='Technology Team'&&<><div className="strategic-grid four"><article><b>CTO</b><strong>Engineering leadership</strong><small>Architecture, technical standards and release recommendation</small></article><article><b>DEV</b><strong>Software engineering</strong><small>Frontend, backend, web and mobile delivery</small></article><article><b>QA</b><strong>Quality assurance</strong><small>Automated tests, security checks and acceptance evidence</small></article><article><b>OPS</b><strong>DevOps & integrations</strong><small>Infrastructure, API centre, monitoring and recovery</small></article></div><div className="strategic-callout"><strong>Controlled delivery pipeline</strong><p>Repository inspection → feature branch → implementation → automated tests → engineering review → CTO recommendation → CEO release approval. Production deployment remains CEO-authorised.</p></div></>}
