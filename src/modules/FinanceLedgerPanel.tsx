@@ -7,7 +7,7 @@ type TrialBalance={asOf:string;balanced:boolean;accounts:{code:string;name:strin
 type Statement={currency:string;totalIncome:number;totalExpenses:number;netProfit:number}
 type CashFlow={currency:string;operating:number;investing:number;financing:number;unclassified:number;netCashChange:number;classificationComplete:boolean}
 type BankLine={id:string;accountCode:string;accountName:string;externalReference:string;transactionDate:string;description:string;currency:string;amount:number;status:string;matchedJournalEntryId:string|null}
-type Journal={id:string;entryNumber:number;description:string;currency:string;total:number;reversedByJournalEntryId?:string|null;reversalOfJournalEntryId?:string|null;lines:{accountCode:string;side:string;amount:number}[]}
+type Journal={id:string;entryNumber:number;description:string;currency:string;total:number;sourceType?:string;reversedByJournalEntryId?:string|null;reversalOfJournalEntryId?:string|null;lines:{accountCode:string;side:string;amount:number}[]}
 type CsvLine={externalReference:string;transactionDate:string;description:string;amount:number;currency:string}
 
 async function request<T>(url:string,options?:RequestInit):Promise<T>{
