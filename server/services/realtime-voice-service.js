@@ -8,7 +8,7 @@ export async function createRealtimeVoiceToken(identity,fetchImpl=globalThis.fet
   const apiKey=process.env.OPENAI_API_KEY
   if(!apiKey?.trim())throw Object.assign(new Error('Realtime voice is not configured on the server.'),{status:503})
   if(typeof fetchImpl!=='function')throw Object.assign(new Error('Server fetch support is unavailable.'),{status:503})
-  const model=(process.env.DREYPELLA_REALTIME_MODEL||'gpt-realtime-2.1').trim()
+  const model=(process.env.DREYPELLA_REALTIME_MODEL||'gpt-realtime-2.1-mini').trim()
   if(!/^[a-z0-9._-]{3,100}$/i.test(model))throw new TypeError('Realtime model configuration is invalid.')
   const configuredVoice=(process.env.DREYPELLA_REALTIME_VOICE||'marin').trim()
   const voice=VOICES.has(configuredVoice)?configuredVoice:'marin'
