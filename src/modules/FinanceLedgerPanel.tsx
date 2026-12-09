@@ -9,6 +9,7 @@ type CashFlow={currency:string;operating:number;investing:number;financing:numbe
 type BankLine={id:string;accountCode:string;accountName:string;externalReference:string;transactionDate:string;description:string;currency:string;amount:number;status:string;matchedJournalEntryId:string|null}
 type Journal={id:string;entryNumber:number;description:string;currency:string;total:number;sourceType?:string;reversedByJournalEntryId?:string|null;reversalOfJournalEntryId?:string|null;lines:{accountCode:string;side:string;amount:number}[]}
 type CsvLine={externalReference:string;transactionDate:string;description:string;amount:number;currency:string}
+type PeriodClose={periodKey:string;periodStart:string;periodEnd:string;closeReason:string;closedAt:string}
 
 async function request<T>(url:string,options?:RequestInit):Promise<T>{
   const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json',...(options?.headers||{})},...options})
@@ -48,6 +49,12 @@ function parseCsv(source:string):CsvLine[]{
   })
 }
 
+function latestClosablePeriod(){
+  const now=new Date(),lastDay=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,0)).getUTCDate()
+  const date=now.getUTCDate()>=lastDay?new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1)):new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1))
+  return date.toISOString().slice(0,7)
+}
+
 function money(value:number,currency:string){
   try{return new Intl.NumberFormat('en-NG',{style:'currency',currency,maximumFractionDigits:2}).format(value)}
   catch{return currency+' '+value.toFixed(2)}
@@ -60,6 +67,9 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
   const [cashFlow,setCashFlow]=useState<CashFlow[]>([])
   const [lines,setLines]=useState<BankLine[]>([])
   const [journals,setJournals]=useState<Journal[]>([])
+  const [periodCloses,setPeriodCloses]=useState<PeriodClose[]>([])
+  const [periodKey,setPeriodKey]=useState(latestClosablePeriod)
+  const [periodReason,setPeriodReason]=useState('')
   const [selectedAccount,setSelectedAccount]=useState('')
   const [csvLines,setCsvLines]=useState<CsvLine[]>([])
   const [matchChoices,setMatchChoices]=useState<Record<string,string>>({})
@@ -76,16 +86,17 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
   const load=useCallback(async()=>{
     setError('')
     try{
-      const [accountData,trialData,pnlData,cashData,lineData,journalData]=await Promise.all([
+      const [accountData,trialData,pnlData,cashData,lineData,journalData,periodData]=await Promise.all([
         request<{accounts:Account[]}>('/api/finance/accounts'),
         request<{report:TrialBalance}>('/api/finance/reports/trial-balance?to='+today),
         request<{report:{statements:Statement[]}}>('/api/finance/reports/profit-and-loss?'+query),
         request<{report:{statements:CashFlow[]}}>('/api/finance/reports/cash-flow?'+query),
         request<{lines:BankLine[]}>('/api/finance/reconciliation/statement-lines?limit=500'),
         request<{entries:Journal[]}>('/api/finance/journals?limit=200'),
+        request<{periods:PeriodClose[]}>('/api/finance/period-closes'),
       ])
       setAccounts(accountData.accounts);setTrial(trialData.report);setProfit(pnlData.report.statements);setCashFlow(cashData.report.statements)
-      setLines(lineData.lines);setJournals(journalData.entries)
+      setLines(lineData.lines);setJournals(journalData.entries);setPeriodCloses(periodData.periods)
       setSelectedAccount(current=>current||accountData.accounts.find(account=>account.isCashAccount)?.code||'')
     }catch(e){setError(e instanceof Error?e.message:'Finance reports could not be loaded.')}
     finally{setLoading(false)}
@@ -124,6 +135,17 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
     finally{setSaving(false)}
   }
 
+  async function closePeriod(event:FormEvent){
+    event.preventDefault();if(!periodReason.trim()||saving)return
+    setSaving(true);setError('');setNotice('')
+    try{
+      await request('/api/finance/period-closes',{method:'POST',body:JSON.stringify({periodKey,reason:periodReason.trim()})})
+      setNotice('Accounting period '+periodKey+' closed. New postings and historical classification changes for that period are blocked.')
+      setPeriodReason('');await load()
+    }catch(e){setError(e instanceof Error?e.message:'Period close failed.')}
+    finally{setSaving(false)}
+  }
+
   async function reverseJournal(entryId:string){
     if(!reverseReason.trim()||saving)return
     setSaving(true);setError('');setNotice('')
@@ -151,6 +173,10 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
         <article><h3>Cash flow · YTD</h3>{cashFlow.length?cashFlow.map(item=><div key={item.currency}><strong>{item.currency}</strong><p>Operating {money(item.operating,item.currency)}</p><p>Investing {money(item.investing,item.currency)}</p><p>Financing {money(item.financing,item.currency)}</p><b>Net cash change {money(item.netCashChange,item.currency)}</b>{!item.classificationComplete&&<small className="hq-finance-warning">Some movements are unclassified.</small>}</div>):<small>No posted cash movement in this period.</small>}</article>
       </div>
       <details className="hq-finance-accounts"><summary>View account-level trial balance</summary><div className="hq-finance-table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Currency</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{trial?.accounts.map(account=><tr key={account.code}><td>{account.code} · {account.name}</td><td>{account.accountType}</td><td>{account.currency}</td><td>{money(account.debit,account.currency)}</td><td>{money(account.credit,account.currency)}</td></tr>)}</tbody></table></div></details>
+      <section className="hq-finance-period-close"><div><h3>Accounting period controls</h3><p>Closed periods cannot receive new postings. Imported bank transactions must be reconciled before closure.</p></div>
+        {canManage&&<form onSubmit={closePeriod}><label>Period to close<input type="month" value={periodKey} max={latestClosablePeriod()} onChange={event=>setPeriodKey(event.target.value)} required/></label><label>Close reason<input value={periodReason} onChange={event=>setPeriodReason(event.target.value)} maxLength={1000} placeholder="Confirm review and close rationale" required/></label><button type="submit" disabled={saving||!periodReason.trim()}>Close accounting period</button></form>}
+        <div className="hq-finance-period-list">{periodCloses.length?periodCloses.map(period=><article key={period.periodKey}><strong>{period.periodKey}</strong><span>{period.periodStart} to {period.periodEnd}</span><small>{period.closeReason}</small><small>Closed {new Date(period.closedAt).toLocaleString()}</small></article>):<p className="hq-empty">No accounting periods have been closed.</p>}</div>
+      </section>
       <details className="hq-finance-accounts"><summary>Posted journal entries ({journals.length})</summary><div className="hq-finance-journal-list">
         {journals.map(entry=><article key={entry.id}><div><strong>#{entry.entryNumber} · {entry.description}</strong><small>{entry.currency} {entry.total.toFixed(2)} · {entry.sourceType||'manual'}</small>
           {entry.reversedByJournalEntryId&&<small>Reversed by journal {entry.reversedByJournalEntryId}</small>}
