@@ -1,4 +1,4 @@
-import { createRealtimeVoiceToken } from '../services/realtime-voice-service.js'
+import { createLiveVoiceSession } from '../services/realtime-voice-service.js'
 import { listBoardroomEligibleAttendees, createBoardroomMeeting, listBoardroomMeetings, getBoardroomMeeting, setBoardroomMeetingStatus, updateBoardroomAttendance, createBoardroomResolution, castBoardroomVote, finalizeBoardroomMeeting } from '../services/boardroom-service.js'
 import { changePassword, login, logout } from '../auth/auth-service.js'
 import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, resetStaffPassword, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
@@ -644,9 +644,9 @@ export async function handleApiRequest(req, res, url) {
     return handleProtectedWrite(req,res,'users.manage',(body,identity)=>({user:setStaffAccountStatus(id,body.status,body.reason,identity)}))
   }
 
-  if(url.pathname==='/api/voice/realtime-token') {
+  if(url.pathname==='/api/voice/live-session') {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
-    return handleProtectedWrite(req,res,'assistant.use',async(_body,identity)=>({session:await createRealtimeVoiceToken(identity)}),201)
+    return handleProtectedWrite(req,res,'assistant.use',async(body,identity)=>({session:await createLiveVoiceSession(identity,body.sdp)}),201)
   }
 
   if(url.pathname==='/api/assistant/status') {
