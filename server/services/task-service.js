@@ -182,6 +182,11 @@ export function transitionTask(taskId, nextStatus, actorInput, identity, details
       }
     }
     recordEvent(db, id, actor, 'status_changed', task.status, nextStatus, { ...details, reason })
+    if(task.status==='awaiting_approval'&&['assigned','running'].includes(nextStatus)&&assignment?.assignee_type==='ai_employee'){
+      recordEvent(db,id,actor,'ai_task_human_approved','awaiting_approval',nextStatus,{
+        aiEmployeeId:assignment.assignee_id,reason,humanApproval:true,
+      })
+    }
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
@@ -189,6 +194,123 @@ export function transitionTask(taskId, nextStatus, actorInput, identity, details
   }
 
   return readTask(id)
+}
+
+async function callOpenAiTaskDraft({apiKey,model,systemPrompt,userPrompt}){
+  const endpoint=process.env.DREYPELLA_OPENAI_RESPONSES_URL||'https://api.openai.com/v1/responses'
+  const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
+    body:JSON.stringify({model,input:[
+      {role:'system',content:[{type:'input_text',text:systemPrompt}]},
+      {role:'user',content:[{type:'input_text',text:userPrompt}]},
+    ],max_output_tokens:1800,store:false})})
+  let data
+  try{data=await response.json()}catch{data={}}
+  if(!response.ok)throw Object.assign(new Error('AI provider request failed with status '+response.status+'.'),{status:502})
+  const outputText=data.output_text||data.output?.flatMap(item=>item.content||[]).filter(item=>item.type==='output_text').map(item=>item.text).join('\n')||''
+  if(typeof outputText!=='string'||!outputText.trim())throw new Error('AI provider returned no draft output.')
+  return {outputText:outputText.trim(),model:data.model||model}
+}
+
+function aiTaskNeedsApproval(task,employee){
+  return employee.autonomyLevel==='supervised'||['high','urgent'].includes(task.priority)||
+    ['finance','hr','legal-compliance','investment'].includes(employee.moduleKey)
+}
+
+export async function runAssignedAiTaskDraft(taskId,identity,provider=callOpenAiTaskDraft){
+  const requester=requireAssignmentPermission(identity),id=requiredText(taskId,'Task ID',120),db=getDatabase()
+  let run,employee,task,apiKey,model,systemPrompt,userPrompt
+  db.exec('BEGIN IMMEDIATE')
+  try{
+    task=db.prepare('SELECT * FROM tasks WHERE id=?').get(id)
+    if(!task)throw new Error('Task not found.')
+    assertCanAssignTask(task,identity)
+    if(!['assigned','running'].includes(task.status))throw Object.assign(new Error('AI draft execution requires an assigned or running task. Complete any required human approval first.'),{status:409})
+    const assignment=db.prepare(`SELECT assignee_type AS assigneeType,assignee_id AS assigneeId
+      FROM task_assignments WHERE task_id=? AND revoked_at IS NULL`).get(id)
+    if(!assignment||assignment.assigneeType!=='ai_employee')throw Object.assign(new Error('This task is not assigned to an active AI employee.'),{status:409})
+    employee=readAiTaskAssignees(task,identity).find(item=>item.id===assignment.assigneeId)
+    if(!employee)throw Object.assign(new Error('The assigned AI employee or approved provider configuration is no longer active.'),{status:409})
+    const policy=db.prepare('SELECT allowed_tools_json AS allowedToolsJson FROM ai_agent_policies WHERE id=? AND status=\'active\'').get(employee.policyId)
+    const allowedTools=policy?JSON.parse(policy.allowedToolsJson):[]
+    if(allowedTools.length>0)throw Object.assign(new Error('This runtime is draft-only. Remove tool grants until the corresponding audited tool adapters are installed.'),{status:409})
+    const needsApproval=aiTaskNeedsApproval(task,employee)
+    if(needsApproval){
+      const approval=db.prepare(`SELECT details_json AS detailsJson FROM task_events
+        WHERE task_id=? AND action='ai_task_human_approved' ORDER BY occurred_at DESC,rowid DESC LIMIT 1`).get(id)
+      const approved=approval&&JSON.parse(approval.detailsJson).aiEmployeeId===employee.id
+      if(task.status!=='running'||!approved)throw Object.assign(new Error('This task requires an explicit human approval before AI execution.'),{status:409})
+    }
+    const activeRun=db.prepare("SELECT id FROM ai_task_runs WHERE task_id=? AND status='running' LIMIT 1").get(id)
+    if(activeRun)throw Object.assign(new Error('An AI draft run is already in progress for this task.'),{status:409})
+    apiKey=process.env[employee.providerKeyName]
+    if(!apiKey?.trim())throw Object.assign(new Error('The configured AI provider secret is not available.'),{status:503})
+    model=process.env.DREYPELLA_AI_MODEL||'gpt-6.2-astra'
+    systemPrompt=[
+      'You are an AI employee working inside Dreypella HQ.',
+      'Prepare a useful, evidence-conscious draft for the assigned task.',
+      'You have no tools and cannot access external systems, company files, accounts or the internet in this run.',
+      'Do not claim that you sent messages, changed records, spent money, signed documents, deployed code or completed external actions.',
+      'Identify assumptions, missing information, risks and the human decisions needed.',
+      'Produce a concise but complete work product that a human reviewer can verify.',
+      'Never approve your own work or represent your output as a final company decision.',
+    ].join('\n')
+    userPrompt=JSON.stringify({
+      employee:{name:employee.displayName,role:employee.roleTitle,department:employee.department,autonomyLevel:employee.autonomyLevel},
+      task:{title:task.title,description:task.description,department:task.department,priority:task.priority,dueAt:task.due_at},
+      approvedModule:employee.moduleKey,
+      permittedModules:employee.allowedModules,
+      approvalBoundaries:JSON.parse(db.prepare('SELECT approval_boundaries_json AS value FROM ai_agent_policies WHERE id=?').get(employee.policyId).value),
+      requiredOutput:['Draft work product','Evidence and assumptions','Risks and limitations','Recommended human review and next steps'],
+    },null,2)
+    const now=new Date().toISOString(),runId=randomUUID()
+    db.prepare(`INSERT INTO ai_task_runs(id,task_id,ai_employee_id,policy_id,requested_by,provider,model,status,request_json,started_at,created_at)
+      VALUES(?,?,?,?,?,'openai',?,'running',?,?,?)`).run(runId,id,employee.id,employee.policyId,requester,model,JSON.stringify({systemPrompt,userPrompt}),now,now)
+    if(task.status==='assigned'){
+      db.prepare("UPDATE tasks SET status='running',updated_at=? WHERE id=?").run(now,id)
+      recordEvent(db,id,{type:'ai_employee',id:employee.id},'ai_task_run_started','assigned','running',{runId,aiEmployeeId:employee.id,model})
+    }else{
+      recordEvent(db,id,{type:'ai_employee',id:employee.id},'ai_task_run_started','running','running',{runId,aiEmployeeId:employee.id,model})
+    }
+    db.exec('COMMIT')
+    run={id:runId,taskId:id,aiEmployeeId:employee.id,policyId:employee.policyId,status:'running',model,startedAt:now}
+  }catch(error){db.exec('ROLLBACK');throw error}
+
+  try{
+    const result=await provider({apiKey,model,systemPrompt,userPrompt,task,employee})
+    const outputText=requiredText(result?.outputText,'AI draft output',50000),usedModel=typeof result.model==='string'&&result.model.trim()?result.model.trim():model
+    const now=new Date().toISOString()
+    db.exec('BEGIN IMMEDIATE')
+    try{
+      db.prepare("UPDATE ai_task_runs SET status='awaiting_human_review',model=?,output_text=?,finished_at=? WHERE id=? AND status='running'")
+        .run(usedModel,outputText,now,run.id)
+      db.prepare("UPDATE tasks SET status='verifying',updated_at=? WHERE id=? AND status='running'").run(now,id)
+      recordEvent(db,id,{type:'ai_employee',id:employee.id},'ai_task_output_ready','running','verifying',{
+        runId:run.id,model:usedModel,outputLength:outputText.length,humanReviewRequired:true,
+      })
+      db.exec('COMMIT')
+    }catch(error){db.exec('ROLLBACK');throw error}
+    return {...run,status:'awaiting_human_review',model:usedModel,outputText,finishedAt:now}
+  }catch(error){
+    const message=(error instanceof Error?error.message:'AI draft generation failed.').slice(0,2000),now=new Date().toISOString()
+    db.exec('BEGIN IMMEDIATE')
+    try{
+      db.prepare("UPDATE ai_task_runs SET status='failed',error_text=?,finished_at=? WHERE id=? AND status='running'").run(message,now,run.id)
+      db.prepare("UPDATE tasks SET status='failed',updated_at=? WHERE id=? AND status='running'").run(now,id)
+      recordEvent(db,id,{type:'ai_employee',id:employee.id},'ai_task_run_failed','running','failed',{runId:run.id,error:message})
+      db.exec('COMMIT')
+    }catch(updateError){db.exec('ROLLBACK');throw updateError}
+    throw Object.assign(new Error(message),{status:502})
+  }
+}
+
+export function listAiTaskRuns(taskId,identity){
+  const id=requiredText(taskId,'Task ID',120),task=getDatabase().prepare('SELECT * FROM tasks WHERE id=?').get(id)
+  if(!task)throw new Error('Task not found.')
+  assertCanReadTask(task,identity)
+  return getDatabase().prepare(`SELECT id,task_id AS taskId,ai_employee_id AS aiEmployeeId,policy_id AS policyId,
+    provider,model,status,output_text AS outputText,error_text AS errorText,started_at AS startedAt,
+    finished_at AS finishedAt,created_at AS createdAt
+    FROM ai_task_runs WHERE task_id=? ORDER BY created_at DESC LIMIT 50`).all(id)
 }
 
 export function getTask(taskId, identity) {
