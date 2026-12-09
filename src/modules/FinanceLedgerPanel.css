@@ -45,3 +45,17 @@
 .hq-finance-reverse-form button{padding:8px 10px;border:0;border-radius:8px;background:#081b5a;color:white;font-size:.8rem;font-weight:650;cursor:pointer}
 .hq-finance-reverse-form button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:760px){.hq-finance-journal-list article{align-items:stretch;flex-direction:column}.hq-finance-reverse-form{flex-direction:column;align-items:stretch}.hq-finance-reverse-form input{max-width:none;width:100%}}
+
+.hq-finance-period-close{display:grid;gap:12px;border:1px solid var(--border,#dbe2ee);border-radius:12px;padding:15px}
+.hq-finance-period-close h3{margin:0 0 5px;font-size:.95rem}
+.hq-finance-period-close p{margin:0;color:var(--muted,#64748b);font-size:.82rem}
+.hq-finance-period-close form{display:grid;grid-template-columns:minmax(130px,.55fr) minmax(220px,1.5fr) auto;align-items:end;gap:10px}
+.hq-finance-period-close label{display:grid;gap:5px;font-size:.82rem;font-weight:600}
+.hq-finance-period-close input{min-width:0;padding:9px;border:1px solid var(--border,#cbd5e1);border-radius:8px;background:var(--surface,#fff);color:inherit}
+.hq-finance-period-close form button{padding:9px 12px;border:0;border-radius:8px;background:#081b5a;color:#fff;font-weight:650;cursor:pointer}
+.hq-finance-period-close form button:disabled{opacity:.55;cursor:not-allowed}
+.hq-finance-period-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.hq-finance-period-list article{display:grid;gap:4px;padding:10px;border:1px solid var(--border,#dbe2ee);border-radius:9px}
+.hq-finance-period-list article strong{font-size:.9rem}
+.hq-finance-period-list article span,.hq-finance-period-list article small{font-size:.76rem;color:var(--muted,#64748b);overflow-wrap:anywhere}
+@media(max-width:760px){.hq-finance-period-close form{grid-template-columns:1fr}.hq-finance-period-close form button{width:100%}}
