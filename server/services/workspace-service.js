@@ -190,7 +190,7 @@ export function createFinanceJournalEntry(input,identity) {
 
 export function getFinanceAccountBalances() {
   return getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
-    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS netMinorUnits
+    COALESCE(MAX(activity.netMinorUnits),0) AS netMinorUnits
     FROM finance_accounts a LEFT JOIN finance_journal_lines l ON l.account_code=a.code
     WHERE a.is_active=1 GROUP BY a.code ORDER BY a.code`).all().map(row=>({...row,netBalance:Number((row.netMinorUnits/100).toFixed(2))}))
 }
@@ -208,9 +208,11 @@ export function getFinanceTrialBalance(filters={}) {
   const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
   const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
     COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS netMinorUnits
-    FROM finance_accounts a LEFT JOIN finance_journal_lines l ON l.account_code=a.code
-    LEFT JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
-      AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
+    FROM finance_accounts a LEFT JOIN (
+      SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
+      FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
+      WHERE substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=? GROUP BY l.account_code
+    ) activity ON activity.account_code=a.code
     WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code\`).all(fromDate,toDate)
   const accounts=rows.map(row=>{
     const debitNature=['asset','expense'].includes(row.accountType)
@@ -252,11 +254,14 @@ export function getFinanceBalanceSheet(filters={}) {
   const {toDate}=financeReportDates(undefined,filters.toDate)
   const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
     COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS debitNetMinorUnits
-    FROM finance_accounts a LEFT JOIN finance_journal_lines l ON l.account_code=a.code
-    LEFT JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted' AND substr(e.posted_at,1,10)<=?
+    FROM finance_accounts a LEFT JOIN (
+      SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
+      FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
+      WHERE substr(e.posted_at,1,10)<=? GROUP BY l.account_code
+    ) activity ON activity.account_code=a.code
     WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code\`).all(toDate)
   const incomeExpense=getDatabase().prepare(\`SELECT a.currency,
-    COALESCE(SUM(CASE WHEN a.account_type='income' AND l.side='credit' THEN l.amount_minor_units WHEN a.account_type='income' AND l.side='debit' THEN -l.amount_minor_units WHEN a.account_type='expense' AND l.side='debit' THEN -l.amount_minor_units ELSE 0 END),0) AS earningsMinorUnits
+    COALESCE(SUM(CASE WHEN a.account_type='income' AND l.side='credit' THEN l.amount_minor_units WHEN a.account_type='income' AND l.side='debit' THEN -l.amount_minor_units WHEN a.account_type='expense' AND l.side='debit' THEN -l.amount_minor_units WHEN a.account_type='expense' AND l.side='credit' THEN l.amount_minor_units ELSE 0 END),0) AS earningsMinorUnits
     FROM finance_accounts a JOIN finance_journal_lines l ON l.account_code=a.code
     JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted' AND substr(e.posted_at,1,10)<=?
     WHERE a.account_type IN ('income','expense') GROUP BY a.currency\`).all(toDate)
