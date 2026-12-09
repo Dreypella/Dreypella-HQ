@@ -187,6 +187,23 @@ export function updateBoardroomAttendance(meetingId,attendeeId,attendanceStatus,
   })
 }
 
+export function updateBoardroomAgendaStatus(meetingId,agendaItemId,status,identity){
+  const id=requiredText(meetingId,'Meeting ID',120),itemId=requiredText(agendaItemId,'Agenda item ID',120),actor=actorId(identity)
+  if(!['pending','discussed','deferred'].includes(status))throw new TypeError('Agenda item status must be pending, discussed or deferred.')
+  const db=getDatabase(),now=new Date().toISOString()
+  return transaction(db,()=>{
+    const meeting=db.prepare('SELECT status FROM boardroom_meetings WHERE id=?').get(id)
+    if(!meeting)throw new TypeError('Boardroom meeting not found.')
+    if(meeting.status!=='in_session')throw Object.assign(new Error('Agenda items can only be updated during an active meeting.'),{status:409})
+    const item=db.prepare('SELECT id,status FROM boardroom_agenda_items WHERE id=? AND meeting_id=?').get(itemId,id)
+    if(!item)throw new TypeError('Agenda item does not belong to this meeting.')
+    if(item.status===status)return getBoardroomMeeting(id)
+    db.prepare('UPDATE boardroom_agenda_items SET status=? WHERE id=?').run(status,itemId)
+    recordBoardroomEvent(db,id,actor,'agenda_item_status_updated',{agendaItemId:itemId,previousStatus:item.status,newStatus:status},now)
+    return getBoardroomMeeting(id)
+  })
+}
+
 export function createBoardroomResolution(meetingId,input,identity){
   const id=requiredText(meetingId,'Meeting ID',120),actor=actorId(identity)
   const title=requiredText(input.title,'Resolution title',180),motion=requiredText(input.motion,'Resolution motion',5000)
