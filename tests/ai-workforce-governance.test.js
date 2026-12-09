@@ -34,7 +34,7 @@ test('AI employees activate only after human policy approval and configured prov
     assert.equal(suspended.status,'suspended')
     assert.equal(db.prepare('SELECT status FROM ai_agent_policies WHERE employee_id=?').get(employee.id).status,'suspended')
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM ai_policy_reviews WHERE policy_id=?').get(policy.id).count,2)
-    assert.throws(()=>workspace.setAiEmployeeStatus(employee.id,'active','Try without renewed approval',identity),/active approved policy/)
+    assert.throws(()=>workspace.setAiEmployeeStatus(employee.id,'active','Try without renewed approval',identity),/human-approved active policy/)
     workspace.reviewAiAgentPolicy(policy.id,'active','Security review completed',identity)
     assert.equal(workspace.setAiEmployeeStatus(employee.id,'active','Reactivated after renewed review',identity).status,'active')
     assert.throws(()=>db.prepare('UPDATE ai_policy_reviews SET reason=? WHERE policy_id=?').run('tamper',policy.id),/immutable/)
