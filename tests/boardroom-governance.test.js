@@ -111,3 +111,18 @@ test('boardroom rejects invalid quorum, duplicate voting attendees and invalid t
     assert.throws(()=>boardroom.createBoardroomMeeting({...base,quorumRequired:2},users[0].identity),/at least equal/)
   }finally{await ctx.close()}
 })
+
+
+test('linked human attendee identity always uses the verified account display name',async()=>{
+  const ctx=await setup()
+  try{
+    const {boardroom,users}=ctx
+    const meeting=boardroom.createBoardroomMeeting({
+      roomType:'formal_board',title:'Verified attendee identity',meetingAt:new Date(Date.now()+86400000).toISOString(),
+      timezone:'Africa/Lagos',quorumRequired:1,
+      attendees:[{attendeeType:'human',userId:users[0].id,displayName:'Forged Director Name',roleTitle:'Director',isVotingMember:true}],
+      agendaItems:[{title:'Confirm attendee register'}],
+    },users[0].identity)
+    assert.equal(meeting.attendees[0].displayName,'Director 1')
+  }finally{await ctx.close()}
+})
