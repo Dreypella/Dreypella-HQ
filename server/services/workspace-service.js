@@ -768,6 +768,52 @@ export function reviewAiAgentPolicy(policyId,decision,reason,identity) {
   })
 }
 
+export function setAiEmployeeStatus(employeeId,status,reason,identity) {
+  const id=requiredText(employeeId,'AI employee ID',120),note=requiredText(reason,'Status change reason',1000),actor=actorId(identity)
+  if(!['active','suspended'].includes(status))throw new TypeError('AI employee status must be active or suspended.')
+  const db=getDatabase(),now=new Date().toISOString()
+  return transaction(db,()=>{
+    const employee=db.prepare('SELECT id,display_name AS displayName,status FROM ai_employees WHERE id=?').get(id)
+    if(!employee)throw new TypeError('AI employee not found.')
+    const policy=db.prepare('SELECT id,status,allowed_modules_json AS allowedModulesJson,provider_key_name AS providerKeyName FROM ai_agent_policies WHERE employee_id=?').get(id)
+    if(status==='active'){
+      if(!policy||policy.status!=='active')throw new TypeError('An AI employee needs a human-approved active policy before activation.')
+      const modules=JSON.parse(policy.allowedModulesJson)
+      if(!Array.isArray(modules)||modules.length===0)throw new TypeError('The approved AI policy must include at least one permitted module.')
+      if(!policy.providerKeyName||!process.env[policy.providerKeyName]?.trim())
+        throw Object.assign(new Error('The configured provider secret is not available in the server environment.'),{status:503})
+    }
+    if(employee.status===status)return {...employee,reason:note,changedAt:now}
+    db.prepare('UPDATE ai_employees SET status=?,updated_at=? WHERE id=?').run(status,now,id)
+    if(status==='suspended'&&policy&&policy.status!=='suspended'){
+      db.prepare("UPDATE ai_agent_policies SET status='suspended',updated_by=?,updated_at=? WHERE id=?").run(actor,now,policy.id)
+      db.prepare("INSERT INTO ai_policy_reviews(id,policy_id,decision,reviewed_by,reason,decided_at) VALUES(?,?,'suspended',?,?,?)")
+        .run(randomUUID(),policy.id,actor,note,now)
+      recordGovernanceEvent(db,'ai_policy',policy.id,actor,'ai_policy_suspended',{employeeId:id,reason:note,employeeStatus:'suspended'},now)
+    }
+    if(status==='suspended'){
+      const assignments=db.prepare(`SELECT a.task_id AS taskId,t.status,t.created_by AS createdBy,t.title
+        FROM task_assignments a JOIN tasks t ON t.id=a.task_id
+        WHERE a.assignee_type='ai_employee' AND a.assignee_id=? AND a.revoked_at IS NULL`).all(id)
+      for(const assignment of assignments){
+        const nextStatus=['assigned','running','verifying','awaiting_approval'].includes(assignment.status)?'blocked_human_intervention':assignment.status
+        db.prepare('UPDATE task_assignments SET revoked_at=? WHERE task_id=? AND revoked_at IS NULL').run(now,assignment.taskId)
+        if(nextStatus!==assignment.status){
+          db.prepare('UPDATE tasks SET status=?,updated_at=? WHERE id=?').run(nextStatus,now,assignment.taskId)
+          db.prepare(`INSERT INTO task_events(id,task_id,actor_type,actor_id,action,previous_status,new_status,details_json,occurred_at)
+            VALUES(?,?,'human',?,'ai_employee_suspended',?,?,?,?)`)
+            .run(randomUUID(),assignment.taskId,actor,assignment.status,nextStatus,JSON.stringify({aiEmployeeId:id,reason:note}),now)
+        }
+        db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+          .run(randomUUID(),assignment.createdBy,'ai_workforce','AI employee suspended',employee.displayName+' was suspended. Task "'+assignment.title+'" requires human reassignment or review.','task',assignment.taskId,now)
+      }
+    }
+    recordGovernanceEvent(db,'ai_employee',id,actor,'ai_employee_'+status,{previousStatus:employee.status,newStatus:status,reason:note,policyId:policy?.id||null},now)
+    notifyCeos(db,'ai_workforce','AI employee '+status,employee.displayName+' was '+status+'. '+note,'ai_employee',id)
+    return {id,displayName:employee.displayName,status,reason:note,changedAt:now}
+  })
+}
+
 const ASSISTANT_ROUTING_RULES = [
   { department:'Finance & Accounting', patterns:/\b(budget|invoice|payment|revenue|expense|cash flow|financial|accounting|treasury)\b/i },
   { department:'Marketing', patterns:/\b(marketing|campaign|content|social media|brand|advertis|audience)\b/i },
