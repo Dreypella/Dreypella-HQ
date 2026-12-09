@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AuthenticatedUser } from '../auth/types'
 import './BoardroomModule.css'
@@ -113,7 +113,6 @@ export default function BoardroomModule({user}:{user:AuthenticatedUser}){
 
   const myAttendee=meeting?.attendees.find(item=>item.userId===user.id)
   const canVote=Boolean(meeting?.roomType==='formal_board'&&meeting.status==='in_session'&&myAttendee?.isVotingMember===1&&myAttendee.attendanceStatus==='present')
-  const selectedMeetingSummary=useMemo(()=>meetings.find(item=>item.id===selectedId),[meetings,selectedId])
 
   if(!canRead)return <section className="boardroom-module"><h1>Boardroom</h1><p>Your account does not have permission to access Boardroom records.</p></section>
   return <section className="boardroom-module">
