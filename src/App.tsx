@@ -874,6 +874,13 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                         </div>}
                       </div>
                     )}
+                    {(task.assignment?.assigneeType==='ai_employee'||task.events?.some(event=>['ai_task_run_started','ai_task_output_ready','ai_task_run_failed'].includes(event.action)))&&<div className="task-ai-run-controls">
+                      <div><strong>AI work execution</strong><small>{task.assignment?.assigneeName||'AI employee'} · draft-only runtime · human review required before completion</small></div>
+                      {task.assignment?.assigneeType==='ai_employee'&&['assigned','running'].includes(task.status)&&<button disabled={aiTaskRunSaving} onClick={()=>void runAiTaskDraft(task.id)}>{aiTaskRunSaving?'Running AI draft…':'Run AI draft'}</button>}
+                      {task.assignment?.assigneeType==='ai_employee'&&task.status==='awaiting_approval'&&<small className="task-ai-approval-note">Human approval required. Move this task to Running only after reviewing its scope and approving draft generation.</small>}
+                      <button className="task-assignment-toggle" disabled={aiTaskRunLoading[task.id]} onClick={()=>void loadAiTaskRuns(task.id)}>{aiTaskRunLoading[task.id]?'Loading run history…':'View AI run history'}</button>
+                      {aiTaskRuns[task.id]?.map(run=><details key={run.id} className="task-ai-run"><summary>{run.status.replaceAll('_',' ')} · {run.model} · {new Date(run.startedAt).toLocaleString()}</summary>{run.outputText&&<pre>{run.outputText}</pre>}{run.errorText&&<small>{run.errorText}</small>}</details>)}
+                    </div>}
                   </div>
                 ))}
               </div>
