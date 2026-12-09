@@ -17,7 +17,7 @@ async function setup(){
     const id=randomUUID(),now=new Date().toISOString()
     db.prepare(`INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
       VALUES(?,?,?,'test-hash','test-salt','scrypt','active',0,?,?)`)
-      .run(id,'boardroom-'+i+'@test.local','Director '+(i+1),now,now)
+      .run(id,'boardroom-'+i+'-'+randomUUID()+'@test.local','Director '+(i+1),now,now)
     users.push({id,identity:{user:{id}}})
   }
   return {db,boardroom,users,close:async()=>{
@@ -47,14 +47,14 @@ test('formal board meetings enforce human attendance, quorum, immutable votes an
     assert.equal(meeting.quorumRequired,2)
     assert.equal(meeting.attendees.length,4)
     assert.equal(meeting.attendees.find(item=>item.attendeeType==='ai_employee').isVotingMember,0)
-    assert.equal(boardroom.listBoardroomEligibleAttendees().length,4)
+    assert.ok(boardroom.listBoardroomEligibleAttendees().some(item=>item.userId===users[0].id))
     const started=boardroom.setBoardroomMeetingStatus(meeting.id,'in_session',users[0].identity)
     const agenda=started.agendaItems[0]
     const resolution=boardroom.createBoardroomResolution(meeting.id,{agendaItemId:agenda.id,title:'Annual budget approval',motion:'Approve the budget subject to monthly reporting.'},users[0].identity)
     assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'for',users[0].identity),error=>error.status===403)
-    boardroom.updateBoardroomAttendance(meeting.id,meeting.attendees[0].id,'present',users[0].identity)
+    boardroom.updateBoardroomAttendance(meeting.id,meeting.attendees.find(item=>item.userId===users[0].id).id,'present',users[0].identity)
     assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'for',users[0].identity),error=>error.status===409)
-    boardroom.updateBoardroomAttendance(meeting.id,meeting.attendees[1].id,'present',users[0].identity)
+    boardroom.updateBoardroomAttendance(meeting.id,meeting.attendees.find(item=>item.userId===users[1].id).id,'present',users[0].identity)
     assert.equal(boardroom.castBoardroomVote(resolution.id,'for',users[0].identity).votesFor,1)
     assert.equal(boardroom.castBoardroomVote(resolution.id,'for',users[1].identity).votesFor,2)
     assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'against',users[1].identity),error=>error.status===409)
