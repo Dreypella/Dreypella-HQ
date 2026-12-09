@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-const VOICES=new Set(['alloy','ash','ballad','beacon','bossa','brise','cedar','cinder','coral','delta','echo','flitz','gleam','harema','juni','marin','meridian','nira','noeul','nuri','quartz','ripple','sage','shida','shimmer','sillage','stone','tempo','verse','vesper','willow'])
+const VOICES=new Set(['alloy','ash','ballad','beacon','bossa','brise','calandria','cedar','cinder','compas','coral','delta','destello','echo','flitz','gleam','halo','harema','hornero','juni','luciernaga','marin','meridian','nira','noeul','nuri','pearl','quartz','ripple','sage','shida','shimmer','sillage','stone','tempo','verse','vesper','willow'])
 
 export async function createLiveVoiceSession(identity,sdp,fetchImpl=globalThis.fetch){
   const userId=identity?.user?.id
