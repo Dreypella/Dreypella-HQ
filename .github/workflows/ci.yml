@@ -69,6 +69,8 @@ jobs:
         run: npm run test:trading
       - name: Run finance journal validation tests
         run: npm run test:finance
+      - name: Verify PostgreSQL migration inventory and safety
+        run: npm run test:postgres-migration
       - name: Verify private SQLite to PostgreSQL export
         run: |
           set -e
