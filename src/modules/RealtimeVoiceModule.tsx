@@ -7,9 +7,9 @@ type LiveSessionResponse={session:{sessionId:string;sdp:string;model:string;voic
 
 function waitForIceGatheringComplete(peer:RTCPeerConnection){
   if(peer.iceGatheringState==='complete')return Promise.resolve()
-  return new Promise<void>(resolve=>{
+  return new Promise<void>((resolve,reject)=>{
     const finish=()=>{if(peer.iceGatheringState==='complete'){peer.removeEventListener('icegatheringstatechange',finish);clearTimeout(timeout);resolve()}}
-    const timeout=setTimeout(()=>{peer.removeEventListener('icegatheringstatechange',finish);resolve()},8000)
+    const timeout=setTimeout(()=>{peer.removeEventListener('icegatheringstatechange',finish);reject(new Error('WebRTC ICE gathering did not complete in time. Please retry on a stable network.'))},12000)
     peer.addEventListener('icegatheringstatechange',finish)
   })
 }
