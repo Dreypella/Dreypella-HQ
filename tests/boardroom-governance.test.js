@@ -50,6 +50,9 @@ test('formal board meetings enforce human attendance, quorum, immutable votes an
     assert.ok(boardroom.listBoardroomEligibleAttendees().some(item=>item.userId===users[0].id))
     const started=boardroom.setBoardroomMeetingStatus(meeting.id,'in_session',users[0].identity)
     const agenda=started.agendaItems[0]
+    const agendaUpdate=boardroom.updateBoardroomAgendaStatus(meeting.id,agenda.id,'discussed',users[0].identity)
+    assert.equal(agendaUpdate.agendaItems[0].status,'discussed')
+    assert.throws(()=>boardroom.updateBoardroomAgendaStatus(meeting.id,agenda.id,'invalid',users[0].identity),/status must be pending/)
     const resolution=boardroom.createBoardroomResolution(meeting.id,{agendaItemId:agenda.id,title:'Annual budget approval',motion:'Approve the budget subject to monthly reporting.'},users[0].identity)
     assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'for',users[0].identity),error=>error.status===403)
     boardroom.updateBoardroomAttendance(meeting.id,meeting.attendees.find(item=>item.userId===users[0].id).id,'present',users[0].identity)
