@@ -25,6 +25,7 @@ export async function createLiveVoiceSession(identity,sdp,fetchImpl=globalThis.f
   const payload={
     session:{
       model,instructions,store:false,delegation:{type:'client'},
+      wake_policy:{type:'speech'},idle_timeout_s:10,
       audio:{output:{voice}},
       client:{data_channel:{
         allowed_client_events:['session.close'],
