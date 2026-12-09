@@ -83,7 +83,7 @@ export function cleanupLoginAttempts() {
   }
 }
 
-function readJsonBody(req) {
+function readJsonBody(req,maxBytes=MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const contentType = req.headers['content-type'] || ''
     if (!contentType.toLowerCase().startsWith('application/json')) {
@@ -97,7 +97,7 @@ function readJsonBody(req) {
 
     req.on('data', chunk => {
       size += chunk.length
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         reject(Object.assign(new Error('Request body is too large.'), { status: 413 }))
         req.destroy()
         return
@@ -219,7 +219,7 @@ function handleProtectedRead(req, res, permission, read) {
   }
 }
 
-async function handleProtectedWrite(req, res, permission, write, successStatus = 200) {
+async function handleProtectedWrite(req, res, permission, write, successStatus = 200, maxBodyBytes = MAX_BODY_BYTES) {
   if (!isSameOrigin(req)) {
     return sendJson(res, 403, { error: 'Cross-origin request blocked.' })
   }
@@ -234,7 +234,7 @@ async function handleProtectedWrite(req, res, permission, write, successStatus =
 
   let body
   try {
-    body = await readJsonBody(req)
+    body = await readJsonBody(req,maxBodyBytes)
   } catch (error) {
     return sendJson(res, error.status || 400, { error: error.message })
   }
@@ -463,7 +463,7 @@ export async function handleApiRequest(req, res, url) {
   }
   if(url.pathname==='/api/finance/reconciliation/import') {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
-    return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({result:importFinanceBankStatementLines(body,identity)}),201)
+    return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({result:importFinanceBankStatementLines(body,identity)}),201,512*1024)
   }
   const financeMatchRoute=url.pathname.match(/^\/api\/finance\/reconciliation\/statement-lines\/([^/]+)\/match$/)
   if(financeMatchRoute) {
