@@ -1,3 +1,4 @@
+import { listBoardroomEligibleAttendees, createBoardroomMeeting, listBoardroomMeetings, getBoardroomMeeting, setBoardroomMeetingStatus, updateBoardroomAttendance, createBoardroomResolution, castBoardroomVote, finalizeBoardroomMeeting } from '../services/boardroom-service.js'
 import { changePassword, login, logout } from '../auth/auth-service.js'
 import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, resetStaffPassword, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
 import { authenticateSession } from '../auth/session-service.js'
@@ -473,6 +474,60 @@ export async function handleApiRequest(req, res, url) {
     let statementLineId
     try{statementLineId=decodeURIComponent(financeMatchRoute[1])}catch{return sendJson(res,400,{error:'Invalid statement line ID.'})}
     return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({line:reconcileFinanceBankStatementLine(statementLineId,body.journalEntryId,identity)}))
+  }
+  const boardroomRead=['workspace.executive-office.read','workspace.executive-office.manage']
+  if(url.pathname==='/api/boardroom/eligible-attendees') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return handleProtectedRead(req,res,boardroomRead,()=>({attendees:listBoardroomEligibleAttendees()}))
+  }
+  if(url.pathname==='/api/boardroom/meetings') {
+    if(req.method==='GET')return handleProtectedRead(req,res,boardroomRead,()=>({meetings:listBoardroomMeetings({
+      status:url.searchParams.get('status')||undefined,limit:Number(url.searchParams.get('limit')??50),
+    })}))
+    if(req.method==='POST')return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({meeting:createBoardroomMeeting(body,identity)}),201,64*1024)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const boardroomMeetingRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)$/)
+  if(boardroomMeetingRoute) {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    let meetingId
+    try{meetingId=decodeURIComponent(boardroomMeetingRoute[1])}catch{return sendJson(res,400,{error:'Invalid meeting ID.'})}
+    return handleProtectedRead(req,res,boardroomRead,()=>({meeting:getBoardroomMeeting(meetingId)}))
+  }
+  const boardroomStatusRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/status$/)
+  if(boardroomStatusRoute) {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    let meetingId
+    try{meetingId=decodeURIComponent(boardroomStatusRoute[1])}catch{return sendJson(res,400,{error:'Invalid meeting ID.'})}
+    return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({meeting:setBoardroomMeetingStatus(meetingId,body.status,identity)}))
+  }
+  const boardroomAttendanceRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/attendees\/([^/]+)\/attendance$/)
+  if(boardroomAttendanceRoute) {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    let meetingId,attendeeId
+    try{meetingId=decodeURIComponent(boardroomAttendanceRoute[1]);attendeeId=decodeURIComponent(boardroomAttendanceRoute[2])}catch{return sendJson(res,400,{error:'Invalid meeting or attendee ID.'})}
+    return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({meeting:updateBoardroomAttendance(meetingId,attendeeId,body.attendanceStatus,identity)}))
+  }
+  const boardroomResolutionRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/resolutions$/)
+  if(boardroomResolutionRoute) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let meetingId
+    try{meetingId=decodeURIComponent(boardroomResolutionRoute[1])}catch{return sendJson(res,400,{error:'Invalid meeting ID.'})}
+    return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({resolution:createBoardroomResolution(meetingId,body,identity)}))
+  }
+  const boardroomVoteRoute=url.pathname.match(/^\/api\/boardroom\/resolutions\/([^/]+)\/votes$/)
+  if(boardroomVoteRoute) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let resolutionId
+    try{resolutionId=decodeURIComponent(boardroomVoteRoute[1])}catch{return sendJson(res,400,{error:'Invalid resolution ID.'})}
+    return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({result:castBoardroomVote(resolutionId,body.voteChoice,identity)}))
+  }
+  const boardroomCompleteRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/complete$/)
+  if(boardroomCompleteRoute) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let meetingId
+    try{meetingId=decodeURIComponent(boardroomCompleteRoute[1])}catch{return sendJson(res,400,{error:'Invalid meeting ID.'})}
+    return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({meeting:finalizeBoardroomMeeting(meetingId,body.minutes,identity)}),200,32*1024)
   }
   if(url.pathname==='/api/finance/period-closes') {
     if(req.method==='GET')return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({periods:listFinancePeriodCloses()}))
