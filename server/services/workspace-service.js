@@ -213,7 +213,7 @@ export function getFinanceTrialBalance(filters={}) {
       FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
       WHERE substr(e.posted_at,1,10)<=? GROUP BY l.account_code
     ) activity ON activity.account_code=a.code
-    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code`).all(fromDate,toDate)
+    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code`).all(toDate)
   const accounts=rows.map(row=>{
     const debitNature=['asset','expense'].includes(row.accountType)
     const natural=row.netMinorUnits*(debitNature?1:-1)
@@ -232,12 +232,14 @@ export function getFinanceTrialBalance(filters={}) {
 export function getFinanceProfitAndLoss(filters={}) {
   const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
   const rows=getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
-    COALESCE(MAX(activity.netMinorUnits),0) AS debitNetMinorUnits
-    FROM finance_accounts a JOIN finance_journal_lines l ON l.account_code=a.code
-    JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
-      AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
+    COALESCE(activity.netMinorUnits,0) AS debitNetMinorUnits
+    FROM finance_accounts a JOIN (
+      SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
+      FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
+      WHERE substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=? GROUP BY l.account_code
+    ) activity ON activity.account_code=a.code
     WHERE a.is_active=1 AND a.account_type IN ('income','expense')
-    GROUP BY a.code ORDER BY a.currency,a.account_type,a.code`).all(fromDate,toDate)
+    ORDER BY a.currency,a.account_type,a.code`).all(fromDate,toDate)
   const currencies=[...new Set(rows.map(row=>row.currency))]
   const statements=currencies.map(currency=>{
     const selected=rows.filter(row=>row.currency===currency)
@@ -253,7 +255,7 @@ export function getFinanceProfitAndLoss(filters={}) {
 export function getFinanceBalanceSheet(filters={}) {
   const {toDate}=financeReportDates(undefined,filters.toDate)
   const rows=getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
-    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS debitNetMinorUnits
+    COALESCE(MAX(activity.netMinorUnits),0) AS debitNetMinorUnits
     FROM finance_accounts a LEFT JOIN (
       SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
       FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
