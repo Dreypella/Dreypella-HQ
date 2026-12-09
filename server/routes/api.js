@@ -1,5 +1,5 @@
 import { createLiveVoiceSession } from '../services/realtime-voice-service.js'
-import { listBoardroomEligibleAttendees, createBoardroomMeeting, listBoardroomMeetings, getBoardroomMeeting, setBoardroomMeetingStatus, updateBoardroomAttendance, createBoardroomResolution, castBoardroomVote, finalizeBoardroomMeeting } from '../services/boardroom-service.js'
+import { listBoardroomEligibleAttendees, createBoardroomMeeting, listBoardroomMeetings, getBoardroomMeeting, setBoardroomMeetingStatus, updateBoardroomAttendance, updateBoardroomAgendaStatus, createBoardroomResolution, castBoardroomVote, finalizeBoardroomMeeting } from '../services/boardroom-service.js'
 import { changePassword, login, logout } from '../auth/auth-service.js'
 import { createStaffAccount, listAssignablePermissions, listManagedUsers, listStaffDepartmentMemberships, resetStaffPassword, setStaffAccountStatus, updateStaffDepartmentMemberships, updateStaffPermissions } from '../services/user-admin-service.js'
 import { authenticateSession } from '../auth/session-service.js'
@@ -508,6 +508,13 @@ export async function handleApiRequest(req, res, url) {
     let meetingId,attendeeId
     try{meetingId=decodeURIComponent(boardroomAttendanceRoute[1]);attendeeId=decodeURIComponent(boardroomAttendanceRoute[2])}catch{return sendJson(res,400,{error:'Invalid meeting or attendee ID.'})}
     return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({meeting:updateBoardroomAttendance(meetingId,attendeeId,body.attendanceStatus,identity)}))
+  }
+  const boardroomAgendaRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/agenda\/([^/]+)\/status$/)
+  if(boardroomAgendaRoute) {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    let meetingId,agendaItemId
+    try{meetingId=decodeURIComponent(boardroomAgendaRoute[1]);agendaItemId=decodeURIComponent(boardroomAgendaRoute[2])}catch{return sendJson(res,400,{error:'Invalid meeting or agenda item ID.'})}
+    return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({meeting:updateBoardroomAgendaStatus(meetingId,agendaItemId,body.status,identity)}))
   }
   const boardroomResolutionRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/resolutions$/)
   if(boardroomResolutionRoute) {
