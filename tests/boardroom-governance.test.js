@@ -67,6 +67,12 @@ test('formal board meetings enforce human attendance, quorum, immutable votes an
     assert.equal(completed.resolutions[0].totalVotes,2)
     assert.throws(()=>db.prepare('UPDATE boardroom_votes SET vote_choice=? WHERE resolution_id=?').run('against',resolution.id),/immutable/)
     assert.throws(()=>db.prepare('DELETE FROM boardroom_votes WHERE resolution_id=?').run(resolution.id),/cannot be deleted/)
+    assert.throws(()=>db.prepare('UPDATE boardroom_attendees SET attendance_status=? WHERE id=?').run('absent',completed.attendees.find(item=>item.userId===users[0].id).id),/immutable/)
+    assert.throws(()=>db.prepare('UPDATE boardroom_agenda_items SET status=? WHERE id=?').run('deferred',agenda.id),/immutable/)
+    assert.throws(()=>db.prepare('UPDATE boardroom_resolutions SET status=? WHERE id=?').run('deferred',resolution.id),/immutable/)
+    assert.throws(()=>db.prepare('DELETE FROM boardroom_attendees WHERE id=?').run(completed.attendees[0].id),/cannot be deleted/)
+    assert.throws(()=>db.prepare('DELETE FROM boardroom_agenda_items WHERE id=?').run(agenda.id),/cannot be deleted/)
+    assert.throws(()=>db.prepare('DELETE FROM boardroom_resolutions WHERE id=?').run(resolution.id),/cannot be deleted/)
     assert.throws(()=>db.prepare('UPDATE boardroom_meetings SET title=? WHERE id=?').run('Tampered',meeting.id),/immutable/)
     assert.throws(()=>db.prepare('UPDATE boardroom_events SET event_type=? WHERE meeting_id=?').run('tampered',meeting.id),/immutable/)
   }finally{await ctx.close()}
