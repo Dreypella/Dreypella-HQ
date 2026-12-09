@@ -100,6 +100,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
       if(!sdpResponse.ok)throw new Error('Realtime connection was rejected by the provider (HTTP '+sdpResponse.status+').')
       await peer.setRemoteDescription({type:'answer',sdp:answer})
       setExpiresAt(tokenData.session.expiresAt)
+      setConnecting(false)
       setStatus('Connected · listening')
     }catch(e){
       setError(e instanceof Error?e.message:'Realtime voice could not be started.')
@@ -125,7 +126,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
   }
 
   return <section className="realtime-voice">
-    <header><div><span>LIVE SPEECH · WEBRTC · ENCRYPTED TRANSPORT</span><h1>Realtime Voice Studio</h1><p>Speak naturally with the Dreypella HQ assistant. This uses live speech-to-speech rather than browser speech synthesis.</p></div><span className={status.startsWith('Connected')?'voice-connected':'voice-status'}>{status}</span></header>
+    <header><div><span>LIVE SPEECH · WEBRTC · ENCRYPTED TRANSPORT</span><h1>Realtime Voice Studio</h1><p>Speak naturally with the Dreypella HQ assistant. Signed in as {user.displayName}. This uses live speech-to-speech rather than browser speech synthesis.</p></div><span className={status.startsWith('Connected')?'voice-connected':'voice-status'}>{status}</span></header>
     <div className="voice-consent">
       <strong>Microphone and data notice</strong>
       <p>Your microphone audio is streamed to OpenAI for real-time processing. Dreypella HQ does not store this session's audio or transcript. The provider processes data under your API project's applicable data controls. Do not speak passwords, API keys or other credentials.</p>
