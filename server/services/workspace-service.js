@@ -203,6 +203,7 @@ export function reverseFinanceJournalEntry(originalEntryId,reason,identity) {
     reversal_journal_entry_id AS reversalJournalEntryId,reason,created_at AS createdAt
     FROM finance_journal_reversals WHERE original_journal_entry_id=?`).get(originalId)
   if(existing){
+    if(existing.reason!==reversalReason)throw Object.assign(new Error('This journal entry already has a reversal recorded with a different reason.'),{status:409})
     return {...existing,reversalEntry:listFinanceJournalEntries(200).find(entry=>entry.id===existing.reversalJournalEntryId)||null}
   }
   const isReversal=db.prepare('SELECT id FROM finance_journal_reversals WHERE reversal_journal_entry_id=?').get(originalId)
@@ -227,7 +228,10 @@ export function reverseFinanceJournalEntry(originalEntryId,reason,identity) {
     const concurrent=db.prepare(`SELECT id,original_journal_entry_id AS originalJournalEntryId,
       reversal_journal_entry_id AS reversalJournalEntryId,reason,created_at AS createdAt
       FROM finance_journal_reversals WHERE original_journal_entry_id=?`).get(originalId)
-    if(concurrent)return {...concurrent,reversalEntry}
+    if(concurrent){
+      if(concurrent.reason!==reversalReason)throw Object.assign(new Error('This journal entry already has a reversal recorded with a different reason.'),{status:409})
+      return {...concurrent,reversalEntry}
+    }
     const id=randomUUID()
     db.prepare(`INSERT INTO finance_journal_reversals
       (id,original_journal_entry_id,reversal_journal_entry_id,reason,created_by,created_at)
