@@ -829,7 +829,12 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                       <div className="task-assignment-controls">
                         <small>Assigned to: {task.assignment?.assigneeName||'Unassigned'}</small>
                         <button className="task-assignment-toggle" disabled={taskAssignmentLoading[task.id]} onClick={()=>void loadTaskAssignees(task.id)}>{taskAssignmentLoading[task.id]?'Loading staff…':'Assign / reassign'}</button>
-                        {taskAssignees[task.id]&&<div className="task-assignment-form">                        <button className="task-assignment-toggle" disabled={aiTaskAssignmentLoading[task.id]} onClick={()=>void loadAiTaskAssignees(task.id)}>{aiTaskAssignmentLoading[task.id]?'Loading AI workforce…':'Delegate to AI employee'}</button>
+                        {taskAssignees[task.id]&&<div className="task-assignment-form">
+                          <select value={taskAssigneeSelections[task.id]||''} onChange={event=>setTaskAssigneeSelections(current=>({...current,[task.id]:event.target.value}))}><option value="">Select eligible staff</option>{taskAssignees[task.id].map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}</select>
+                          <input value={taskAssignmentReasons[task.id]||''} onChange={event=>setTaskAssignmentReasons(current=>({...current,[task.id]:event.target.value}))} placeholder="Reason for assignment" maxLength={1000}/>
+                          <button disabled={taskAssignmentSaving||!taskAssigneeSelections[task.id]||!taskAssignmentReasons[task.id]?.trim()} onClick={()=>void assignTaskToStaff(task.id)}>{taskAssignmentSaving?'Assigning…':'Confirm assignment'}</button>
+                        </div>}
+                        <button className="task-assignment-toggle" disabled={aiTaskAssignmentLoading[task.id]} onClick={()=>void loadAiTaskAssignees(task.id)}>{aiTaskAssignmentLoading[task.id]?'Loading AI workforce…':'Delegate to AI employee'}</button>
                         {aiTaskAssignees[task.id]&&<div className="task-assignment-form">
                           {aiTaskAssignees[task.id].length===0?<small>No active AI employee has an approved policy, configured provider secret and permission for this department.</small>:<>
                             <select value={aiTaskAssigneeSelections[task.id]||''} onChange={event=>setAiTaskAssigneeSelections(current=>({...current,[task.id]:event.target.value}))}><option value="">Select eligible AI employee</option>{aiTaskAssignees[task.id].map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}</select>
@@ -837,11 +842,6 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
                             <button disabled={aiTaskAssignmentSaving||!aiTaskAssigneeSelections[task.id]||!aiTaskAssignmentReasons[task.id]?.trim()} onClick={()=>void assignTaskToAi(task.id)}>{aiTaskAssignmentSaving?'Assigning…':'Confirm AI assignment'}</button>
                             <small>Supervised, high-priority and sensitive-department tasks are held for human approval. Assignment is recorded; provider execution remains separately gated.</small>
                           </>}
-                        </div>}
-
-                          <select value={taskAssigneeSelections[task.id]||''} onChange={event=>setTaskAssigneeSelections(current=>({...current,[task.id]:event.target.value}))}><option value="">Select eligible staff</option>{taskAssignees[task.id].map(person=><option key={person.id} value={person.id}>{person.displayName}</option>)}</select>
-                          <input value={taskAssignmentReasons[task.id]||''} onChange={event=>setTaskAssignmentReasons(current=>({...current,[task.id]:event.target.value}))} placeholder="Reason for assignment" maxLength={1000}/>
-                          <button disabled={taskAssignmentSaving||!taskAssigneeSelections[task.id]||!taskAssignmentReasons[task.id]?.trim()} onClick={()=>void assignTaskToStaff(task.id)}>{taskAssignmentSaving?'Assigning…':'Confirm assignment'}</button>
                         </div>}
                       </div>
                     )}
