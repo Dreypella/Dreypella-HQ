@@ -67,17 +67,19 @@ export function createBoardroomMeeting(input,identity){
     if(!item||typeof item!=='object'||Array.isArray(item))throw new TypeError('Attendee '+(index+1)+' must be an object.')
     const attendeeType=item.attendeeType||'human'
     if(!['human','ai_employee','guest'].includes(attendeeType))throw new TypeError('Attendee type is invalid.')
-    const displayName=requiredText(item.displayName,'Attendee name',160)
+    const suppliedDisplayName=typeof item.displayName==='string'?item.displayName.trim():''
     const roleTitle=typeof item.roleTitle==='string'?item.roleTitle.trim().slice(0,160):''
     const userId=typeof item.userId==='string'&&item.userId.trim()?item.userId.trim():null
     const isVotingMember=item.isVotingMember===true
     if(isVotingMember&&(roomType!=='formal_board'||attendeeType!=='human'||!userId))
       throw new TypeError('Only identified human attendees at a formal board meeting may be voting members.')
     if(attendeeType!=='human'&&userId)throw new TypeError('Only human attendees can be linked to user accounts.')
+    let displayName
     if(attendeeType==='human'&&userId){
-      const user=db.prepare("SELECT id FROM users WHERE id=? AND status='active'").get(userId)
+      const user=db.prepare("SELECT id,display_name AS displayName FROM users WHERE id=? AND status='active'").get(userId)
       if(!user)throw new TypeError('An attendee user account is missing or inactive.')
-    }
+      displayName=user.displayName
+    }else displayName=requiredText(suppliedDisplayName,'Attendee name',160)
     const participantRef=userId?'user:'+userId:attendeeType+':'+randomUUID()
     if(seenParticipants.has(participantRef))throw new TypeError('The same user cannot be added to a meeting more than once.')
     seenParticipants.add(participantRef)
