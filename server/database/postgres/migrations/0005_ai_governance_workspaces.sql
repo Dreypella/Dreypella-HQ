@@ -228,7 +228,7 @@ BEGIN
   IF NEW.role_id='founder_authority' AND NEW.permission_id NOT IN (
     'founder.authority.read','dashboard.read','tasks.read','departments.read','workforce.read',
     'workspace.read','hq.approvals.read','hq.notifications.read','hq.audit.read','ai.policies.read',
-    'security.audit.read',
+    'security.audit.read','trading.read','trading.risk.manage','trading.live.manage',
     'workspace.executive-office.read','workspace.finance.read','workspace.sales-crm.read',
     'workspace.marketing.read','workspace.hr.read','workspace.projects.read','workspace.research.read',
     'workspace.reports.read','workspace.company-memory.read','workspace.investment.read',
