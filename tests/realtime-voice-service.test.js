@@ -6,7 +6,7 @@ import { createRealtimeVoiceToken } from '../server/services/realtime-voice-serv
 test('Realtime voice service mints a short-lived client secret without exposing the project API key',async()=>{
   const previousKey=process.env.OPENAI_API_KEY,previousModel=process.env.DREYPELLA_REALTIME_MODEL,previousVoice=process.env.DREYPELLA_REALTIME_VOICE
   process.env.OPENAI_API_KEY='test-project-key-not-real'
-  process.env.DREYPELLA_REALTIME_MODEL='gpt-realtime-2.1'
+  process.env.DREYPELLA_REALTIME_MODEL='gpt-realtime-2.1-mini'
   process.env.DREYPELLA_REALTIME_VOICE='marin'
   try{
     let requestUrl='',requestOptions
@@ -20,7 +20,7 @@ test('Realtime voice service mints a short-lived client secret without exposing 
     const payload=JSON.parse(requestOptions.body)
     assert.equal(payload.expires_after.seconds,600)
     assert.equal(payload.session.type,'realtime')
-    assert.equal(payload.session.model,'gpt-realtime-2.1')
+    assert.equal(payload.session.model,'gpt-realtime-2.1-mini')
     assert.equal(payload.session.audio.output.voice,'marin')
     assert.equal(payload.session.audio.input.turn_detection.type,'server_vad')
     assert.equal(result.value,'ek_ephemeral_test')
