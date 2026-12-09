@@ -96,6 +96,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
           const usage=event.usage as {seconds?:number}|undefined
           if(typeof usage?.seconds==='number')setVoiceUsageSeconds(usage.seconds)
           setStatus('Session closed')
+          setTimeout(()=>{cleanup();if(activeRef.current)setStatus('Session closed')},0)
         }
         if(event.type==='error'){
           const details=event.error as {message?:string}|undefined
