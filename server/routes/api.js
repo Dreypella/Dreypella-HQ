@@ -520,7 +520,7 @@ export async function handleApiRequest(req, res, url) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let resolutionId
     try{resolutionId=decodeURIComponent(boardroomVoteRoute[1])}catch{return sendJson(res,400,{error:'Invalid resolution ID.'})}
-    return handleProtectedWrite(req,res,'workspace.executive-office.manage',(body,identity)=>({result:castBoardroomVote(resolutionId,body.voteChoice,identity)}))
+    return handleProtectedWrite(req,res,'workspace.executive-office.read',(body,identity)=>({result:castBoardroomVote(resolutionId,body.voteChoice,identity)}))
   }
   const boardroomCompleteRoute=url.pathname.match(/^\/api\/boardroom\/meetings\/([^/]+)\/complete$/)
   if(boardroomCompleteRoute) {
