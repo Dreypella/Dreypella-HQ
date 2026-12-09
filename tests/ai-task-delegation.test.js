@@ -24,9 +24,8 @@ test('AI task delegation requires active policy and secret, applies risk approva
     const employee=workspace.createAiEmployee({employeeCode:'AI-OPS-DELEGATE',displayName:'AI Operations Delegate',department:'Operations',roleTitle:'Operations Analyst'},identity)
     const policy=workspace.saveAiAgentPolicy({employeeId:employee.id,autonomyLevel:'bounded',allowedModules:['operations','finance'],allowedTools:[],providerKeyName:'DREYPELLA_TEST_AI_TASK_KEY'},identity)
     workspace.reviewAiAgentPolicy(policy.id,'active','Approved operations and finance scope',identity)
-    assert.throws(()=>tasks.listEligibleAiTaskAssignees(
-      tasks.createTask({title:'Provider not activated',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},identity}).id,identity
-    ),/Task not found|configured provider/)
+    const preActivationTask=tasks.createTask({title:'Provider not activated',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},identity})
+    assert.equal(tasks.listEligibleAiTaskAssignees(preActivationTask.id,identity).length,0)
     workspace.setAiEmployeeStatus(employee.id,'active','Approved policy and provider secret verified',identity)
 
     const normalTask=tasks.createTask({title:'Prepare operations checklist',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
