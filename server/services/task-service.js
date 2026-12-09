@@ -196,7 +196,7 @@ export function transitionTask(taskId, nextStatus, actorInput, identity, details
   return readTask(id)
 }
 
-async function callOpenAiTaskDraft({apiKey,model,systemPrompt,userPrompt}){
+async async function callOpenAiTaskDraft({apiKey,model,systemPrompt,userPrompt}){
   const endpoint=process.env.DREYPELLA_OPENAI_RESPONSES_URL||'https://api.openai.com/v1/responses'
   const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     body:JSON.stringify({model,input:[
