@@ -59,8 +59,9 @@ try {
 if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
   throw new Error('DREYPELLA_HQ_DATABASE_URL must use the postgres:// or postgresql:// scheme.')
 }
-if (!parsed.searchParams.has('sslmode')) {
-  throw new Error('The PostgreSQL URL must explicitly set sslmode=require (or a stricter SSL mode).')
+const sslMode=parsed.searchParams.get('sslmode')
+if (!['require','verify-ca','verify-full'].includes(sslMode) && !(process.env.CI==='true'&&sslMode==='disable')) {
+  throw new Error('Use sslmode=require (or verify-ca/verify-full). sslmode=disable is permitted only for an isolated CI PostgreSQL service.')
 }
 
 const statements = [
