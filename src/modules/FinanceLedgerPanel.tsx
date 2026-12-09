@@ -91,12 +91,13 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
   useEffect(()=>{void load()},[load])
 
   async function selectCsv(event:ChangeEvent<HTMLInputElement>){
-    const file=event.currentTarget.files?.[0]
+    const input=event.currentTarget
+    const file=input.files?.[0]
     setCsvLines([]);setError('');setNotice('')
     if(!file)return
     try{setCsvLines(parseCsv(await file.text()))}
     catch(e){setError(e instanceof Error?e.message:'Could not read this CSV file.')}
-    event.currentTarget.value=''
+    input.value=''
   }
 
   async function importCsv(event:FormEvent){
