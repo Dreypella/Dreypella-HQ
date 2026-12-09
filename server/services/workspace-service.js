@@ -322,6 +322,97 @@ export function getFinanceCashFlow(filters={}) {
   return {fromDate,toDate,statements}
 }
 
+
+function financeStatementAmountMinor(value) {
+  if(typeof value!=='number'||!Number.isFinite(value)||value===0||Math.abs(value)>1000000000000)
+    throw new TypeError('Statement amount must be a non-zero finite number.')
+  const scaled=value*100
+  if(Math.abs(scaled-Math.round(scaled))>1e-7)throw new TypeError('Statement amount must have no more than two decimal places.')
+  return Math.round(scaled)
+}
+
+export function listFinanceBankStatementLines(filters={}) {
+  const clauses=[],values=[]
+  if(filters.accountCode){clauses.push('s.account_code=?');values.push(requiredText(filters.accountCode,'Account code',40))}
+  if(filters.status){
+    if(!['unmatched','reconciled'].includes(filters.status))throw new TypeError('Invalid bank statement status.')
+    clauses.push('s.status=?');values.push(filters.status)
+  }
+  const limit=Number.isInteger(filters.limit)?Math.max(1,Math.min(filters.limit,500)):100
+  return getDatabase().prepare(\`SELECT s.id,s.account_code AS accountCode,a.name AS accountName,s.external_reference AS externalReference,
+    s.transaction_date AS transactionDate,s.description,s.currency,s.amount_minor_units AS amountMinorUnits,
+    s.status,s.matched_journal_entry_id AS matchedJournalEntryId,s.imported_at AS importedAt,
+    s.reconciled_at AS reconciledAt
+    FROM finance_bank_statement_lines s JOIN finance_accounts a ON a.code=s.account_code
+    \${clauses.length?'WHERE '+clauses.join(' AND '):''}
+    ORDER BY s.transaction_date DESC,s.imported_at DESC LIMIT ?\`).all(...values,limit)
+    .map(row=>({...row,amount:Number((row.amountMinorUnits/100).toFixed(2))}))
+}
+
+export function importFinanceBankStatementLines(input,identity) {
+  const accountCode=requiredText(input.accountCode,'Bank account code',40)
+  if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>500)
+    throw new TypeError('Provide between 1 and 500 bank statement lines per import.')
+  const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString()
+  const account=db.prepare('SELECT code,currency,is_cash_account FROM finance_accounts WHERE code=? AND is_active=1').get(accountCode)
+  if(!account||account.is_cash_account!==1)throw new TypeError('Select an active account configured as a cash or bank account.')
+  const normalized=input.lines.map((line,index)=>{
+    const externalReference=requiredText(line.externalReference,'External reference on line '+(index+1),160)
+    const description=requiredText(line.description||'Bank statement transaction','Description on line '+(index+1),500)
+    const transactionDate=requiredText(line.transactionDate,'Transaction date on line '+(index+1),10)
+    financeReportDates(transactionDate,transactionDate)
+    const currency=requiredText(line.currency||account.currency,'Currency on line '+(index+1),3).toUpperCase()
+    if(currency!==account.currency)throw new TypeError('Statement currency must match the selected bank account currency.')
+    return {externalReference,description,transactionDate,currency,amountMinorUnits:financeStatementAmountMinor(line.amount)}
+  })
+  return transaction(db,()=>{
+    const insert=db.prepare(\`INSERT INTO finance_bank_statement_lines
+      (id,account_code,external_reference,transaction_date,description,currency,amount_minor_units,status,imported_by,imported_at)
+      VALUES(?,?,?,?,?,?,?,'unmatched',?,?)\`)
+    let imported=0,duplicates=0
+    for(const line of normalized){
+      const prior=db.prepare(\`SELECT id,transaction_date AS transactionDate,description,currency,amount_minor_units AS amountMinorUnits
+        FROM finance_bank_statement_lines WHERE account_code=? AND external_reference=?\`).get(accountCode,line.externalReference)
+      if(prior){
+        const same=prior.transactionDate===line.transactionDate&&prior.description===line.description&&
+          prior.currency===line.currency&&prior.amountMinorUnits===line.amountMinorUnits
+        if(!same)throw Object.assign(new Error('An external bank reference already exists with different transaction details.'),{status:409})
+        duplicates++
+        continue
+      }
+      const id=randomUUID()
+      insert.run(id,accountCode,line.externalReference,line.transactionDate,line.description,line.currency,line.amountMinorUnits,actor,now)
+      recordGovernanceEvent(db,'finance_account',accountCode,actor,'bank_statement_line_imported',{statementLineId:id,externalReference:line.externalReference,amountMinorUnits:line.amountMinorUnits},now)
+      imported++
+    }
+    return {accountCode,imported,duplicates,lines:listFinanceBankStatementLines({accountCode,limit:500})}
+  })
+}
+
+export function reconcileFinanceBankStatementLine(statementLineId,journalEntryId,identity) {
+  const lineId=requiredText(statementLineId,'Statement line ID',120)
+  const entryId=requiredText(journalEntryId,'Journal entry ID',120)
+  const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString()
+  return transaction(db,()=>{
+    const line=db.prepare(\`SELECT id,account_code AS accountCode,currency,amount_minor_units AS amountMinorUnits,status
+      FROM finance_bank_statement_lines WHERE id=?\`).get(lineId)
+    if(!line)throw new TypeError('Bank statement line not found.')
+    if(line.status==='reconciled')throw Object.assign(new Error('This bank statement line is already reconciled.'),{status:409})
+    const entry=db.prepare(\`SELECT id,currency,status FROM finance_journal_entries WHERE id=?\`).get(entryId)
+    if(!entry||entry.status!=='posted')throw new TypeError('Select an existing posted journal entry.')
+    if(entry.currency!==line.currency)throw new TypeError('Journal entry currency does not match the bank statement line.')
+    const movement=db.prepare(\`SELECT COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS amountMinorUnits
+      FROM finance_journal_lines l JOIN finance_accounts a ON a.code=l.account_code
+      WHERE l.journal_entry_id=? AND l.account_code=? AND a.is_cash_account=1\`).get(entryId,line.accountCode)
+    if(movement.amountMinorUnits!==line.amountMinorUnits)
+      throw Object.assign(new Error('The journal entry cash movement does not exactly match this statement line.'),{status:409})
+    db.prepare(\`UPDATE finance_bank_statement_lines SET status='reconciled',matched_journal_entry_id=?,reconciled_by=?,reconciled_at=? WHERE id=? AND status='unmatched'\`)
+      .run(entryId,actor,now,lineId)
+    recordGovernanceEvent(db,'finance_account',line.accountCode,actor,'bank_statement_line_reconciled',{statementLineId:lineId,journalEntryId:entryId,amountMinorUnits:line.amountMinorUnits},now)
+    return listFinanceBankStatementLines({accountCode:line.accountCode,limit:500}).find(item=>item.id===lineId)
+  })
+}
+
 export function updateFinanceCashFlowClassification(accountCode,category,identity) {
   const code=requiredText(accountCode,'Account code',40)
   if(!['operating','investing','financing','unclassified'].includes(category))throw new TypeError('Cash-flow category must be operating, investing, financing or unclassified.')
