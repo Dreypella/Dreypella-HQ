@@ -122,7 +122,7 @@ export function listWorkspaceRecordEvents(moduleKey,itemId) {
 }
 
 export function listFinanceAccounts() {
-  return getDatabase().prepare("SELECT code,name,account_type AS accountType,currency,is_active AS isActive FROM finance_accounts ORDER BY code").all()
+  return getDatabase().prepare("SELECT code,name,account_type AS accountType,currency,is_active AS isActive,is_cash_account AS isCashAccount,cash_flow_category AS cashFlowCategory FROM finance_accounts ORDER BY code").all()
 }
 
 export function listFinanceJournalEntries(limit=100) {
