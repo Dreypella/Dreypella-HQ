@@ -7,6 +7,6 @@ ALTER TABLE finance_accounts ADD COLUMN cash_flow_category TEXT NOT NULL DEFAULT
 
 UPDATE finance_accounts SET is_cash_account=1 WHERE code IN ('1000-CASH-NGN','1000-CASH-USD');
 UPDATE finance_accounts SET cash_flow_category='operating'
-  WHERE account_type IN ('income','expense','receivable','payable');
+  WHERE account_type IN ('income','expense');
 UPDATE finance_accounts SET cash_flow_category='financing'
-  WHERE account_type IN ('equity','liability');
+  WHERE account_type='equity';
