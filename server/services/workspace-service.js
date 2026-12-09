@@ -491,7 +491,7 @@ export function listFinancePeriodCloses() {
 
 export function closeFinancePeriod(periodKey,reason,identity) {
   const key=requiredText(periodKey,'Finance period',7)
-  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(key))throw new TypeError('Finance period must use YYYY-MM.')
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key))throw new TypeError('Finance period must use YYYY-MM.')
   const year=Number(key.slice(0,4)),month=Number(key.slice(5,7))
   const periodStart=key+'-01'
   const periodEnd=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10)
