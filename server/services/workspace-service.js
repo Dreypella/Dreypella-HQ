@@ -207,7 +207,7 @@ function financeReportDates(fromDate,toDate) {
 export function getFinanceTrialBalance(filters={}) {
   const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
   const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
-    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS netMinorUnits
+    COALESCE(MAX(activity.netMinorUnits),0) AS netMinorUnits
     FROM finance_accounts a LEFT JOIN (
       SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
       FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
@@ -232,7 +232,7 @@ export function getFinanceTrialBalance(filters={}) {
 export function getFinanceProfitAndLoss(filters={}) {
   const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
   const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
-    COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS debitNetMinorUnits
+    COALESCE(MAX(activity.netMinorUnits),0) AS debitNetMinorUnits
     FROM finance_accounts a JOIN finance_journal_lines l ON l.account_code=a.code
     JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
       AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
