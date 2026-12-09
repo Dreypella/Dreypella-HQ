@@ -125,11 +125,13 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
     cleanup()
   }
 
+  if(!user.permissions.includes('assistant.use'))return <section className="realtime-voice"><h1>Realtime Voice Studio</h1><p>Your account does not have permission to use the AI assistant voice service.</p></section>
+
   return <section className="realtime-voice">
     <header><div><span>LIVE SPEECH · WEBRTC · ENCRYPTED TRANSPORT</span><h1>Realtime Voice Studio</h1><p>Speak naturally with the Dreypella HQ assistant. Signed in as {user.displayName}. This uses live speech-to-speech rather than browser speech synthesis.</p></div><span className={status.startsWith('Connected')?'voice-connected':'voice-status'}>{status}</span></header>
     <div className="voice-consent">
       <strong>Microphone and data notice</strong>
-      <p>Your microphone audio is streamed to OpenAI for real-time processing. Dreypella HQ does not store this session's audio or transcript. The provider processes data under your API project's applicable data controls. Do not speak passwords, API keys or other credentials.</p>
+      <p>Your microphone audio is streamed to OpenAI for real-time processing. Dreypella HQ does not store this session's audio or transcript. The provider processes data under your API project's applicable data controls, and realtime usage may incur API charges. Do not speak passwords, API keys or other credentials.</p>
       <label><input type="checkbox" checked={consented} onChange={event=>setConsented(event.target.checked)}/> I consent to stream microphone audio for this live session.</label>
     </div>
     {error&&<div className="voice-error" role="alert">{error}</div>}
