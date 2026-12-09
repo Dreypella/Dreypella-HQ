@@ -41,8 +41,8 @@ test('finance period close requires imported bank transactions reconciled and lo
       externalReference:'JAN-2026-BANK-02',transactionDate:'2026-01-20',description:'Late import',currency:'NGN',amount:50,
     }]},identity),error=>error.status===409)
     assert.throws(()=>finance.updateFinanceCashFlowClassification('4000-REVENUE-NGN','investing',identity),error=>error.status===409)
-    assert.throws(()=>db.prepare('UPDATE finance_period_closes SET close_reason=? WHERE period_key=?').run('tamper','2026-01'),/cannot be deleted/)
-    assert.throws(()=>db.prepare('DELETE FROM finance_period_closes WHERE period_key=?').run('2026-01'),/immutable/)
+    assert.throws(()=>db.prepare('UPDATE finance_period_closes SET close_reason=? WHERE period_key=?').run('tamper','2026-01'),/immutable/)
+    assert.throws(()=>db.prepare('DELETE FROM finance_period_closes WHERE period_key=?').run('2026-01'),/cannot be deleted/)
     assert.equal(finance.listFinancePeriodCloses().length,1)
 
     const currentPeriod=now.slice(0,7),periodStart=currentPeriod+'-01'
