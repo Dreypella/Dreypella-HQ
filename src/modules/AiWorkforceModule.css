@@ -6,3 +6,10 @@
 .aiw-policy-review button{border:0;border-radius:7px;padding:9px 13px;background:#081b5a;color:#fff;font-weight:650;cursor:pointer}
 .aiw-policy-review button.aiw-suspend{background:#fff;color:#a32a35;border:1px solid #e1b8bc}
 .aiw-policy-review button:disabled{opacity:.5;cursor:not-allowed}
+
+.aiw-activation{display:grid;gap:9px;margin-top:14px;padding:13px;border:1px solid var(--border,#dbe2ee);border-radius:10px;background:var(--surface-muted,#f8fafc)}
+.aiw-activation>strong{font-size:.9rem}
+.aiw-activation p,.aiw-activation span{margin:0;color:var(--muted,#64748b);font-size:.8rem}
+.aiw-activation textarea{width:100%;min-height:64px;padding:9px;border:1px solid var(--border,#cbd5e1);border-radius:8px;background:var(--surface,#fff);color:inherit}
+.aiw-activation button{padding:8px 11px;border:0;border-radius:8px;background:#081b5a;color:white;font-weight:650}
+.aiw-activation .aiw-suspend{background:#991b1b}
