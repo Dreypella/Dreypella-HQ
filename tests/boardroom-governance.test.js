@@ -65,6 +65,7 @@ test('formal board meetings enforce human attendance, quorum, immutable votes an
     assert.equal(completed.resolutions[0].status,'approved')
     assert.equal(completed.resolutions[0].votesFor,2)
     assert.equal(completed.resolutions[0].totalVotes,2)
+    assert.ok(completed.events.some(event=>event.actorName==='Director 1'&&event.eventType==='meeting_created'))
     assert.throws(()=>db.prepare('UPDATE boardroom_votes SET vote_choice=? WHERE resolution_id=?').run('against',resolution.id),/immutable/)
     assert.throws(()=>db.prepare('DELETE FROM boardroom_votes WHERE resolution_id=?').run(resolution.id),/cannot be deleted/)
     assert.throws(()=>db.prepare('UPDATE boardroom_attendees SET attendance_status=? WHERE id=?').run('absent',completed.attendees.find(item=>item.userId===users[0].id).id),/immutable/)
