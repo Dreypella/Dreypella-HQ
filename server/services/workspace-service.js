@@ -339,13 +339,13 @@ export function listFinanceBankStatementLines(filters={}) {
     clauses.push('s.status=?');values.push(filters.status)
   }
   const limit=Number.isInteger(filters.limit)?Math.max(1,Math.min(filters.limit,500)):100
-  return getDatabase().prepare(\`SELECT s.id,s.account_code AS accountCode,a.name AS accountName,s.external_reference AS externalReference,
+  return getDatabase().prepare(`SELECT s.id,s.account_code AS accountCode,a.name AS accountName,s.external_reference AS externalReference,
     s.transaction_date AS transactionDate,s.description,s.currency,s.amount_minor_units AS amountMinorUnits,
     s.status,s.matched_journal_entry_id AS matchedJournalEntryId,s.imported_at AS importedAt,
     s.reconciled_at AS reconciledAt
     FROM finance_bank_statement_lines s JOIN finance_accounts a ON a.code=s.account_code
-    \${clauses.length?'WHERE '+clauses.join(' AND '):''}
-    ORDER BY s.transaction_date DESC,s.imported_at DESC LIMIT ?\`).all(...values,limit)
+    ${clauses.length?'WHERE '+clauses.join(' AND '):''}
+    ORDER BY s.transaction_date DESC,s.imported_at DESC LIMIT ?`).all(...values,limit)
     .map(row=>({...row,amount:Number((row.amountMinorUnits/100).toFixed(2))}))
 }
 
@@ -366,13 +366,13 @@ export function importFinanceBankStatementLines(input,identity) {
     return {externalReference,description,transactionDate,currency,amountMinorUnits:financeStatementAmountMinor(line.amount)}
   })
   return transaction(db,()=>{
-    const insert=db.prepare(\`INSERT INTO finance_bank_statement_lines
+    const insert=db.prepare(`INSERT INTO finance_bank_statement_lines
       (id,account_code,external_reference,transaction_date,description,currency,amount_minor_units,status,imported_by,imported_at)
-      VALUES(?,?,?,?,?,?,?,'unmatched',?,?)\`)
+      VALUES(?,?,?,?,?,?,?,'unmatched',?,?)`)
     let imported=0,duplicates=0
     for(const line of normalized){
-      const prior=db.prepare(\`SELECT id,transaction_date AS transactionDate,description,currency,amount_minor_units AS amountMinorUnits
-        FROM finance_bank_statement_lines WHERE account_code=? AND external_reference=?\`).get(accountCode,line.externalReference)
+      const prior=db.prepare(`SELECT id,transaction_date AS transactionDate,description,currency,amount_minor_units AS amountMinorUnits
+        FROM finance_bank_statement_lines WHERE account_code=? AND external_reference=?`).get(accountCode,line.externalReference)
       if(prior){
         const same=prior.transactionDate===line.transactionDate&&prior.description===line.description&&
           prior.currency===line.currency&&prior.amountMinorUnits===line.amountMinorUnits
@@ -394,19 +394,19 @@ export function reconcileFinanceBankStatementLine(statementLineId,journalEntryId
   const entryId=requiredText(journalEntryId,'Journal entry ID',120)
   const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString()
   return transaction(db,()=>{
-    const line=db.prepare(\`SELECT id,account_code AS accountCode,currency,amount_minor_units AS amountMinorUnits,status
-      FROM finance_bank_statement_lines WHERE id=?\`).get(lineId)
+    const line=db.prepare(`SELECT id,account_code AS accountCode,currency,amount_minor_units AS amountMinorUnits,status
+      FROM finance_bank_statement_lines WHERE id=?`).get(lineId)
     if(!line)throw new TypeError('Bank statement line not found.')
     if(line.status==='reconciled')throw Object.assign(new Error('This bank statement line is already reconciled.'),{status:409})
-    const entry=db.prepare(\`SELECT id,currency,status FROM finance_journal_entries WHERE id=?\`).get(entryId)
+    const entry=db.prepare(`SELECT id,currency,status FROM finance_journal_entries WHERE id=?`).get(entryId)
     if(!entry||entry.status!=='posted')throw new TypeError('Select an existing posted journal entry.')
     if(entry.currency!==line.currency)throw new TypeError('Journal entry currency does not match the bank statement line.')
-    const movement=db.prepare(\`SELECT COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS amountMinorUnits
+    const movement=db.prepare(`SELECT COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS amountMinorUnits
       FROM finance_journal_lines l JOIN finance_accounts a ON a.code=l.account_code
-      WHERE l.journal_entry_id=? AND l.account_code=? AND a.is_cash_account=1\`).get(entryId,line.accountCode)
+      WHERE l.journal_entry_id=? AND l.account_code=? AND a.is_cash_account=1`).get(entryId,line.accountCode)
     if(movement.amountMinorUnits!==line.amountMinorUnits)
       throw Object.assign(new Error('The journal entry cash movement does not exactly match this statement line.'),{status:409})
-    db.prepare(\`UPDATE finance_bank_statement_lines SET status='reconciled',matched_journal_entry_id=?,reconciled_by=?,reconciled_at=? WHERE id=? AND status='unmatched'\`)
+    db.prepare(`UPDATE finance_bank_statement_lines SET status='reconciled',matched_journal_entry_id=?,reconciled_by=?,reconciled_at=? WHERE id=? AND status='unmatched'`)
       .run(entryId,actor,now,lineId)
     recordGovernanceEvent(db,'finance_account',line.accountCode,actor,'bank_statement_line_reconciled',{statementLineId:lineId,journalEntryId:entryId,amountMinorUnits:line.amountMinorUnits},now)
     return listFinanceBankStatementLines({accountCode:line.accountCode,limit:500}).find(item=>item.id===lineId)
