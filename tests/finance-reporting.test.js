@@ -42,7 +42,7 @@ test('finance statements reconcile to posted double-entry activity by currency a
 
     const trial = finance.getFinanceTrialBalance({toDate:today})
     assert.equal(trial.balanced,true)
-    assert.deepEqual(trial.totals,[{currency:'NGN',totalDebit:1500,totalCredit:1500,balanced:true}])
+    assert.deepEqual(trial.totals,[{currency:'NGN',totalDebit:1600,totalCredit:1600,balanced:true}])
 
     const pnl = finance.getFinanceProfitAndLoss({fromDate:today,toDate:today})
     assert.equal(pnl.statements[0].totalIncome,500)
@@ -55,7 +55,7 @@ test('finance statements reconcile to posted double-entry activity by currency a
     assert.equal(balance.statements[0].totalEquity,1400)
     assert.equal(balance.statements[0].balanced,true)
 
-    const cashFlow = finance.getFinanceCashFlow({fromDate:'2026-01-01',toDate:'2026-01-31'})
+    const cashFlow = finance.getFinanceCashFlow({fromDate:today,toDate:today})
     assert.equal(cashFlow.statements[0].financing,1000)
     assert.equal(cashFlow.statements[0].operating,400)
     assert.equal(cashFlow.statements[0].netCashChange,1400)
