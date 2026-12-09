@@ -17,6 +17,7 @@ type WorkforceAppointment = { id: string; employeeName: string|null; postCode: s
 type EligibleEmployee = { id: string; displayName: string }
 type TaskStatus = 'queued' | 'assigned' | 'running' | 'verifying' | 'completed' | 'awaiting_approval' | 'blocked_human_intervention' | 'failed' | 'cancelled'
 type TaskEvent={id:string;action:string;previous_status:string|null;new_status:string;occurred_at:string;details:Record<string,unknown>}
+type AiTaskRun={id:string;taskId:string;aiEmployeeId:string;provider:string;model:string;status:string;outputText:string;errorText:string;startedAt:string;finishedAt:string|null}
 type Task = { id: string; title: string; description: string; department: string; assigned_employee: string | null; assignment?: {assigneeType:string;assigneeId:string;assigneeName:string;assignedAt:string;reason:string}|null; events?:TaskEvent[]; created_by: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: TaskStatus; due_at: string | null; created_at: string; updated_at: string }
 type AssistantMessage = { id?: string; from: string; text: string; metadata?: { suggestedDepartment?: string | null; priority?: string; requiresHumanReview?: boolean } }
 type AssistantProviderStatus={provider:string;model:string;configured:boolean;mode:string;message:string}
@@ -73,6 +74,9 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
   const [aiTaskAssignmentReasons,setAiTaskAssignmentReasons]=useState<Record<string,string>>({})
   const [aiTaskAssignmentLoading,setAiTaskAssignmentLoading]=useState<Record<string,boolean>>({})
   const [aiTaskAssignmentSaving,setAiTaskAssignmentSaving]=useState(false)
+  const [aiTaskRuns,setAiTaskRuns]=useState<Record<string,AiTaskRun[]>>({})
+  const [aiTaskRunLoading,setAiTaskRunLoading]=useState<Record<string,boolean>>({})
+  const [aiTaskRunSaving,setAiTaskRunSaving]=useState(false)
   const [taskStatusReasons,setTaskStatusReasons]=useState<Record<string,string>>({})
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskDepartment, setNewTaskDepartment] = useState('')
@@ -428,6 +432,31 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
       setAiTaskAssignmentReasons(current=>({...current,[id]:''}))
     }catch(error){setTasksError(error instanceof Error?error.message:'AI task assignment could not be completed.')}
     finally{setAiTaskAssignmentSaving(false)}
+  }
+
+  async function loadAiTaskRuns(id:string){
+    setAiTaskRunLoading(current=>({...current,[id]:true}));setTasksError('')
+    try{
+      const response=await fetch('/api/tasks/'+encodeURIComponent(id)+'/ai-runs',{credentials:'same-origin',headers:{Accept:'application/json'}})
+      if(!response.ok)throw new Error(response.status===401?'Your session has expired.':'AI run history could not be loaded.')
+      const data=await response.json() as {runs:AiTaskRun[]}
+      setAiTaskRuns(current=>({...current,[id]:data.runs}))
+    }catch(error){setTasksError(error instanceof Error?error.message:'AI run history could not be loaded.')}
+    finally{setAiTaskRunLoading(current=>({...current,[id]:false}))}
+  }
+
+  async function runAiTaskDraft(id:string){
+    if(aiTaskRunSaving)return
+    setAiTaskRunSaving(true);setTasksError('')
+    try{
+      const response=await fetch('/api/tasks/'+encodeURIComponent(id)+'/ai-run',{method:'POST',credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json'},body:'{}'})
+      const data=await response.json() as {run?:AiTaskRun;error?:string}
+      if(!response.ok)throw new Error(data.error||'AI draft execution could not be completed.')
+      if(data.run)setAiTaskRuns(current=>({...current,[id]:[data.run as AiTaskRun,...(current[id]||[]).filter(item=>item.id!==data.run?.id)]}))
+      const taskResponse=await fetch('/api/tasks/'+encodeURIComponent(id),{credentials:'same-origin',headers:{Accept:'application/json'}})
+      if(taskResponse.ok){const taskData=await taskResponse.json() as {task:Task};setTasks(current=>current.map(task=>task.id===id?taskData.task:task))}
+    }catch(error){setTasksError(error instanceof Error?error.message:'AI draft execution failed.')}
+    finally{setAiTaskRunSaving(false)}
   }
 
   async function updateTaskStatus(id: string, status: TaskStatus) {
