@@ -46,3 +46,44 @@ test('PostgreSQL identity migration provides auth, organization and scoped task 
   assert.doesNotMatch(migration,/INSERT OR IGNORE/i)
   assert.doesNotMatch(migration,/is_system_role[^\n]*,1,/i)
 })
+
+test('PostgreSQL finance migration preserves ledger, reconciliation, reversal and close controls',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0003_finance_accounting.sql'),'utf8')
+  for(const table of ['finance_accounts','finance_journal_entries','finance_journal_lines','finance_bank_statement_lines','finance_journal_reversals','finance_period_closes']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
+  }
+  assert.match(migration,/idx_finance_statement_match_unique/)
+  assert.match(migration,/prevent_posted_journal_entry_update/)
+  assert.match(migration,/prevent_finance_period_close_delete/)
+})
+
+test('PostgreSQL Boardroom migration enforces human-only voting and closed-record immutability',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0004_boardroom_governance.sql'),'utf8')
+  for(const table of ['boardroom_meetings','boardroom_attendees','boardroom_agenda_items','boardroom_resolutions','boardroom_votes','boardroom_events']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
+  }
+  assert.match(migration,/voter_user_id TEXT NOT NULL REFERENCES users/)
+  assert.match(migration,/attendee_type='human' AND user_id IS NOT NULL/)
+  assert.match(migration,/prevent_closed_boardroom_resolution_update/)
+})
+
+test('PostgreSQL AI governance migration protects Founder Authority and terminal task runs',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0005_ai_governance_workspaces.sql'),'utf8')
+  for(const table of ['hq_work_items','hq_approval_requests','hq_notifications','ai_agent_policies','ai_policy_reviews','hq_assistant_conversations','hq_assistant_messages','user_permissions','user_permission_events','ai_task_runs']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
+  }
+  assert.match(migration,/prevent_founder_permission_escalation/)
+  assert.match(migration,/prevent_protected_user_permission_grant/)
+  assert.match(migration,/Completed AI task run records are immutable/)
+})
+
+test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0006_trading_safety.sql'),'utf8')
+  for(const table of ['trading_broker_connections','trading_risk_policies','trading_orders','trading_events','trading_account_snapshots','trading_positions','trading_execution_attempts','trading_fills','trading_risk_halts']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
+  }
+  assert.match(migration,/enabled BOOLEAN NOT NULL DEFAULT FALSE/)
+  assert.match(migration,/auto_execute_ai BOOLEAN NOT NULL DEFAULT FALSE/)
+  assert.match(migration,/DELETE FROM role_permissions[\s\S]*role_id='ceo'[\s\S]*trading.live.manage/)
+  assert.match(migration,/role_id='founder_authority'[\s\S]*trading.risk.manage/)
+})
