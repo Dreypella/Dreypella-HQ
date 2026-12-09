@@ -196,21 +196,21 @@ export function reverseFinanceJournalEntry(originalEntryId,reason,identity) {
   const originalId=requiredText(originalEntryId,'Original journal entry ID',120)
   const reversalReason=requiredText(reason,'Reversal reason',1000)
   const db=getDatabase(),actor=actorId(identity)
-  const original=db.prepare(\`SELECT id,entry_number AS entryNumber,description,currency
-    FROM finance_journal_entries WHERE id=? AND status='posted'\`).get(originalId)
+  const original=db.prepare(`SELECT id,entry_number AS entryNumber,description,currency
+    FROM finance_journal_entries WHERE id=? AND status='posted'`).get(originalId)
   if(!original)throw new TypeError('Posted journal entry not found.')
-  const existing=db.prepare(\`SELECT id,original_journal_entry_id AS originalJournalEntryId,
+  const existing=db.prepare(`SELECT id,original_journal_entry_id AS originalJournalEntryId,
     reversal_journal_entry_id AS reversalJournalEntryId,reason,created_at AS createdAt
-    FROM finance_journal_reversals WHERE original_journal_entry_id=?\`).get(originalId)
+    FROM finance_journal_reversals WHERE original_journal_entry_id=?`).get(originalId)
   if(existing){
     return {...existing,reversalEntry:listFinanceJournalEntries(200).find(entry=>entry.id===existing.reversalJournalEntryId)||null}
   }
   const isReversal=db.prepare('SELECT id FROM finance_journal_reversals WHERE reversal_journal_entry_id=?').get(originalId)
   if(isReversal)throw Object.assign(new Error('A reversal journal entry cannot itself be reversed.'),{status:409})
-  const originalLines=db.prepare(\`SELECT account_code AS accountCode,side,amount_minor_units AS amountMinorUnits,memo
-    FROM finance_journal_lines WHERE journal_entry_id=? ORDER BY line_number\`).all(originalId)
+  const originalLines=db.prepare(`SELECT account_code AS accountCode,side,amount_minor_units AS amountMinorUnits,memo
+    FROM finance_journal_lines WHERE journal_entry_id=? ORDER BY line_number`).all(originalId)
   const reversalEntry=createFinanceJournalEntry({
-    description:(\`Reversal of journal #\${original.entryNumber}: \${reversalReason}\`).slice(0,500),
+    description:(`Reversal of journal #${original.entryNumber}: ${reversalReason}`).slice(0,500),
     currency:original.currency,
     sourceType:'system',
     sourceReference:originalId,
@@ -224,14 +224,14 @@ export function reverseFinanceJournalEntry(originalEntryId,reason,identity) {
   },identity)
   const now=new Date().toISOString()
   return transaction(db,()=>{
-    const concurrent=db.prepare(\`SELECT id,original_journal_entry_id AS originalJournalEntryId,
+    const concurrent=db.prepare(`SELECT id,original_journal_entry_id AS originalJournalEntryId,
       reversal_journal_entry_id AS reversalJournalEntryId,reason,created_at AS createdAt
-      FROM finance_journal_reversals WHERE original_journal_entry_id=?\`).get(originalId)
+      FROM finance_journal_reversals WHERE original_journal_entry_id=?`).get(originalId)
     if(concurrent)return {...concurrent,reversalEntry}
     const id=randomUUID()
-    db.prepare(\`INSERT INTO finance_journal_reversals
+    db.prepare(`INSERT INTO finance_journal_reversals
       (id,original_journal_entry_id,reversal_journal_entry_id,reason,created_by,created_at)
-      VALUES(?,?,?,?,?,?)\`).run(id,originalId,reversalEntry.id,reversalReason,actor,now)
+      VALUES(?,?,?,?,?,?)`).run(id,originalId,reversalEntry.id,reversalReason,actor,now)
     recordGovernanceEvent(db,'finance_journal_entry',originalId,actor,'journal_entry_reversed',{
       originalEntryNumber:original.entryNumber,reversalJournalEntryId:reversalEntry.id,reason:reversalReason,
     },now)
