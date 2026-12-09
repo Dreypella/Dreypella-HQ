@@ -252,7 +252,7 @@ export function listEligibleTaskAssignees(taskId,identity) {
 }
 const AI_TASK_MODULE_BY_DEPARTMENT_CODE={
   EXEC:'executive-office',FIN:'finance',SALES:'sales-crm',MKT:'marketing',HR:'hr',
-  OPS:'operations',BIZDEV:'sales-crm',CX:'customer-relations',LEGAL:'legal-compliance',
+  OPS:'operations',TECH:'projects',INNOV:'research',BIZDEV:'sales-crm',CX:'customer-relations',LEGAL:'legal-compliance',
   INVEST:'investment',RESEARCH:'research',TRADING:'investment',DIVOPS:'business-divisions',
 }
 
@@ -312,6 +312,11 @@ export function assignTaskToAiEmployee(taskId,input,identity){
         aiEmployeeId,aiEmployeeName:employee.displayName,autonomyLevel:employee.autonomyLevel,moduleKey:employee.moduleKey,reason,
       })
       nextStatus='assigned'
+    }
+    if(task.status!=='queued'){
+      recordEvent(db,id,{type:'human',id:actorId},'ai_task_assigned',task.status,task.status,{
+        aiEmployeeId,aiEmployeeName:employee.displayName,autonomyLevel:employee.autonomyLevel,moduleKey:employee.moduleKey,reason,
+      })
     }
     if(requiresHumanApproval&&nextStatus!=='awaiting_approval'){
       db.prepare("UPDATE tasks SET status='awaiting_approval',updated_at=? WHERE id=?").run(now,id)
