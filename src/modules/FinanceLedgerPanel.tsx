@@ -7,7 +7,7 @@ type TrialBalance={asOf:string;balanced:boolean;accounts:{code:string;name:strin
 type Statement={currency:string;totalIncome:number;totalExpenses:number;netProfit:number}
 type CashFlow={currency:string;operating:number;investing:number;financing:number;unclassified:number;netCashChange:number;classificationComplete:boolean}
 type BankLine={id:string;accountCode:string;accountName:string;externalReference:string;transactionDate:string;description:string;currency:string;amount:number;status:string;matchedJournalEntryId:string|null}
-type Journal={id:string;entryNumber:number;description:string;currency:string;total:number;lines:{accountCode:string;side:string;amount:number}[]}
+type Journal={id:string;entryNumber:number;description:string;currency:string;total:number;reversedByJournalEntryId?:string|null;reversalOfJournalEntryId?:string|null;lines:{accountCode:string;side:string;amount:number}[]}
 type CsvLine={externalReference:string;transactionDate:string;description:string;amount:number;currency:string}
 
 async function request<T>(url:string,options?:RequestInit):Promise<T>{
@@ -63,6 +63,8 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
   const [selectedAccount,setSelectedAccount]=useState('')
   const [csvLines,setCsvLines]=useState<CsvLine[]>([])
   const [matchChoices,setMatchChoices]=useState<Record<string,string>>({})
+  const [reverseTarget,setReverseTarget]=useState('')
+  const [reverseReason,setReverseReason]=useState('')
   const [loading,setLoading]=useState(true)
   const [saving,setSaving]=useState(false)
   const [error,setError]=useState('')
@@ -122,6 +124,17 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
     finally{setSaving(false)}
   }
 
+  async function reverseJournal(entryId:string){
+    if(!reverseReason.trim()||saving)return
+    setSaving(true);setError('');setNotice('')
+    try{
+      await request('/api/finance/journals/'+encodeURIComponent(entryId)+'/reverse',{method:'POST',body:JSON.stringify({reason:reverseReason.trim()})})
+      setNotice('Correcting reversal journal posted. The original entry remains unchanged.')
+      setReverseTarget('');setReverseReason('');await load()
+    }catch(e){setError(e instanceof Error?e.message:'Journal reversal failed.')}
+    finally{setSaving(false)}
+  }
+
   function eligibleJournals(line:BankLine){
     const amountMinor=Math.round(line.amount*100)
     return journals.filter(entry=>entry.currency===line.currency&&entry.lines.reduce((sum,item)=>sum+(item.accountCode===line.accountCode?(item.side==='debit'?1:-1)*Math.round(item.amount*100):0),0)===amountMinor)
@@ -138,6 +151,17 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
         <article><h3>Cash flow · YTD</h3>{cashFlow.length?cashFlow.map(item=><div key={item.currency}><strong>{item.currency}</strong><p>Operating {money(item.operating,item.currency)}</p><p>Investing {money(item.investing,item.currency)}</p><p>Financing {money(item.financing,item.currency)}</p><b>Net cash change {money(item.netCashChange,item.currency)}</b>{!item.classificationComplete&&<small className="hq-finance-warning">Some movements are unclassified.</small>}</div>):<small>No posted cash movement in this period.</small>}</article>
       </div>
       <details className="hq-finance-accounts"><summary>View account-level trial balance</summary><div className="hq-finance-table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Currency</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{trial?.accounts.map(account=><tr key={account.code}><td>{account.code} · {account.name}</td><td>{account.accountType}</td><td>{account.currency}</td><td>{money(account.debit,account.currency)}</td><td>{money(account.credit,account.currency)}</td></tr>)}</tbody></table></div></details>
+      <details className="hq-finance-accounts"><summary>Posted journal entries ({journals.length})</summary><div className="hq-finance-journal-list">
+        {journals.map(entry=><article key={entry.id}><div><strong>#{entry.entryNumber} · {entry.description}</strong><small>{entry.currency} {entry.total.toFixed(2)} · {entry.sourceType||'manual'}</small>
+          {entry.reversedByJournalEntryId&&<small>Reversed by journal {entry.reversedByJournalEntryId}</small>}
+          {entry.reversalOfJournalEntryId&&<small>Correcting reversal of journal {entry.reversalOfJournalEntryId}</small>}
+        </div>
+        {canManage&&!entry.reversedByJournalEntryId&&!entry.reversalOfJournalEntryId&&(reverseTarget===entry.id?
+          <div className="hq-finance-reverse-form"><input value={reverseReason} onChange={event=>setReverseReason(event.target.value)} maxLength={1000} placeholder="Reason for reversal (required)"/><button type="button" disabled={saving||!reverseReason.trim()} onClick={()=>void reverseJournal(entry.id)}>Post correcting entry</button><button type="button" className="hq-secondary" onClick={()=>{setReverseTarget('');setReverseReason('')}}>Cancel</button></div>:
+          <button type="button" className="hq-secondary" onClick={()=>{setReverseTarget(entry.id);setReverseReason('')}}>Reverse entry</button>)}
+      </article>)}
+      {journals.length===0&&<p className="hq-empty">No posted journal entries yet.</p>}
+      </div></details>
       <section className="hq-bank-reconciliation"><div className="hq-finance-ledger-heading"><div><h2>Bank statement reconciliation</h2><p>Import a CSV, then match each transaction to an exact posted cash movement in the ledger.</p></div></div>
         {canManage?<form className="hq-bank-import" onSubmit={importCsv}><label>Cash / bank account<select value={selectedAccount} onChange={e=>setSelectedAccount(e.target.value)} required><option value="">Select account</option>{cashAccounts.map(account=><option key={account.code} value={account.code}>{account.code} · {account.name} ({account.currency})</option>)}</select></label><label>Bank statement CSV<input type="file" accept=".csv,text/csv" onChange={event=>void selectCsv(event)} /></label><small>Required CSV columns: externalReference, transactionDate, amount. Optional: description, currency. Positive amounts are deposits; negative amounts are withdrawals.</small>{csvLines.length>0&&<><p>{csvLines.length} transaction(s) ready to import.</p><button type="submit" disabled={saving}>{saving?'Importing…':'Import statement transactions'}</button></>}</form>:<p className="hq-empty">You have read-only finance access. A finance manager must import and reconcile statements.</p>}
         <div className="hq-bank-lines"><div className="hq-bank-lines-heading"><strong>Imported transactions</strong><span>{lines.filter(line=>line.status==='unmatched').length} unmatched · {lines.filter(line=>line.status==='reconciled').length} reconciled</span></div>
