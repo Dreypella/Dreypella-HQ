@@ -167,7 +167,7 @@ Do not connect production traffic to Supabase or stop using SQLite until the Pos
 
 ## Realtime voice configuration
 
-Realtime Voice Studio requires a server-side `OPENAI_API_KEY`. Set `DREYPELLA_REALTIME_MODEL` (default `gpt-realtime-2.1`) and `DREYPELLA_REALTIME_VOICE` (default `marin`) only if you need to override the defaults. The authenticated API creates a 10-minute ephemeral Realtime client secret; the project API key is never sent to the browser. The browser connects using WebRTC and microphone permission, and the current integration has no external tools or company-record write access. It displays transcripts in the current page but does not persist audio or transcripts in Dreypella HQ. Realtime usage may incur provider charges. Use HTTPS in production, review the provider project's data controls, and require the user's explicit microphone consent.
+Realtime Voice Studio requires a server-side `OPENAI_API_KEY`. Set `DREYPELLA_REALTIME_MODEL` (default `gpt-realtime-2.1-mini`) and `DREYPELLA_REALTIME_VOICE` (default `marin`) only if you need to override the defaults. The authenticated API creates a 10-minute ephemeral Realtime client secret; the project API key is never sent to the browser. The browser connects using WebRTC and microphone permission, and the current integration has no external tools or company-record write access. It displays transcripts in the current page but does not persist audio or transcripts in Dreypella HQ. Realtime usage may incur provider charges. Use HTTPS in production, review the provider project's data controls, and require the user's explicit microphone consent.
 
 ## Local database
 
