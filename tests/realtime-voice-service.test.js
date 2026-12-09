@@ -1,45 +1,50 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { createRealtimeVoiceToken } from '../server/services/realtime-voice-service.js'
+import { createLiveVoiceSession } from '../server/services/realtime-voice-service.js'
 
-test('Realtime voice service mints a short-lived client secret without exposing the project API key',async()=>{
-  const previousKey=process.env.OPENAI_API_KEY,previousModel=process.env.DREYPELLA_REALTIME_MODEL,previousVoice=process.env.DREYPELLA_REALTIME_VOICE
+const offer='v=0\\r\\no=- 123 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\nt=0 0\\r\\n'
+
+test('GPT-Live service creates a server-side WebRTC session without exposing the project API key',async()=>{
+  const previousKey=process.env.OPENAI_API_KEY,previousModel=process.env.DREYPELLA_LIVE_MODEL,previousVoice=process.env.DREYPELLA_LIVE_VOICE
   process.env.OPENAI_API_KEY='test-project-key-not-real'
-  process.env.DREYPELLA_REALTIME_MODEL='gpt-realtime-2.1-mini'
-  process.env.DREYPELLA_REALTIME_VOICE='marin'
+  process.env.DREYPELLA_LIVE_MODEL='gpt-live-1.1'
+  process.env.DREYPELLA_LIVE_VOICE='marin'
   try{
     let requestUrl='',requestOptions
-    const result=await createRealtimeVoiceToken({user:{id:'user-voice-test'}},async(url,options)=>{
+    const result=await createLiveVoiceSession({user:{id:'user-voice-test'}},offer,async(url,options)=>{
       requestUrl=url;requestOptions=options
-      return {ok:true,status:200,json:async()=>({value:'ek_ephemeral_test',expires_at:1900000000,session:{id:'sess_voice_test'}})}
+      return {ok:true,status:201,json:async()=>({session:{id:'live_session_test'},transport:{type:'webrtc',sdp:'v=0\\r\\ns=answer\\r\\n'}})}
     })
-    assert.equal(requestUrl,'https://api.openai.com/v1/realtime/client_secrets')
+    assert.equal(requestUrl,'https://api.openai.com/v1/live/sessions')
     assert.equal(requestOptions.headers.Authorization,'Bearer test-project-key-not-real')
     assert.equal(requestOptions.headers['OpenAI-Safety-Identifier'],createHash('sha256').update('dreypella-hq-user:user-voice-test').digest('hex'))
     const payload=JSON.parse(requestOptions.body)
-    assert.equal(payload.expires_after.seconds,600)
-    assert.equal(payload.session.type,'realtime')
-    assert.equal(payload.session.model,'gpt-realtime-2.1-mini')
+    assert.equal(payload.session.model,'gpt-live-1.1')
     assert.equal(payload.session.audio.output.voice,'marin')
-    assert.equal(payload.session.audio.input.turn_detection.type,'server_vad')
-    assert.equal(result.value,'ek_ephemeral_test')
-    assert.equal(result.sessionId,'sess_voice_test')
+    assert.equal(payload.session.delegation.type,'client')
+    assert.equal(payload.session.store,false)
+    assert.equal(payload.transport.type,'webrtc')
+    assert.equal(payload.transport.sdp,offer)
+    assert.equal(result.sessionId,'live_session_test')
+    assert.equal(result.sdp,'v=0\\r\\ns=answer\\r\\n')
     assert.equal(JSON.stringify(result).includes('test-project-key-not-real'),false)
   }finally{
     if(previousKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previousKey
-    if(previousModel===undefined)delete process.env.DREYPELLA_REALTIME_MODEL;else process.env.DREYPELLA_REALTIME_MODEL=previousModel
-    if(previousVoice===undefined)delete process.env.DREYPELLA_REALTIME_VOICE;else process.env.DREYPELLA_REALTIME_VOICE=previousVoice
+    if(previousModel===undefined)delete process.env.DREYPELLA_LIVE_MODEL;else process.env.DREYPELLA_LIVE_MODEL=previousModel
+    if(previousVoice===undefined)delete process.env.DREYPELLA_LIVE_VOICE;else process.env.DREYPELLA_LIVE_VOICE=previousVoice
   }
 })
 
-test('Realtime voice service fails closed when credentials are missing or provider rejects the session',async()=>{
+test('GPT-Live service fails closed for missing credentials, malformed SDP and provider errors',async()=>{
   const previousKey=process.env.OPENAI_API_KEY
   try{
     delete process.env.OPENAI_API_KEY
-    await assert.rejects(()=>createRealtimeVoiceToken({user:{id:'user-voice-test'}},async()=>{throw new Error('must not be called')}),error=>error.status===503)
+    await assert.rejects(()=>createLiveVoiceSession({user:{id:'user-voice-test'}},offer,async()=>{throw new Error('must not be called')}),error=>error.status===503)
     process.env.OPENAI_API_KEY='test-project-key-not-real'
-    await assert.rejects(()=>createRealtimeVoiceToken({user:{id:'user-voice-test'}},async()=>({ok:false,status:429,json:async()=>({error:'rate limit'})})),error=>error.status===502)
+    await assert.rejects(()=>createLiveVoiceSession({user:{id:'user-voice-test'}},'not-an-sdp',async()=>{throw new Error('must not be called')}),/valid WebRTC SDP/)
+    await assert.rejects(()=>createLiveVoiceSession({user:{id:'user-voice-test'}},offer,async()=>({ok:false,status:429,json:async()=>({error:'rate limit'})})),error=>error.status===502)
+    await assert.rejects(()=>createLiveVoiceSession({user:{id:'user-voice-test'}},offer,async()=>({ok:true,status:201,json:async()=>({session:{id:'live_missing_sdp'},transport:{type:'webrtc',sdp:''}})})),error=>error.status===502)
   }finally{
     if(previousKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previousKey
   }
