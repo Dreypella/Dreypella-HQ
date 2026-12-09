@@ -190,9 +190,13 @@ export function createFinanceJournalEntry(input,identity) {
 
 export function getFinanceAccountBalances() {
   return getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
-    COALESCE(MAX(activity.netMinorUnits),0) AS netMinorUnits
-    FROM finance_accounts a LEFT JOIN finance_journal_lines l ON l.account_code=a.code
-    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.code`).all().map(row=>({...row,netBalance:Number((row.netMinorUnits/100).toFixed(2))}))
+    COALESCE(activity.netMinorUnits,0) AS netMinorUnits
+    FROM finance_accounts a LEFT JOIN (
+      SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
+      FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
+      GROUP BY l.account_code
+    ) activity ON activity.account_code=a.code
+    WHERE a.is_active=1 ORDER BY a.code`).all().map(row=>({...row,netBalance:Number((row.netMinorUnits/100).toFixed(2))}))
 }
 
 
