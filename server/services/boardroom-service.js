@@ -149,8 +149,10 @@ export function getBoardroomMeeting(meetingId){
       votes:db.prepare(`SELECT v.voter_user_id AS voterUserId,u.display_name AS voterName,v.vote_choice AS voteChoice,v.cast_at AS castAt
         FROM boardroom_votes v JOIN users u ON u.id=v.voter_user_id WHERE v.resolution_id=? ORDER BY v.cast_at`).all(resolution.id),
     }))
-  const events=db.prepare(`SELECT id,actor_id AS actorId,event_type AS eventType,details_json AS detailsJson,occurred_at AS occurredAt
-    FROM boardroom_events WHERE meeting_id=? ORDER BY occurred_at,id`).all(id).map(event=>({...event,details:JSON.parse(event.detailsJson)}))
+  const events=db.prepare(`SELECT e.id,e.actor_id AS actorId,u.display_name AS actorName,
+    e.event_type AS eventType,e.details_json AS detailsJson,e.occurred_at AS occurredAt
+    FROM boardroom_events e JOIN users u ON u.id=e.actor_id
+    WHERE e.meeting_id=? ORDER BY e.occurred_at,e.id`).all(id).map(event=>({...event,details:JSON.parse(event.detailsJson)}))
   return {...mapMeeting(db,row),attendees,agendaItems,resolutions,events}
 }
 
@@ -262,6 +264,8 @@ export function listBoardroomEvents(meetingId){
   const id=requiredText(meetingId,'Meeting ID',120)
   const meeting=getDatabase().prepare('SELECT id FROM boardroom_meetings WHERE id=?').get(id)
   if(!meeting)throw new TypeError('Boardroom meeting not found.')
-  return getDatabase().prepare(`SELECT id,actor_id AS actorId,event_type AS eventType,details_json AS detailsJson,occurred_at AS occurredAt
-    FROM boardroom_events WHERE meeting_id=? ORDER BY occurred_at,id`).all(id).map(event=>({...event,details:JSON.parse(event.detailsJson)}))
+  return getDatabase().prepare(`SELECT e.id,e.actor_id AS actorId,u.display_name AS actorName,
+    e.event_type AS eventType,e.details_json AS detailsJson,e.occurred_at AS occurredAt
+    FROM boardroom_events e JOIN users u ON u.id=e.actor_id
+    WHERE e.meeting_id=? ORDER BY e.occurred_at,e.id`).all(id).map(event=>({...event,details:JSON.parse(event.detailsJson)}))
 }
