@@ -451,7 +451,7 @@ export async function handleApiRequest(req, res, url) {
   }
   if(url.pathname==='/api/finance/accounts/cash-flow-classification') {
     if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
-    return handleProtectedWrite(req,res,'workspace.finance.manage',(body)=>({account:updateFinanceCashFlowClassification(body.accountCode,body.category)}))
+    return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({account:updateFinanceCashFlowClassification(body.accountCode,body.category,identity)}))
   }
   if(url.pathname==='/api/finance/journals') {
     if(req.method==='GET')return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({entries:listFinanceJournalEntries(Number(url.searchParams.get('limit')??100))}))
