@@ -6,8 +6,11 @@ This directory contains PostgreSQL-only schema migrations for Dreypella HQ. They
 
 - `migrations/0001_core_tasks.sql` establishes core task operations and append-only task-event protection.
 - `migrations/0002_identity_organization.sql` adds users, roles, permissions, sessions, security events, AI employee identities and credentials, departments, workforce positions, department memberships, task assignments, organisational units, posts, appointments and immutable governance history.
-- Approvals, AI policies and assistant conversations, individual staff grants, workspace records, trading, finance, Boardroom and AI task-run schemas still need PostgreSQL migrations. Do not treat this migration chain as a complete HQ database.
-- The application still boots and operates through SQLite. No PostgreSQL runtime adapter switch has been made, and the new PostgreSQL migration has only been statically verified in CI; it has not yet been applied to a disposable PostgreSQL instance.
+- `migrations/0003_finance_accounting.sql` adds the double-entry ledger, CSV bank reconciliation records, immutable reversal links and monthly close records.
+- `migrations/0004_boardroom_governance.sql` adds meetings, human attendance, quorum, agenda, resolutions, human-only votes and closed-record immutability.
+- `migrations/0005_ai_governance_workspaces.sql` adds operating work items, approvals, notifications, AI policies and reviews, executive assistant conversations, individual staff permissions and AI task run records.
+- `migrations/0006_trading_safety.sql` adds encrypted broker-connection metadata, disabled-by-default risk policies, orders, snapshots, positions, execution attempts, fills, risk halts and Founder Authority trading controls. It does not enable broker transmission.
+- The application still boots and operates through SQLite. No PostgreSQL runtime adapter switch has been made. CI applies all six migrations to an isolated PostgreSQL 16 service twice, verifies the migration ledger and tests idempotent re-application. This is schema verification only: it does not migrate production data, connect to Supabase, enable RLS policies or switch the application runtime.
 
 ## Commands
 
