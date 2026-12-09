@@ -206,14 +206,14 @@ function financeReportDates(fromDate,toDate) {
 
 export function getFinanceTrialBalance(filters={}) {
   const {toDate}=financeReportDates(undefined,filters.toDate)
-  const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
+  const rows=getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
     COALESCE(MAX(activity.netMinorUnits),0) AS netMinorUnits
     FROM finance_accounts a LEFT JOIN (
       SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
       FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
       WHERE substr(e.posted_at,1,10)<=? GROUP BY l.account_code
     ) activity ON activity.account_code=a.code
-    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code\`).all(fromDate,toDate)
+    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code`).all(fromDate,toDate)
   const accounts=rows.map(row=>{
     const debitNature=['asset','expense'].includes(row.accountType)
     const natural=row.netMinorUnits*(debitNature?1:-1)
@@ -231,13 +231,13 @@ export function getFinanceTrialBalance(filters={}) {
 
 export function getFinanceProfitAndLoss(filters={}) {
   const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
-  const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
+  const rows=getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
     COALESCE(MAX(activity.netMinorUnits),0) AS debitNetMinorUnits
     FROM finance_accounts a JOIN finance_journal_lines l ON l.account_code=a.code
     JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
       AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
     WHERE a.is_active=1 AND a.account_type IN ('income','expense')
-    GROUP BY a.code ORDER BY a.currency,a.account_type,a.code\`).all(fromDate,toDate)
+    GROUP BY a.code ORDER BY a.currency,a.account_type,a.code`).all(fromDate,toDate)
   const currencies=[...new Set(rows.map(row=>row.currency))]
   const statements=currencies.map(currency=>{
     const selected=rows.filter(row=>row.currency===currency)
@@ -252,19 +252,19 @@ export function getFinanceProfitAndLoss(filters={}) {
 
 export function getFinanceBalanceSheet(filters={}) {
   const {toDate}=financeReportDates(undefined,filters.toDate)
-  const rows=getDatabase().prepare(\`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
+  const rows=getDatabase().prepare(`SELECT a.code,a.name,a.account_type AS accountType,a.currency,
     COALESCE(SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END),0) AS debitNetMinorUnits
     FROM finance_accounts a LEFT JOIN (
       SELECT l.account_code,SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS netMinorUnits
       FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted'
       WHERE substr(e.posted_at,1,10)<=? GROUP BY l.account_code
     ) activity ON activity.account_code=a.code
-    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code\`).all(toDate)
-  const incomeExpense=getDatabase().prepare(\`SELECT a.currency,
+    WHERE a.is_active=1 GROUP BY a.code ORDER BY a.currency,a.code`).all(toDate)
+  const incomeExpense=getDatabase().prepare(`SELECT a.currency,
     COALESCE(SUM(CASE WHEN a.account_type='income' AND l.side='credit' THEN l.amount_minor_units WHEN a.account_type='income' AND l.side='debit' THEN -l.amount_minor_units WHEN a.account_type='expense' AND l.side='debit' THEN -l.amount_minor_units WHEN a.account_type='expense' AND l.side='credit' THEN l.amount_minor_units ELSE 0 END),0) AS earningsMinorUnits
     FROM finance_accounts a JOIN finance_journal_lines l ON l.account_code=a.code
     JOIN finance_journal_entries e ON e.id=l.journal_entry_id AND e.status='posted' AND substr(e.posted_at,1,10)<=?
-    WHERE a.account_type IN ('income','expense') GROUP BY a.currency\`).all(toDate)
+    WHERE a.account_type IN ('income','expense') GROUP BY a.currency`).all(toDate)
   const currencies=[...new Set(rows.map(row=>row.currency))]
   const statements=currencies.map(currency=>{
     const selected=rows.filter(row=>row.currency===currency)
@@ -284,16 +284,16 @@ export function getFinanceBalanceSheet(filters={}) {
 export function getFinanceCashFlow(filters={}) {
   const {fromDate,toDate}=financeReportDates(filters.fromDate,filters.toDate)
   const db=getDatabase()
-  const cash=db.prepare(\`SELECT e.id,e.currency,e.posted_at AS postedAt,
+  const cash=db.prepare(`SELECT e.id,e.currency,e.posted_at AS postedAt,
     SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS cashDelta
     FROM finance_journal_entries e JOIN finance_journal_lines l ON l.journal_entry_id=e.id
     JOIN finance_accounts a ON a.code=l.account_code AND a.is_cash_account=1
     WHERE e.status='posted' AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
-    GROUP BY e.id,e.currency,e.posted_at\`).all(fromDate,toDate)
-  const offsets=db.prepare(\`SELECT l.journal_entry_id AS journalEntryId,a.cash_flow_category AS category,
+    GROUP BY e.id,e.currency,e.posted_at`).all(fromDate,toDate)
+  const offsets=db.prepare(`SELECT l.journal_entry_id AS journalEntryId,a.cash_flow_category AS category,
     SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS offsetDelta
     FROM finance_journal_lines l JOIN finance_accounts a ON a.code=l.account_code
-    WHERE a.is_cash_account=0 GROUP BY l.journal_entry_id,a.cash_flow_category\`).all()
+    WHERE a.is_cash_account=0 GROUP BY l.journal_entry_id,a.cash_flow_category`).all()
   const byEntry=new Map()
   for(const row of offsets){const list=byEntry.get(row.journalEntryId)||[];list.push(row);byEntry.set(row.journalEntryId,list)}
   const currencies=[...new Set(cash.map(row=>row.currency))]
