@@ -24,6 +24,8 @@ test('GPT-Live service creates a server-side WebRTC session without exposing the
     assert.equal(payload.session.audio.output.voice,'marin')
     assert.equal(payload.session.delegation.type,'client')
     assert.equal(payload.session.store,false)
+    assert.deepEqual(payload.session.client.data_channel.allowed_client_events,['session.close'])
+    assert.deepEqual(payload.session.client.data_channel.allowed_server_events.map(event=>event.type),['session.started','session.closed','session.input_transcript.delta','session.output_transcript.delta','session.usage.updated','error'])
     assert.equal(payload.transport.type,'webrtc')
     assert.equal(payload.transport.sdp,offer)
     assert.equal(result.sessionId,'live_session_test')
