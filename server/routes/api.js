@@ -646,7 +646,7 @@ export async function handleApiRequest(req, res, url) {
 
   if(url.pathname==='/api/voice/live-session') {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
-    return handleProtectedWrite(req,res,'assistant.use',async(body,identity)=>({session:await createLiveVoiceSession(identity,body.sdp)}),201)
+    return handleProtectedWrite(req,res,'assistant.use',async(body,identity)=>({session:await createLiveVoiceSession(identity,body.sdp)}),201,128*1024)
   }
 
   if(url.pathname==='/api/assistant/status') {
