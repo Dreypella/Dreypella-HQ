@@ -39,10 +39,10 @@ test('PostgreSQL migration runner refuses a missing database URL before invoking
 test('PostgreSQL identity migration provides auth, organization and scoped task assignment foundations',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0002_identity_organization.sql'),'utf8')
   for(const table of ['users','roles','permissions','user_roles','role_permissions','sessions','security_events','ai_employees','departments','workforce_positions','user_department_memberships','task_assignments','organization_units','workforce_posts','workforce_appointments','workforce_events','hq_governance_events']){
-    assert.match(migration,new RegExp('CREATE TABLE IF NOT EXISTS '+table+'\\\\s*\\\\('),table+' table migration is missing')
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
   }
   assert.match(migration,/CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_task_assignment/)
-  assert.match(migration,/lower\\(email\\)/)
+  assert.ok(migration.includes('lower(email)'))
   assert.doesNotMatch(migration,/INSERT OR IGNORE/i)
-  assert.doesNotMatch(migration,/is_system_role[^\\n]*,1,/i)
+  assert.doesNotMatch(migration,/is_system_role[^\n]*,1,/i)
 })
