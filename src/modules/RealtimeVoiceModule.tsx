@@ -24,6 +24,8 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
   const [model,setModel]=useState('')
   const [sessionVoice,setSessionVoice]=useState('marin')
   const [voiceUsageSeconds,setVoiceUsageSeconds]=useState(0)
+  const [activeSeconds,setActiveSeconds]=useState(0)
+  const [standbySeconds,setStandbySeconds]=useState(0)
   const peerRef=useRef<RTCPeerConnection|null>(null)
   const channelRef=useRef<RTCDataChannel|null>(null)
   const microphoneRef=useRef<MediaStream|null>(null)
@@ -62,7 +64,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
 
   async function startSession(){
     if(connecting||!consented)return
-    setConnecting(true);setError('');setTranscript([]);setStatus('Preparing microphone…');setSessionId(null);setVoiceUsageSeconds(0)
+    setConnecting(true);setError('');setTranscript([]);setStatus('Preparing microphone…');setSessionId(null);setVoiceUsageSeconds(0);setActiveSeconds(0);setStandbySeconds(0)
     try{
       if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone access requires HTTPS or localhost and a supported browser.')
       const microphone=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
@@ -83,7 +85,9 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
       channel.addEventListener('message',message=>{
         let event:Record<string,unknown>
         try{event=JSON.parse(message.data) as Record<string,unknown>}catch{return}
-        if(event.type==='session.started')setStatus('Connected · listening')
+        if(event.type==='session.started')setStatus('Connected · waiting for speech')
+        if(event.type==='session.resumed')setStatus('Listening · active')
+        if(event.type==='session.paused')setStatus('Standby · waiting for speech')
         if(event.type==='session.input_transcript.delta'&&typeof event.delta==='string')
           appendTranscript('user',event.delta,typeof event.start_ms==='number'?event.start_ms:undefined,typeof event.end_ms==='number'?event.end_ms:undefined)
         if(event.type==='session.output_transcript.delta'&&typeof event.delta==='string')
@@ -93,8 +97,10 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
           if(typeof usage?.seconds==='number')setVoiceUsageSeconds(usage.seconds)
         }
         if(event.type==='session.closed'){
-          const usage=event.usage as {seconds?:number}|undefined
+          const usage=event.usage as {seconds?:number;active_seconds?:number;paused_seconds?:number}|undefined
           if(typeof usage?.seconds==='number')setVoiceUsageSeconds(usage.seconds)
+          if(typeof usage?.active_seconds==='number')setActiveSeconds(usage.active_seconds)
+          if(typeof usage?.paused_seconds==='number')setStandbySeconds(usage.paused_seconds)
           setStatus('Session closed')
           setTimeout(()=>{cleanup();if(activeRef.current)setStatus('Session closed')},0)
         }
@@ -129,10 +135,12 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
         const timeout=setTimeout(()=>{channel.removeEventListener('message',onMessage);resolve()},15000)
         const onMessage=(message:MessageEvent)=>{
           try{
-            const event=JSON.parse(message.data) as {type?:string;usage?:{seconds?:number}}
+            const event=JSON.parse(message.data) as {type?:string;usage?:{seconds?:number;active_seconds?:number;paused_seconds?:number}}
             if(event.type==='session.closed'){
               finalised=true
               if(typeof event.usage?.seconds==='number')setVoiceUsageSeconds(event.usage.seconds)
+              if(typeof event.usage?.active_seconds==='number')setActiveSeconds(event.usage.active_seconds)
+              if(typeof event.usage?.paused_seconds==='number')setStandbySeconds(event.usage.paused_seconds)
               clearTimeout(timeout);channel.removeEventListener('message',onMessage);resolve()
             }
           }catch{}
@@ -157,7 +165,7 @@ export default function RealtimeVoiceModule({user}:{user:AuthenticatedUser}){
     </div>
     {error&&<div className="voice-error" role="alert">{error}</div>}
     <div className="voice-controls"><button onClick={()=>void startSession()} disabled={!consented||connecting||status.startsWith('Connected')}>{connecting?'Connecting…':'Start live conversation'}</button><button className="voice-stop" onClick={()=>void stopSession()} disabled={!peerRef.current}>End conversation</button></div>
-    {sessionId&&<small className="voice-expiry">Session {sessionId} · {model} · {voiceUsageSeconds}s used · voice: {sessionVoice}</small>}
+    {sessionId&&<small className="voice-expiry">Session {sessionId} · {model} · {voiceUsageSeconds}s total · {activeSeconds}s active · {standbySeconds}s standby · voice: {sessionVoice}</small>}
     <audio ref={audioRef} autoPlay playsInline controls className="voice-audio"/>
     <section className="voice-transcript"><h2>Live transcript</h2>{transcript.length===0?<p>Conversation text will appear here while the session is active. Transcripts are held in this page only.</p>:transcript.map(line=><article key={line.id} className={'voice-line '+line.role}><strong>{line.role==='user'?'You':'Dreypella Assistant'}</strong><p>{line.text}</p></article>)}</section>
     <footer>Ending the session waits for the provider's final usage event when available, then stops microphone tracks and closes the peer connection.</footer>
