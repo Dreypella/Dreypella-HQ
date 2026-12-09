@@ -218,6 +218,7 @@ export function reverseFinanceJournalEntry(originalEntryId,reason,identity) {
     idempotencyKey:'finance-reversal-'+originalId,
     lines:originalLines.map(line=>({
       accountCode:line.accountCode,
+      currency:original.currency,
       side:line.side==='debit'?'credit':'debit',
       amount:line.amountMinorUnits/100,
       memo:line.memo,
