@@ -12,7 +12,7 @@ This directory contains PostgreSQL-only schema migrations for Dreypella HQ. They
 - `migrations/0006_trading_safety.sql` adds encrypted broker-connection metadata, disabled-by-default risk policies, orders, snapshots, positions, execution attempts, fills, risk halts and Founder Authority trading controls. It does not enable broker transmission.
 - `migrations/0007_ai_ceo_coordination.sql` adds auditable CEO coordination plans, specialist workstreams, task dependencies, immutable coordination events and human plan/final-output reviews, with Founder Authority approval reserved for high-risk plans and final reports.
 - `migrations/0008_trading_evidence_and_instruments.sql` adds daily P&L completeness, fee/swap evidence and instrument quantity/price constraints.
-- `migrations/0009_trading_margin_reconciliation.sql` stores independent broker margin/equity reconciliation status.
+- `migrations/0009_trading_margin_reconciliation.sql` stores independent broker margin/equity reconciliation status.\n- `migrations/0010_trading_position_baselines.sql` adds immutable Founder-approved position baselines for fill-to-broker position reconciliation.
 - The application still boots and operates through SQLite. No PostgreSQL runtime adapter switch has been made. CI applies all nine migrations to an isolated PostgreSQL 16 service twice, verifies the migration ledger and tests idempotent re-application. This is schema verification only: it does not migrate production data, connect to Supabase, enable RLS policies or switch the application runtime.
 
 ## PostgreSQL runtime data-access foundation
