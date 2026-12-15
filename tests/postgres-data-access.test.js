@@ -37,5 +37,5 @@ test('PostgreSQL data access layer supports parameterized queries and atomic tra
 
 test('PostgreSQL data access layer rejects insecure or non-PostgreSQL URLs before connecting', () => {
   assert.throws(() => createPostgresDatabase({ connectionString: 'https://example.test' }), /postgres/)
-  assert.throws(() => createPostgresDatabase({ connectionString: 'postgres://user:pass@localhost/db?sslmode=disable' }), /sslmode/)
+  assert.throws(() => createPostgresDatabase({ connectionString: 'postgres://user:pass@localhost/db' }), /sslmode/)
 })
