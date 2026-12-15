@@ -107,3 +107,41 @@ export async function submitIdempotently({ order, existingAttempt, adapter, pers
 export function isTerminalOrderState(status) {
   return TERMINAL.has(status)
 }
+
+function decimalPlaces(value) {
+  const text = String(Number(value)).toLowerCase()
+  if (text.includes('e-')) return Number(text.split('e-')[1]) + ((text.split('.')[1] || '').split('e')[0].length)
+  return (text.split('.')[1] || '').length
+}
+function isStepMultiple(value, step) {
+  const ratio = value / step
+  return Math.abs(ratio - Math.round(ratio)) <= 1e-8
+}
+export function validateInstrumentConstraints({ instrument, order }) {
+  if (!instrument || !order) throw new TypeError('Verified instrument metadata and order are required.')
+  if (instrument.tradingStatus !== 'open') throw new TypeError('Instrument is not currently open for trading.')
+  if (String(instrument.symbol).toUpperCase() !== String(order.symbol).toUpperCase()) throw new TypeError('Instrument metadata does not match the requested symbol.')
+  const numeric = ['minQuantity','maxQuantity','quantityStep','priceTick']
+  if (numeric.some(key => !Number.isFinite(instrument[key]) || instrument[key] <= 0) ||
+      !Number.isInteger(instrument.quantityPrecision) || instrument.quantityPrecision < 0 || instrument.quantityPrecision > 12 ||
+      !Number.isInteger(instrument.pricePrecision) || instrument.pricePrecision < 0 || instrument.pricePrecision > 12) {
+    throw new TypeError('Instrument precision and quantity constraints are invalid.')
+  }
+  const supported = Array.isArray(instrument.supportedOrderTypes) ? instrument.supportedOrderTypes : []
+  if (!supported.includes(order.orderType)) throw new TypeError('Order type is not supported for this instrument.')
+  const quantity = Number(order.quantity)
+  if (!Number.isFinite(quantity) || quantity < instrument.minQuantity || quantity > instrument.maxQuantity) {
+    throw new TypeError('Order quantity is outside the instrument minimum or maximum.')
+  }
+  if (decimalPlaces(quantity) > instrument.quantityPrecision || !isStepMultiple(quantity, instrument.quantityStep)) {
+    throw new TypeError('Order quantity violates instrument precision or quantity step.')
+  }
+  for (const field of ['limitPrice','stopLoss','takeProfit']) {
+    const value = order[field]
+    if (value === null || value === undefined) continue
+    if (!Number.isFinite(value) || value <= 0 || decimalPlaces(value) > instrument.pricePrecision || !isStepMultiple(value, instrument.priceTick)) {
+      throw new TypeError(field + ' violates instrument price precision or tick size.')
+    }
+  }
+  return true
+}
