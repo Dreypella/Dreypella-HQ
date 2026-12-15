@@ -124,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
                     "login": str(account.login), "server": account.server,
                     "currency": account.currency, "balance": account.balance,
                     "equity": account.equity, "margin": account.margin,
-                    "margin_free": account.margin_free, "profit": account.profit,
+                    "margin_free": account.margin_free, "profit": account.profit, "credit": account.credit,
                     "leverage": account.leverage, "trade_mode": account.trade_mode,
                     "company": account.company, "name": account.name,
                 })
