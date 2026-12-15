@@ -36,10 +36,12 @@ test('Exness daily P&L follows every history cursor and separates realized P&L, 
 test('Exness daily P&L remains incomplete for unclassified, duplicate, out-of-window or missing cursor evidence',async()=>{
   const now=new Date('2026-12-15T14:00:00.000Z')
   const unknown=await fetchExnessDailyPnl(async(_connection,_method,path)=>path.endsWith('/limits')?limits:({items:[
-    {event_time:'2026-12-15T12:00:00.000Z',deal:{deal_id:'x',type:'exness_dollar',profit:{amount:'5',currency:'USD'}}}
+    {event_time:'2026-12-15T12:00:00.000Z',deal:{deal_id:'x',type:'unsupported_provider_event',profit:{amount:'5',currency:'USD'}}}
   ],has_more:false}),connection,now,'USD')
   assert.equal(unknown.dailyPnlComplete,false)
-  assert.deepEqual(unknown.unclassifiedDealTypes,['exness_dollar'])
+  assert.deepEqual(unknown.unclassifiedDealTypes,['unsupported_provider_event'])
+  const exnessDollar=await fetchExnessDailyPnl(async(_connection,_method,path)=>path.endsWith('/limits')?limits:({items:[{event_time:'2026-12-15T12:00:00.000Z',deal:{deal_id:'exd',type:'exness_dollar',profit:{amount:'5',currency:'USD'}}}],has_more:false}),connection,now,'USD')
+  assert.equal(exnessDollar.dailyPnlComplete,true)
   const missingCursor=await fetchExnessDailyPnl(async(_connection,_method,path)=>path.endsWith('/limits')?limits:({items:[],has_more:true}),connection,now,'USD')
   assert.equal(missingCursor.dailyPnlComplete,false)
   const duplicate=await fetchExnessDailyPnl(async(_c,_m,path)=>path.endsWith('/limits')?limits:path.includes('cursor=')
