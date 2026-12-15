@@ -545,26 +545,39 @@ export async function refreshTradingInstrumentMetadata(connectionId, symbolInput
   if (!connection) throw new TypeError('A verified broker connection is required.')
   const symbol = String(symbolInput || '').trim().toUpperCase()
   if (!/^[A-Z0-9._/-]{2,30}$/.test(symbol)) throw new TypeError('A valid broker instrument symbol is required.')
-  if (connection.provider !== 'oanda') throw Object.assign(new Error('This broker does not currently expose complete quantity-step and tick-size metadata through the supported adapter. Instrument remains execution-ineligible.'), { status:409 })
-  const response = await brokerRequest(connection,'GET','/v3/accounts/'+encodeURIComponent(connection.external_account_id)+'/instruments?instruments='+encodeURIComponent(symbol))
-  const instrument = response.instruments?.find(item => String(item.name).toUpperCase() === symbol)
-  if (!instrument) throw new TypeError('The broker did not return metadata for this instrument.')
-  const quantityPrecision = Number(instrument.tradeUnitsPrecision)
-  const pricePrecision = Number(instrument.displayPrecision)
-  const pipLocation = Number(instrument.pipLocation)
-  const minQuantity = Number(instrument.minimumTradeSize)
-  const maxQuantity = Number(instrument.maximumOrderUnits)
-  const quantityStep = 10 ** -quantityPrecision
-  const priceTick = 10 ** pipLocation
-  if (!Number.isInteger(quantityPrecision) || quantityPrecision < 0 || quantityPrecision > 12 ||
-      !Number.isInteger(pricePrecision) || pricePrecision < 0 || pricePrecision > 12 ||
-      !Number.isFinite(pipLocation) || !Number.isFinite(minQuantity) || minQuantity <= 0 ||
-      !Number.isFinite(maxQuantity) || maxQuantity < minQuantity || !Number.isFinite(priceTick) || priceTick <= 0) {
-    throw new TypeError('The broker instrument metadata is incomplete; no executable metadata was stored.')
+  let instrument,quantityPrecision,pricePrecision,minQuantity,maxQuantity,quantityStep,priceTick,market,tradingStatus,supportedOrderTypes
+  if(connection.provider==='oanda'){
+    const response=await brokerRequest(connection,'GET','/v3/accounts/'+encodeURIComponent(connection.external_account_id)+'/instruments?instruments='+encodeURIComponent(symbol))
+    instrument=response.instruments?.find(item=>String(item.name).toUpperCase()===symbol)
+    if(!instrument)throw new TypeError('The broker did not return metadata for this instrument.')
+    quantityPrecision=Number(instrument.tradeUnitsPrecision);pricePrecision=Number(instrument.displayPrecision)
+    const pipLocation=Number(instrument.pipLocation);minQuantity=Number(instrument.minimumTradeSize);maxQuantity=Number(instrument.maximumOrderUnits)
+    quantityStep=10**-quantityPrecision;priceTick=10**pipLocation
+    market=instrument.type==='METAL'?'metals':instrument.type==='CURRENCY'?'forex':null
+    tradingStatus=instrument.tradeable===true?'open':instrument.tradeable===false?'closed':'unknown'
+    supportedOrderTypes=['market','limit']
+  }else if(connection.provider==='exness'){
+    const conditions=await brokerRequest(connection,'GET','/v1/configuration/accounts/'+encodeURIComponent(connection.external_account_id)+'/instruments/'+encodeURIComponent(symbol)+'/conditions')
+    const step=String(conditions.volume_step??'')
+    const precision=(value)=>{const text=String(value);if(/[eE]-/.test(text))return Number(text.split(/[eE]-/)[1])||0;return (text.split('.')[1]||'').length}
+    quantityPrecision=precision(step);pricePrecision=Number(conditions.point_digits)
+    minQuantity=Number(conditions.volume_min);maxQuantity=Number(conditions.volume_max);quantityStep=Number(step);priceTick=10**-pricePrecision
+    market=/^(XAU|XAG|XPT|XPD)/.test(symbol)?'metals':/^(BTC|ETH|LTC|XRP|BCH|ADA|SOL|DOGE)/.test(symbol)?'crypto':/^[A-Z]{6}$/.test(symbol)?'forex':null
+    tradingStatus=conditions.trade_mode==='enabled'?'open':conditions.trade_mode==='trading_disabled'?'closed':'unknown'
+    supportedOrderTypes=Array.isArray(conditions.order_types)?conditions.order_types.map(value=>String(value).toLowerCase()).filter(value=>['market','limit'].includes(value)):['market','limit']
+  }else if(connection.provider==='headway'||connection.provider==='assex_markets'){
+    instrument=await brokerRequest(connection,'GET','/v1/instruments/'+encodeURIComponent(symbol))
+    quantityPrecision=Number(String(instrument.volume_step).split('.')[1]?.length||0);pricePrecision=Number(instrument.digits)
+    minQuantity=Number(instrument.volume_min);maxQuantity=Number(instrument.volume_max);quantityStep=Number(instrument.volume_step);priceTick=Number(instrument.point)
+    market=String(instrument.market||'')
+    const mode=Number(instrument.trade_mode);tradingStatus=[1,2,4].includes(mode)?'open':mode===0||mode===3?'closed':'unknown'
+    const orderMode=Number(instrument.order_mode||0);supportedOrderTypes=[]
+    if(orderMode&1)supportedOrderTypes.push('market')
+    if(orderMode&2)supportedOrderTypes.push('limit')
+  }else throw Object.assign(new Error('This broker does not expose verified instrument metadata through an enabled adapter.'),{status:409})
+  if(!['stocks','metals','forex','crypto'].includes(market)||!Number.isInteger(quantityPrecision)||quantityPrecision<0||quantityPrecision>12||!Number.isInteger(pricePrecision)||pricePrecision<0||pricePrecision>12||!Number.isFinite(minQuantity)||minQuantity<=0||!Number.isFinite(maxQuantity)||maxQuantity<minQuantity||!Number.isFinite(quantityStep)||quantityStep<=0||!Number.isFinite(priceTick)||priceTick<=0||!supportedOrderTypes.length){
+    throw new TypeError('The broker instrument metadata is incomplete or unsupported; no executable metadata was stored.')
   }
-  const market = instrument.type === 'METAL' ? 'metals' : instrument.type === 'CURRENCY' ? 'forex' : null
-  if (!market) throw new TypeError('This OANDA instrument type is not supported by the trading risk engine.')
-  const tradingStatus = instrument.tradeable === true ? 'open' : instrument.tradeable === false ? 'closed' : 'unknown'
   const now = new Date().toISOString(), id = randomUUID()
   db.prepare(`INSERT INTO trading_instruments(
     id,broker_connection_id,market,symbol,min_quantity,max_quantity,quantity_step,price_tick,
@@ -577,7 +590,7 @@ export async function refreshTradingInstrumentMetadata(connectionId, symbolInput
     supported_order_types_json=excluded.supported_order_types_json,trading_status=excluded.trading_status,
     metadata_source=excluded.metadata_source,broker_updated_at=excluded.broker_updated_at,updated_at=excluded.updated_at`)
     .run(id,connection.id,market,symbol,minQuantity,maxQuantity,quantityStep,priceTick,quantityPrecision,pricePrecision,
-      JSON.stringify(['market','limit']),tradingStatus,now,now)
+      JSON.stringify(supportedOrderTypes),tradingStatus,now,now)
   recordEvent(db,connection.id,null,identity.user.id,'broker_instrument_metadata_refreshed',{
     symbol,market,minQuantity,maxQuantity,quantityStep,priceTick,quantityPrecision,pricePrecision,tradingStatus,
   })
@@ -589,7 +602,7 @@ export async function sweepTradingAccountSnapshots() {
   if (snapshotSweepRunning) return { skipped:true, reason:'A broker snapshot sweep is already running.' }
   snapshotSweepRunning = true
   const db = getDatabase(), now = Date.now()
-  const connections = db.prepare("SELECT id FROM trading_broker_connections WHERE status='verified' AND provider IN ('alpaca','oanda') ORDER BY created_at").all()
+  const connections = db.prepare("SELECT id FROM trading_broker_connections WHERE status='verified' AND provider IN ('alpaca','oanda','exness','headway','assex_markets') ORDER BY created_at").all()
   const results = { scanned:connections.length, refreshed:0, skipped:0, failed:[] }
   try {
     for (const connection of connections) {
