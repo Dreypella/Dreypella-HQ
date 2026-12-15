@@ -85,14 +85,14 @@ function persistPositionSnapshot(db, connectionId, positions, now) {
     }
   }
 }
-export async function refreshTradingAccountSnapshot(connectionId, identity) {
+export async function refreshTradingAccountSnapshot(connectionId, identity, request = brokerRequest) {
   const actorId = identity ? requirePermission(identity, 'trading.reconcile') : null
   const db = getDatabase(), connection = db.prepare("SELECT * FROM trading_broker_connections WHERE id=? AND status='verified'").get(String(connectionId))
   if (!connection) throw new TypeError('A verified broker connection is required.')
   let account, positions, currency
   if (connection.provider === 'alpaca') {
-    account = await brokerRequest(connection, 'GET', '/v2/account')
-    const rows = await brokerRequest(connection, 'GET', '/v2/positions')
+    account = await request(connection, 'GET', '/v2/account')
+    const rows = await request(connection, 'GET', '/v2/positions')
     currency = String(account.currency || connection.account_currency).toUpperCase()
     positions = alpacaPositions(rows, currency)
     const equity = finite(account.equity, 'account equity')
@@ -106,8 +106,8 @@ export async function refreshTradingAccountSnapshot(connectionId, identity) {
       pnlSource: 'equity_vs_prior_close_estimate',
     }
   } else if (connection.provider === 'oanda') {
-    const summary = await brokerRequest(connection, 'GET', '/v3/accounts/' + encodeURIComponent(connection.external_account_id) + '/summary')
-    const open = await brokerRequest(connection, 'GET', '/v3/accounts/' + encodeURIComponent(connection.external_account_id) + '/openPositions')
+    const summary = await request(connection, 'GET', '/v3/accounts/' + encodeURIComponent(connection.external_account_id) + '/summary')
+    const open = await request(connection, 'GET', '/v3/accounts/' + encodeURIComponent(connection.external_account_id) + '/openPositions')
     currency = String(summary.account.currency || connection.account_currency).toUpperCase()
     positions = oandaPositions(open.positions, currency)
     account = {
