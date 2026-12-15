@@ -497,7 +497,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             if (item.name === 'My Account') return true
             if (item.name === 'Staff Dashboard') return true
             const access:Record<string,string[]> = {
-              'AI Workforce':['ai_employees.manage','ai.policies.read','ai.policies.manage'],
+              'AI Workforce':['ai_employees.manage','ai.policies.read','ai.policies.manage','ai.coordination.read','ai.coordination.plan'],
               'Technology Team':['workspace.projects.read','workspace.projects.create','workspace.projects.manage'],
               'Boardroom':['workspace.executive-office.read','workspace.executive-office.create','workspace.executive-office.manage'],
               'AI Voice Studio':['workspace.executive-office.read','workspace.executive-office.create','workspace.executive-office.manage'],
