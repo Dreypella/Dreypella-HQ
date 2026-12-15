@@ -176,7 +176,7 @@ export function reconcilePositionsFromBaseline(db, connectionId, snapshotId) {
   for (const row of baselineRows) add(expected,row.symbol,(row.side==='short'?-1:1)*row.quantity)
   const fills = db.prepare(`SELECT f.quantity,o.symbol,o.side FROM trading_fills f
     JOIN trading_orders o ON o.id=f.order_id
-    undefined`).all(connectionId,baseline.baseline_snapshot_at)
+    WHERE f.broker_connection_id=? AND f.filled_at>? ORDER BY f.filled_at,f.id`).all(connectionId,baseline.baseline_snapshot_at)
   for (const fill of fills) add(expected,fill.symbol,(fill.side==='sell'?-1:1)*fill.quantity)
   const brokerPositions = db.prepare("SELECT symbol,side,quantity FROM trading_positions WHERE broker_connection_id=? AND status='open'").all(connectionId)
   const sides = new Map()
