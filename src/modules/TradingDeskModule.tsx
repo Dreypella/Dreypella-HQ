@@ -66,7 +66,7 @@ type Event = {
   order_id: string | null
 }
 type Data = { connections: Connection[]; policies: Policy[]; orders: Order[]; events: Event[] }
-type RiskEvidence = { account: { equity:number; balance?:number; marginAvailable:number; realisedDayPnl:number; unrealisedDayPnl:number; feesDay:number; swapsDay:number; dailyPnlComplete:boolean; reconciliationStatus:string; brokerTimestamp:string } | null; positions:unknown[]; activeHalt: { reason:string; reason_code:string } | null }
+type RiskEvidence = { account: { equity:number; balance?:number; marginAvailable:number; realisedDayPnl:number; unrealisedDayPnl:number; feesDay:number; swapsDay:number; dailyPnlComplete:boolean; pnlSource?:string; reconciliationStatus:string; brokerTimestamp:string } | null; positions:unknown[]; activeHalt: { reason:string; reason_code:string } | null }
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -381,7 +381,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                 {canReconcile && item.status==='verified' && item.provider==='oanda' && <button className="td-secondary" disabled={busy==='instrument:'+item.id} onClick={()=>refreshInstrument(item.id)}>Refresh instrument rules</button>}
                 {canPolicy && item.status==='verified' && <button className="td-danger" disabled={busy==='halt:'+item.id} onClick={()=>emergencyStop(item.id)}>Emergency stop</button>}
                 {isFounderAuthority && riskEvidence[item.id]?.activeHalt && <button className="td-secondary" disabled={busy==='clear-halt:'+item.id} onClick={()=>clearEmergencyStop(item.id)}>Clear stop (Founder)</button>}
-                {riskEvidence[item.id] && <small className="td-wide">Equity: {riskEvidence[item.id].account?.equity ?? 'Unavailable'} · Margin available: {riskEvidence[item.id].account?.marginAvailable ?? 'Unavailable'} · Daily P&amp;L complete: {riskEvidence[item.id].account?.dailyPnlComplete?'Yes':'No'} · Reconciliation: {riskEvidence[item.id].account?.reconciliationStatus||'Missing'} · Open positions: {riskEvidence[item.id].positions.length} · Emergency stop: {riskEvidence[item.id].activeHalt?'ACTIVE':'Clear'}</small>}
+                {riskEvidence[item.id] && <small className="td-wide">Equity: {riskEvidence[item.id].account?.equity ?? 'Unavailable'} · Margin available: {riskEvidence[item.id].account?.marginAvailable ?? 'Unavailable'} · P&amp;L estimate: {(riskEvidence[item.id].account?.realisedDayPnl??0)+(riskEvidence[item.id].account?.unrealisedDayPnl??0)-(riskEvidence[item.id].account?.feesDay??0)-(riskEvidence[item.id].account?.swapsDay??0)} · P&amp;L source: {riskEvidence[item.id].account?.pnlSource||'Unknown'} · Complete: {riskEvidence[item.id].account?.dailyPnlComplete?'Yes':'No'} · Reconciliation: {riskEvidence[item.id].account?.reconciliationStatus||'Missing'} · Open positions: {riskEvidence[item.id].positions.length} · Emergency stop: {riskEvidence[item.id].activeHalt?'ACTIVE':'Clear'}</small>}
                 {!riskEvidence[item.id] && canRead && <button className="td-secondary" onClick={()=>refreshEvidence(item.id)}>View risk evidence</button>}
               </article>
             ))}
