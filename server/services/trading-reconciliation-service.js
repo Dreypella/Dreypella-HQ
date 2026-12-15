@@ -121,6 +121,72 @@ function persistPositionSnapshot(db, connectionId, positions, now) {
     }
   }
 }
+export async function fetchExnessDailyPnl(request, accountId, now = new Date(), expectedCurrency) {
+  const end=new Date(now)
+  if(!Number.isFinite(end.getTime())) throw new TypeError('A valid Exness reconciliation timestamp is required.')
+  const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),end.getUTCDate()))
+  const base='/v1/history/accounts/'+encodeURIComponent(String(accountId))+'/deals'
+  const seen=new Set()
+  let cursor=null,pages=0,complete=true
+  let realisedDayPnl=0,feesDay=0,swapsDay=0
+  const unclassified=[]
+  do {
+    pages+=1
+    if(pages>1000){complete=false;break}
+    const query=cursor
+      ? '?cursor='+encodeURIComponent(cursor)+'&limit=200'
+      : '?from='+encodeURIComponent(start.toISOString())+'&to='+encodeURIComponent(end.toISOString())+'&limit=200'
+    const page=await request({provider:'exness',external_account_id:String(accountId)},'GET',base+query)
+    if(!Array.isArray(page.items)){complete=false;break}
+    for(const item of page.items){
+      const deal=item?.deal
+      const eventTime=Date.parse(item?.event_time||'')
+      const id=String(deal?.deal_id||'')
+      if(!deal||!id||!Number.isFinite(eventTime)||eventTime<start.getTime()||eventTime>=end.getTime()||seen.has(id)){
+        complete=false
+        continue
+      }
+      seen.add(id)
+      const type=String(deal.type||'')
+      const amount=deal.profit?.amount===undefined?null:Number(deal.profit.amount)
+      const currency=String(deal.profit?.currency||expectedCurrency||'').toUpperCase()
+      if(amount!==null&&!Number.isFinite(amount)){complete=false;continue}
+      if(amount!==null&&expectedCurrency&&currency!==String(expectedCurrency).toUpperCase())complete=false
+      if(deal.commission!==undefined){
+        const commission=Number(deal.commission)
+        if(!Number.isFinite(commission))complete=false
+        else feesDay+=Math.abs(commission)
+      }
+      if(type==='close'){
+        if(amount===null)complete=false
+        else realisedDayPnl+=amount
+      }else if(type==='swap_fee'){
+        if(amount===null)complete=false
+        else swapsDay+=Math.abs(amount)
+      }else if(type==='admin_fee'){
+        if(amount===null)complete=false
+        else feesDay+=Math.abs(amount)
+      }else if(type==='dividend'||type==='null_compensation'){
+        if(amount===null)complete=false
+        else realisedDayPnl+=amount
+      }else if(type==='open'||type==='balance'){
+        // Opening deals and balance operations are not realized trading P&L.
+      }else{
+        complete=false
+        unclassified.push(type||'unknown')
+      }
+    }
+    const hasMore=page.has_more===true
+    cursor=page.next_cursor?String(page.next_cursor):null
+    if(hasMore&&!cursor){complete=false;break}
+    if(!hasMore)break
+  }while(cursor)
+  return {realisedDayPnl,feesDay,swapsDay,dailyPnlComplete:complete,
+    pnlSource:'exness_deal_history_utc_day',dealCount:seen.size,pages,
+    periodStart:start.toISOString(),periodEnd:end.toISOString(),
+    unclassifiedDealTypes:[...new Set(unclassified)]}
+}
+
 export async function refreshTradingAccountSnapshot(connectionId, identity, request = brokerRequest) {
   const actorId = identity ? requirePermission(identity, 'trading.reconcile') : null
   const db = getDatabase(), connection = db.prepare("SELECT * FROM trading_broker_connections WHERE id=? AND status='verified'").get(String(connectionId))
@@ -165,9 +231,11 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
     const balance=finite(state.balance,'account balance')
     const equity=finite(state.equity,'account equity')
     const marginUsed=finite(state.used_margin??0,'used margin')
+    const daily=await fetchExnessDailyPnl(request,connection.external_account_id,new Date(),currency)
     account={balance,equity,marginUsed,marginAvailable:Math.max(0,equity-marginUsed),
-      realisedDayPnl:0,unrealisedPnl:equity-balance,feesDay:0,swapsDay:0,dailyPnlComplete:false,
-      pnlSource:'exness_snapshot_without_daily_deal_reconciliation'}
+      realisedDayPnl:daily.realisedDayPnl,unrealisedPnl:equity-balance,feesDay:daily.feesDay,swapsDay:daily.swapsDay,
+      dailyPnlComplete:daily.dailyPnlComplete,pnlSource:daily.pnlSource}
+    if(!daily.dailyPnlComplete) recordEvent(db,connection.id,null,actorId,'exness_daily_pnl_incomplete',daily)
   } else {
     throw new TypeError('This broker does not have a supported account snapshot adapter.')
   }
