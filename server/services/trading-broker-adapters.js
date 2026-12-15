@@ -30,6 +30,7 @@ export function createTradingBrokerAdapter(connection, request = brokerRequest) 
     return {
       getAccount:() => request(connection,'GET','/v1/configuration/accounts/'+accountId+'/account'),
       getSnapshot:() => request(connection,'GET','/v1/trading/accounts/'+accountId+'/snapshot'),
+      getLimits:() => request(connection,'GET','/v1/configuration/accounts/'+accountId+'/limits'),
       getInstruments:(tradableOnly=false) => request(connection,'GET','/v1/configuration/accounts/'+accountId+'/instruments'+(tradableOnly?'?tradable_only=true':'')),
       getInstrumentConditions:(symbol) => {
         if(!/^[A-Za-z0-9._-]{1,64}$/.test(String(symbol||''))) throw new TypeError('Invalid Exness instrument name.')
