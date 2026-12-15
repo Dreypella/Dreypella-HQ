@@ -106,12 +106,12 @@ export async function fetchMetaTraderDailyPnl(request, connection, now = new Dat
     const type=String(deal.type||'unknown'),entry=String(deal.entry||'unknown')
     const profit=Number(deal.profit??0),commission=Number(deal.commission??0),swap=Number(deal.swap??0),fee=Number(deal.fee??0)
     if(![profit,commission,swap,fee].every(Number.isFinite)){complete=false;continue}
-    feesDay+=Math.abs(commission)+Math.abs(fee);swapsDay+=Math.abs(swap)
+    feesDay+=Math.abs(Math.min(0,commission))+Math.abs(Math.min(0,fee));realisedDayPnl+=Math.max(0,commission)+Math.max(0,fee);if(swap<0)swapsDay+=Math.abs(swap);else realisedDayPnl+=swap
     if(type==='buy'||type==='sell'){
       if(['out','inout','out_by'].includes(entry))realisedDayPnl+=profit
       else if(entry!=='in')complete=false
     }else if(['dividend','dividend_franked','interest','correction'].includes(type))realisedDayPnl+=profit
-    else if(['charge','commission','commission_daily','commission_monthly','commission_agent_daily','commission_agent_monthly','tax'].includes(type))feesDay+=Math.abs(profit)
+    else if(['charge','commission','commission_daily','commission_monthly','commission_agent_daily','commission_agent_monthly','tax'].includes(type))if(profit<0)feesDay+=Math.abs(profit);else realisedDayPnl+=profit
     else if(!['balance','credit','bonus','buy_canceled','sell_canceled'].includes(type))complete=false
   }
   return {realisedDayPnl,feesDay,swapsDay,dailyPnlComplete:complete,pnlSource:'metatrader_history_deals_utc_day',dealCount:seen.size,periodStart:start.toISOString(),periodEnd:end.toISOString()}
@@ -200,17 +200,17 @@ export async function fetchExnessDailyPnl(request, connection, now = new Date(),
       if(deal.commission!==undefined){
         const commission=Number(deal.commission)
         if(!Number.isFinite(commission))complete=false
-        else feesDay+=Math.abs(commission)
+        else if(commission<0)feesDay+=Math.abs(commission);else realisedDayPnl+=commission
       }
       if(type==='close'){
         if(amount===null)complete=false
         else realisedDayPnl+=amount
       }else if(type==='swap_fee'){
         if(amount===null)complete=false
-        else swapsDay+=Math.abs(amount)
+        else if(amount<0)swapsDay+=Math.abs(amount);else realisedDayPnl+=amount
       }else if(type==='admin_fee'){
         if(amount===null)complete=false
-        else feesDay+=Math.abs(amount)
+        else if(amount<0)feesDay+=Math.abs(amount);else realisedDayPnl+=amount
       }else if(type==='dividend'||type==='null_compensation'){
         if(amount===null)complete=false
         else realisedDayPnl+=amount
