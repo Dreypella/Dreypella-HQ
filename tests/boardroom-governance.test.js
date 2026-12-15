@@ -181,7 +181,7 @@ test('inactive human accounts cannot cast board votes after being invited',async
     const resolution=boardroom.createBoardroomResolution(meeting.id,{
       title:'Governance controls',motion:'Approve the updated governance controls.',
     },users[0].identity)
-    db.prepare("UPDATE users SET status='suspended' WHERE id=?").run(users[0].id)
+    db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(users[0].id)
     assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'for',users[0].identity),error=>error.status===403)
     assert.equal(boardroom.getBoardroomMeeting(meeting.id).resolutions[0].totalVotes,0)
   }finally{await ctx.close()}
