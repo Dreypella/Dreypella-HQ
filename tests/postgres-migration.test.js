@@ -108,6 +108,11 @@ test('PostgreSQL trading margin reconciliation migration records matched, pendin
 
 test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
 
+test('PostgreSQL Founder Authority trigger functions use valid dollar quoting',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0007_ai_ceo_coordination.sql'),'utf8')
+  assert.match(migration,/CREATE OR REPLACE FUNCTION dreypella_guard_founder_role_permissions\\(\\)[\\s\\S]*LANGUAGE plpgsql AS \\$\\$[\\s\\S]*\\$\\$;/)
+})
+
 test('PostgreSQL position baseline migration protects Founder-approved snapshots from mutation',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0010_trading_position_baselines.sql'),'utf8')
   assert.match(migration,/CREATE TABLE IF NOT EXISTS trading_position_baseline_sets/)
