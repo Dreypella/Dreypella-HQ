@@ -19,11 +19,14 @@ export function evaluateTradingRisk({
     if (!Number.isFinite(timestamp) || now - timestamp > MAX_SNAPSHOT_AGE_MS ||
         timestamp > now + FUTURE_CLOCK_TOLERANCE_MS) reasons.push('ACCOUNT_SNAPSHOT_STALE');
     if (!Number.isFinite(account.equity) || account.equity <= 0) reasons.push('INVALID_ACCOUNT_EQUITY');
+    if (account.dailyPnlComplete !== true) reasons.push('DAILY_PNL_INCOMPLETE');
     if (!Number.isFinite(account.realisedDayPnl) ||
-        !Number.isFinite(account.unrealisedDayPnl ?? 0)) {
+        !Number.isFinite(account.unrealisedDayPnl ?? 0) ||
+        !Number.isFinite(account.feesDay ?? 0) ||
+        !Number.isFinite(account.swapsDay ?? 0)) {
       reasons.push('INVALID_DAILY_PNL');
     } else if (Number.isFinite(policy?.maxDailyLoss) && policy.maxDailyLoss > 0 &&
-        account.realisedDayPnl + (account.unrealisedDayPnl ?? 0) <= -Math.abs(policy.maxDailyLoss)) {
+        account.realisedDayPnl + (account.unrealisedDayPnl ?? 0) - Math.abs(account.feesDay ?? 0) - Math.abs(account.swapsDay ?? 0) <= -Math.abs(policy.maxDailyLoss)) {
       reasons.push('DAILY_LOSS_LIMIT_REACHED');
     } else if (!Number.isFinite(policy?.maxDailyLoss) || policy.maxDailyLoss <= 0) {
       reasons.push('DAILY_LOSS_LIMIT_NOT_CONFIGURED');
