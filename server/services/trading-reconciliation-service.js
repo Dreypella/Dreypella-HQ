@@ -56,6 +56,27 @@ function oandaPositions(rows, currency) {
   }
   return result
 }
+export function exnessPositions(rows, currency) {
+  if (!Array.isArray(rows)) throw new TypeError('Exness returned an invalid open-positions snapshot.')
+  return rows.filter(row => row.state === undefined || row.state === 'open').map(row => {
+    const symbol=String(row.instrument||'').toUpperCase()
+    const direction=String(row.direction||'').toLowerCase()
+    const quantity=finite(row.volume,'position volume')
+    const average=finite(row.open_price,'position open price')
+    if(!symbol||!['buy','sell'].includes(direction)||quantity<=0||average<=0) {
+      throw new TypeError('Exness position is missing a valid instrument, direction, volume or open price.')
+    }
+    let market
+    if(/^XAU|^XAG|^XPT|^XPD/.test(symbol)) market='metals'
+    else if(/^(BTC|ETH|LTC|XRP|BCH|ADA|SOL|DOGE)/.test(symbol)) market='crypto'
+    else if(/^[A-Z]{6}$/.test(symbol)) market='forex'
+    else throw new TypeError('Exness position instrument category is not verified; refresh instrument metadata before reconciliation.')
+    const mark=finite(row.current_price??row.mark_price??row.open_price,'position mark price')
+    return {externalPositionId:String(row.position_id||''),symbol,market,side:direction==='sell'?'short':'long',
+      quantity,averageEntryPrice:average,markPrice:mark,
+      unrealisedPnl:Number(row.unrealised_profit??row.unrealized_profit??0),currency}
+  })
+}
 function reconcileMarginEvidence(provider, account, positions) {
   const tolerance = Math.max(0.01, Math.abs(account.equity) * 0.0001)
   if (provider === 'alpaca') {
@@ -134,6 +155,19 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
       feesDay: 0, swapsDay: 0, dailyPnlComplete: false,
       pnlSource: 'account_summary_without_daily_transaction_reconciliation',
     }
+  } else if (connection.provider === 'exness') {
+    const accountInfo = await request(connection,'GET','/v1/configuration/accounts/'+encodeURIComponent(connection.external_account_id)+'/account')
+    const snapshot = await request(connection,'GET','/v1/trading/accounts/'+encodeURIComponent(connection.external_account_id)+'/snapshot')
+    const state=snapshot.account_state
+    if(!state||!Array.isArray(snapshot.positions)) throw new TypeError('Exness returned an incomplete trading-state snapshot.')
+    currency=String(accountInfo.currency||connection.account_currency).toUpperCase()
+    positions=exnessPositions(snapshot.positions,currency)
+    const balance=finite(state.balance,'account balance')
+    const equity=finite(state.equity,'account equity')
+    const marginUsed=finite(state.used_margin??0,'used margin')
+    account={balance,equity,marginUsed,marginAvailable:Math.max(0,equity-marginUsed),
+      realisedDayPnl:0,unrealisedPnl:equity-balance,feesDay:0,swapsDay:0,dailyPnlComplete:false,
+      pnlSource:'exness_snapshot_without_daily_deal_reconciliation'}
   } else {
     throw new TypeError('This broker does not have a supported account snapshot adapter.')
   }
