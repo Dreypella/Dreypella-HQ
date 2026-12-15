@@ -83,7 +83,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 INSERT INTO permissions(id,description) VALUES
 ('ai.coordination.read','Read AI CEO coordination plans, dependencies and audit history.'),
