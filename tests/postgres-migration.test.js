@@ -140,6 +140,6 @@ test('PostgreSQL multi-broker migration registers native API and MT4/MT5 bridge 
   for(const provider of ['alpaca','oanda','exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom']){
     assert.ok(migration.includes("('"+provider+"'"),'Missing provider seed: '+provider)
   }
-  assert.match(migration,/automation_allowed=EXCLUDED\\.automation_allowed/)
+  assert.match(migration,/automation_allowed=EXCLUDED\.automation_allowed/)
   assert.ok(migration.includes("integration_status IN ('available','bridge_required','manual_only','planned')"))
 })
