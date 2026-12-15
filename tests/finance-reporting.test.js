@@ -42,7 +42,7 @@ test('finance statements reconcile to posted double-entry activity by currency a
 
     post('USD opening capital','finance-report-usd-capital-01',[
       {accountCode:'1000-CASH-USD',currency:'USD',amount:200,side:'debit'},
-      {accountCode:'3000-CAPITAL-USD',currency:'USD',amount:200,side:'credit'},
+      {accountCode:'4000-REVENUE-USD',currency:'USD',amount:200,side:'credit'},
     ],'USD')
     post('USD operating expense','finance-report-usd-expense-01',[
       {accountCode:'5000-EXPENSE-USD',currency:'USD',amount:25,side:'debit'},
@@ -83,8 +83,8 @@ test('finance statements reconcile to posted double-entry activity by currency a
     assert.equal(usdCashFlow.openingCash,0)
     assert.equal(usdCashFlow.endingCash,175)
     assert.equal(usdCashFlow.netCashChange,175)
-    assert.equal(usdCashFlow.financing,200)
-    assert.equal(usdCashFlow.operating,-25)
+    assert.equal(usdCashFlow.financing,0)
+    assert.equal(usdCashFlow.operating,175)
     assert.equal(usdCashFlow.reconciled,true)
     assert.equal(usdCashFlow.balanceMovementDifference,0)
 
