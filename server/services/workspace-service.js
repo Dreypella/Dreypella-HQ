@@ -383,7 +383,7 @@ export function getFinanceCashFlow(filters={}) {
   for(const row of offsets){const list=byEntry.get(row.journalEntryId)||[];list.push(row);byEntry.set(row.journalEntryId,list)}
   const openingByCurrency=new Map(openingRows.map(row=>[row.currency,row.balanceMinorUnits||0]))
   const closingByCurrency=new Map(closingRows.map(row=>[row.currency,row.balanceMinorUnits||0]))
-  const currencies=[...new Set([...cash.map(row=>row.currency),...openingByCurrency.keys(),...closingByCurrency.keys()])]
+  const currencies=[...new Set([...cash.map(row=>row.currency),...openingByCurrency.keys(),...closingByCurrency.keys()])].sort()
   const statements=currencies.map(currency=>{
     const movements={operating:0,investing:0,financing:0,unclassified:0}
     let netCashChange=0
