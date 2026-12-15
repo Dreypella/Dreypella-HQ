@@ -6,6 +6,7 @@ import { HOST, PORT } from './config/server.js'
 import { closeDatabase, initializeDatabase } from './database/connection.js'
 import { applyRateLimit, cleanupExpiredClients } from './middleware/security.js'
 import { cleanupLoginAttempts, handleApiRequest } from './routes/api.js'
+import { sweepAiCoordinationEscalations } from './services/ai-coordination-service.js'
 
 const DIST_DIRECTORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
 const MIME_TYPES = {
@@ -78,6 +79,7 @@ async function serveFrontend(req,res,url) {
 }
 
 await initializeDatabase()
+try { sweepAiCoordinationEscalations() } catch (error) { console.error('AI coordination escalation sweep failed:', error) }
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -106,7 +108,7 @@ server.listen(PORT, HOST, () => {
   console.log('Serve a built frontend from dist/ and the authenticated API from /api/.')
 })
 
-const cleanup = setInterval(() => { cleanupExpiredClients(); cleanupLoginAttempts() }, 60_000)
+const cleanup = setInterval(() => { cleanupExpiredClients(); cleanupLoginAttempts(); try { sweepAiCoordinationEscalations() } catch (error) { console.error('AI coordination escalation sweep failed:', error) } }, 60_000)
 cleanup.unref()
 
 function shutdown() {
