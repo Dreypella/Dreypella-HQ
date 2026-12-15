@@ -34,9 +34,10 @@ export function evaluateTradingRisk({
     if (Number.isFinite(account.marginAvailable) && account.marginAvailable < 0) {
       reasons.push('INVALID_MARGIN_DATA');
     }
-    if (account.reconciliationStatus && account.reconciliationStatus !== 'matched') {
+    if (account.reconciliationStatus !== 'matched') {
       reasons.push('ACCOUNT_RECONCILIATION_MISMATCH');
     }
+    if (account.marginReconciliationStatus !== 'matched') reasons.push('MARGIN_RECONCILIATION_MISMATCH')
   }
 
   if (!Array.isArray(positions)) reasons.push('POSITIONS_UNAVAILABLE');
