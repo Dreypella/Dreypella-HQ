@@ -48,3 +48,16 @@ test('Exness signing rejects malformed paths, invalid idempotency keys and non-E
   const { privateKey: rsaPrivateKey } = generateKeyPairSync('rsa',{modulusLength:2048})
   assert.throws(()=>createExnessSignedHeaders({...base,privateKeyPem:rsaPrivateKey.export({type:'pkcs8',format:'pem'})}),/Ed25519/)
 })
+
+
+test('Exness signing accepts its generated 128-character hex Ed25519 private key format',()=>{
+  const seed=privateKey.export({type:'pkcs8',format:'der'}).subarray(-32)
+  const publicBytes=publicKey.export({type:'spki',format:'der'}).subarray(-32)
+  const generatedHex=Buffer.concat([seed,publicBytes]).toString('hex')
+  const headers=createExnessSignedHeaders({apiKey:'exness-public-key',privateKeyPem:generatedHex,method:'GET',path:'/v1/configuration/accounts/123/account',timestamp:1773656070123})
+  const payload=Buffer.from(headers['EXN-DATA'],'base64url')
+  assert.equal(cryptoVerify(null,payload,publicKey,Buffer.from(headers['EXN-SIGN'],'base64url')),true)
+  const tampered=Buffer.from(generatedHex,'hex')
+  tampered[63]^=1
+  assert.throws(()=>createExnessSignedHeaders({apiKey:'exness-public-key',privateKeyPem:tampered.toString('hex'),method:'GET',path:'/v1/configuration/accounts/123/account',timestamp:1773656070123}),/mismatched public-key suffix/)
+})
