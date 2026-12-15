@@ -89,6 +89,13 @@ export function createExnessClient(connection, credentials, fetchImpl = fetch) {
       if (!/^[A-Za-z0-9._-]{1,64}$/.test(symbol)) throw new TypeError('Invalid Exness instrument name.')
       return request('GET','/v1/configuration/accounts/'+accountId+'/instruments/'+encodeURIComponent(symbol)+'/conditions')
     },
+    getOperationStatus:(operationId) => {
+      const id=String(operationId||'')
+      if(!/^\\d{1,20}$/.test(id)) throw new TypeError('Invalid Exness operation ID.')
+      return request('GET','/v1/trading/accounts/'+accountId+'/operations/'+encodeURIComponent(id))
+    },
+    getOrdersHistory:(query='') => request('GET','/v1/history/accounts/'+accountId+'/orders'+query),
+    getDealsHistory:(query='') => request('GET','/v1/history/accounts/'+accountId+'/deals'+query),
     request,
   }
 }
