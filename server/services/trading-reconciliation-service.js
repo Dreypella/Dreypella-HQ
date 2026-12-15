@@ -121,11 +121,11 @@ function persistPositionSnapshot(db, connectionId, positions, now) {
     }
   }
 }
-export async function fetchExnessDailyPnl(request, accountId, now = new Date(), expectedCurrency) {
+export async function fetchExnessDailyPnl(request, connection, now = new Date(), expectedCurrency) {
   const end=new Date(now)
   if(!Number.isFinite(end.getTime())) throw new TypeError('A valid Exness reconciliation timestamp is required.')
   const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),end.getUTCDate()))
-  const base='/v1/history/accounts/'+encodeURIComponent(String(accountId))+'/deals'
+  const base='/v1/history/accounts/'+encodeURIComponent(String(connection.external_account_id))+'/deals'
   const seen=new Set()
   let cursor=null,pages=0,complete=true
   let realisedDayPnl=0,feesDay=0,swapsDay=0
@@ -136,7 +136,7 @@ export async function fetchExnessDailyPnl(request, accountId, now = new Date(), 
     const query=cursor
       ? '?cursor='+encodeURIComponent(cursor)+'&limit=200'
       : '?from='+encodeURIComponent(start.toISOString())+'&to='+encodeURIComponent(end.toISOString())+'&limit=200'
-    const page=await request({provider:'exness',external_account_id:String(accountId)},'GET',base+query)
+    const page=await request(connection,'GET',base+query)
     if(!Array.isArray(page.items)){complete=false;break}
     for(const item of page.items){
       const deal=item?.deal
@@ -231,7 +231,7 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
     const balance=finite(state.balance,'account balance')
     const equity=finite(state.equity,'account equity')
     const marginUsed=finite(state.used_margin??0,'used margin')
-    const daily=await fetchExnessDailyPnl(request,connection.external_account_id,new Date(),currency)
+    const daily=await fetchExnessDailyPnl(request,connection,new Date(),currency)
     account={balance,equity,marginUsed,marginAvailable:Math.max(0,equity-marginUsed),
       realisedDayPnl:daily.realisedDayPnl,unrealisedPnl:equity-balance,feesDay:daily.feesDay,swapsDay:daily.swapsDay,
       dailyPnlComplete:daily.dailyPnlComplete,pnlSource:daily.pnlSource}
