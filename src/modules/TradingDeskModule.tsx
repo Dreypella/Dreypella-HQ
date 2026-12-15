@@ -334,7 +334,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                   <p>{broker.notes}</p>
                   {broker.official_url && <a href={broker.official_url} target="_blank" rel="noreferrer">Official broker website</a>}
                   {canConnect && canConnectDirectly && (
-                    <button className="td-secondary" type="button" onClick={() => setConnection((previous) => ({ ...previous, provider: broker.provider_id }))}>Set up connection</button>
+                    <button className="td-secondary" type="button" onClick={() => setConnection((previous) => ({ ...previous, provider: broker.provider_id, environment: 'paper', accountType: broker.accountTypes?.[0] || 'standard' }))}>Set up connection</button>
                   )}
                   {!canConnectDirectly && <span className="td-hint">{broker.integration_status === 'bridge_required' ? 'Secure terminal bridge integration required' : 'Connector is not yet available'}</span>}
                   {broker.automationAllowed === false && <span className="td-hint">Automated execution is currently disabled pending due diligence.</span>}
@@ -348,7 +348,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
           {canConnect && (
             <form className="td-form" onSubmit={saveConnection}>
               <label>Broker
-                <select value={connection.provider} onChange={(event) => updateConnection('provider', event.target.value)}>
+                <select value={connection.provider} onChange={(event) => { const broker = brokers.find((item) => item.provider_id === event.target.value); setConnection((previous) => ({ ...previous, provider: event.target.value, environment: 'paper', accountType: broker?.accountTypes?.[0] || 'standard' })) }}>
                   {connectableProviders.map((broker) => <option key={broker.provider_id} value={broker.provider_id}>{broker.display_name}</option>)}
                 </select>
               </label>
