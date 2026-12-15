@@ -1,0 +1,48 @@
+name: PostgreSQL migration and parity safety
+on:
+  push:
+    branches:
+      - migration/supabase-hq-dedicated-target
+  pull_request:
+    branches:
+      - migration/supabase-hq-dedicated-target
+jobs:
+  postgres-safety:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dreypella_hq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dreypella_hq_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: 'true'
+      DREYPELLA_HQ_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dreypella_hq_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Apply all PostgreSQL migrations
+        run: node scripts/migrate-postgres.js
+      - name: Verify PostgreSQL adapter and migration contracts
+        run: node --test tests/postgres-data-access.test.js tests/postgres-migration.test.js
+      - name: Verify SQLite export round-trip through PostgreSQL JSONB staging
+        run: |
+          set -e
+          export_root="$(mktemp -d)"
+          trap 'rm -rf "$export_root"' EXIT
+          DREYPELLA_DATA_DIR="$export_root/data" DREYPELLA_EXPORT_DIR="$export_root/export" npm run export:postgres
+          export_file="$(find "$export_root/export" -name '*.json' -print -quit)"
+          test -n "$export_file"
+          node scripts/verify-postgres-export-parity.js "$export_file"
