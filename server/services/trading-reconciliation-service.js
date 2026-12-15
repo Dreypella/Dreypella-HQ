@@ -77,6 +77,46 @@ export function exnessPositions(rows, currency) {
       unrealisedPnl:Number(row.unrealised_profit??row.unrealized_profit??0),currency}
   })
 }
+export function metaTraderPositions(rows, currency) {
+  if(!Array.isArray(rows)) throw new TypeError('MetaTrader bridge returned an invalid positions response.')
+  return rows.map(row=>{
+    const market=String(row.market||''),symbol=String(row.symbol||'').toUpperCase(),side=String(row.side||'').toLowerCase()
+    const quantity=finite(row.volume,'position volume'),average=finite(row.price_open,'position open price'),mark=finite(row.price_current,'position current price')
+    const unrealisedPnl=Number(row.profit||0)
+    if(!['stocks','metals','forex','crypto'].includes(market)||!symbol||!['long','short'].includes(side)||quantity<=0||average<=0||mark<=0||!Number.isFinite(unrealisedPnl)) {
+      throw new TypeError('MetaTrader position contains incomplete instrument classification or invalid trade values.')
+    }
+    return {externalPositionId:String(row.ticket||''),symbol,market,side,quantity,averageEntryPrice:average,markPrice:mark,unrealisedPnl,currency}
+  })
+}
+
+export async function fetchMetaTraderDailyPnl(request, connection, now = new Date()) {
+  const end=new Date(now)
+  if(!Number.isFinite(end.getTime())) throw new TypeError('A valid MetaTrader reconciliation timestamp is required.')
+  const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),end.getUTCDate()))
+  const path='/v1/history/deals?from='+encodeURIComponent(start.toISOString())+'&to='+encodeURIComponent(end.toISOString())
+  const result=await request(connection,'GET',path),deals=result.deals
+  let complete=result.complete===true&&Array.isArray(deals)
+  let realisedDayPnl=0,feesDay=0,swapsDay=0
+  const seen=new Set()
+  for(const deal of Array.isArray(deals)?deals:[]){
+    const id=String(deal.ticket||''),time=Date.parse(deal.time||'')
+    if(!id||!Number.isFinite(time)||time<start.getTime()||time>=end.getTime()||seen.has(id)){complete=false;continue}
+    seen.add(id)
+    const type=String(deal.type||'unknown'),entry=String(deal.entry||'unknown')
+    const profit=Number(deal.profit??0),commission=Number(deal.commission??0),swap=Number(deal.swap??0),fee=Number(deal.fee??0)
+    if(![profit,commission,swap,fee].every(Number.isFinite)){complete=false;continue}
+    feesDay+=Math.abs(commission)+Math.abs(fee);swapsDay+=Math.abs(swap)
+    if(type==='buy'||type==='sell'){
+      if(['out','inout','out_by'].includes(entry))realisedDayPnl+=profit
+      else if(entry!=='in')complete=false
+    }else if(['dividend','dividend_franked','interest','correction'].includes(type))realisedDayPnl+=profit
+    else if(['charge','commission','commission_daily','commission_monthly','commission_agent_daily','commission_agent_monthly','tax'].includes(type))feesDay+=Math.abs(profit)
+    else if(!['balance','credit','bonus','buy_canceled','sell_canceled'].includes(type))complete=false
+  }
+  return {realisedDayPnl,feesDay,swapsDay,dailyPnlComplete:complete,pnlSource:'metatrader_history_deals_utc_day',dealCount:seen.size,periodStart:start.toISOString(),periodEnd:end.toISOString()}
+}
+
 function reconcileMarginEvidence(provider, account, positions) {
   const tolerance = Math.max(0.01, Math.abs(account.equity) * 0.0001)
   if (provider === 'alpaca') {
@@ -89,6 +129,11 @@ function reconcileMarginEvidence(provider, account, positions) {
     const equityDifference = Math.abs(account.equity - (account.balance + account.unrealisedPnl))
     const availableDifference = Math.abs(account.marginAvailable - (account.equity - account.marginUsed))
     return equityDifference <= tolerance && availableDifference <= tolerance ? 'matched' : 'mismatch'
+  }
+  if (provider === 'headway' || provider === 'assex_markets') {
+    const equityDifference=Math.abs(account.equity-(account.balance+account.unrealisedPnl+account.credit))
+    const availableDifference=Math.abs(account.marginAvailable-(account.equity-account.marginUsed))
+    return equityDifference<=tolerance&&availableDifference<=tolerance?'matched':'mismatch'
   }
   return 'pending'
 }
@@ -236,6 +281,17 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
       realisedDayPnl:daily.realisedDayPnl,unrealisedPnl:equity-balance,feesDay:daily.feesDay,swapsDay:daily.swapsDay,
       dailyPnlComplete:daily.dailyPnlComplete,pnlSource:daily.pnlSource}
     if(!daily.dailyPnlComplete) recordEvent(db,connection.id,null,actorId,'exness_daily_pnl_incomplete',daily)
+  } else if (connection.provider === 'headway' || connection.provider === 'assex_markets') {
+    const terminal=await request(connection,'GET','/v1/account')
+    const open=await request(connection,'GET','/v1/positions')
+    currency=String(terminal.currency||connection.account_currency).toUpperCase()
+    positions=metaTraderPositions(open.positions,currency)
+    const balance=finite(terminal.balance,'account balance'),equity=finite(terminal.equity,'account equity'),marginUsed=finite(terminal.margin,'used margin')
+    const marginAvailable=Number(terminal.margin_free),unrealisedPnl=Number(terminal.profit),credit=Number(terminal.credit||0)
+    if(!Number.isFinite(marginAvailable)||!Number.isFinite(unrealisedPnl)||!Number.isFinite(credit)) throw new TypeError('MetaTrader account returned invalid margin or floating P&L evidence.')
+    const daily=await fetchMetaTraderDailyPnl(request,connection,new Date())
+    account={balance,equity,marginUsed,marginAvailable,unrealisedPnl,credit,realisedDayPnl:daily.realisedDayPnl,feesDay:daily.feesDay,swapsDay:daily.swapsDay,dailyPnlComplete:daily.dailyPnlComplete,pnlSource:daily.pnlSource}
+    if(!daily.dailyPnlComplete) recordEvent(db,connection.id,null,actorId,'metatrader_daily_pnl_incomplete',daily)
   } else {
     throw new TypeError('This broker does not have a supported account snapshot adapter.')
   }
