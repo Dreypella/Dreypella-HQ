@@ -285,8 +285,8 @@ export async function runAssignedAiTaskDraft(taskId,identity,provider=callOpenAi
       const activeAssignment=db.prepare(`SELECT a.assignee_id AS assigneeId,e.status AS employeeStatus,p.status AS policyStatus
         FROM task_assignments a
         JOIN ai_employees e ON e.id=a.assignee_id
-        JOIN ai_agent_policies p ON p.id=e.active_policy_id
-        WHERE a.task_id=? AND a.assignee_type='ai_employee' AND a.revoked_at IS NULL`).get(id)
+        JOIN ai_agent_policies p ON p.employee_id=e.id AND p.id=?
+        WHERE a.task_id=? AND a.assignee_type='ai_employee' AND a.revoked_at IS NULL`).get(run.policyId,id)
       if(!activeAssignment||activeAssignment.assigneeId!==employee.id||activeAssignment.employeeStatus!=='active'||activeAssignment.policyStatus!=='active'){
         throw new Error('The AI assignment, employee activation or approved policy changed while the draft was running. The result was rejected for human review.')
       }
