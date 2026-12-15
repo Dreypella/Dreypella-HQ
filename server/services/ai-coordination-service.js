@@ -274,7 +274,7 @@ export async function synthesizeAiCoordinationPlan(planId, identity, synthesizer
 
 export function sweepAiCoordinationEscalations() {
   const db = getDatabase()
-  const plans = db.prepare("SELECT * FROM ai_coordination_plans WHERE status IN ('approved','running','blocked') ORDER BY updated_at LIMIT 500").all()
+  const plans = db.prepare("SELECT * FROM ai_coordination_plans WHERE status IN ('awaiting_approval','approved','running','blocked') ORDER BY updated_at LIMIT 500").all()
   for (const plan of plans) monitorPlan(db, plan)
   return { scanned:plans.length }
 }
