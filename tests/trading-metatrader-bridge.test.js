@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, createHmac } from 'node:crypto'
-import { createMetaTraderBridgeClient } from '../server/services/trading-metatrader-bridge.js'
+import { createMetaTraderBridgeClient, hasMetaTraderBridgeConfiguration } from '../server/services/trading-metatrader-bridge.js'
 import { fetchMetaTraderDailyPnl, metaTraderPositions } from '../server/services/trading-reconciliation-service.js'
 
 const connection={id:'headway-demo',provider:'headway',environment:'paper',external_account_id:'12345678'}
@@ -72,4 +72,29 @@ test('MetaTrader positions require broker instrument classification and valid pr
   assert.equal(rows[0].market,'forex')
   assert.equal(rows[0].markPrice,1.09)
   assert.throws(()=>metaTraderPositions([{ticket:'11',symbol:'US30',market:'unknown',side:'long',volume:1,price_open:100,price_current:101,profit:1}],'USD'),/classification/)
+})
+
+
+test('MetaTrader bridge registry isolates broker server and account endpoints',async()=>{
+  const oldRegistry=process.env.DREYPELLA_MT5_BRIDGE_REGISTRY_JSON
+  const oldUrl=process.env.DREYPELLA_MT5_BRIDGE_URL,oldSecret=process.env.DREYPELLA_MT5_BRIDGE_SECRET
+  delete process.env.DREYPELLA_MT5_BRIDGE_URL
+  delete process.env.DREYPELLA_MT5_BRIDGE_SECRET
+  process.env.DREYPELLA_MT5_BRIDGE_REGISTRY_JSON=JSON.stringify({
+    'headway|Headway-Demo|12345678':{url:'http://127.0.0.1:8790',secret:'headway-demo-secret-with-at-least-32-characters'},
+    'assex_markets|Assex-Demo|98765432':{url:'https://assex-bridge.example',secret:'assex-demo-secret-with-at-least-32-characters'},
+  })
+  try{
+    assert.equal(hasMetaTraderBridgeConfiguration('headway','Headway-Demo','12345678'),true)
+    assert.equal(hasMetaTraderBridgeConfiguration('headway','Headway-Real','12345678'),false)
+    const client=createMetaTraderBridgeClient(connection,credentials,async(url)=>{
+      assert.equal(url,'http://127.0.0.1:8790/v1/account')
+      return new Response(JSON.stringify({login:'12345678'}),{status:200})
+    })
+    assert.equal((await client.getAccount()).login,'12345678')
+  }finally{
+    if(oldRegistry===undefined)delete process.env.DREYPELLA_MT5_BRIDGE_REGISTRY_JSON;else process.env.DREYPELLA_MT5_BRIDGE_REGISTRY_JSON=oldRegistry
+    if(oldUrl===undefined)delete process.env.DREYPELLA_MT5_BRIDGE_URL;else process.env.DREYPELLA_MT5_BRIDGE_URL=oldUrl
+    if(oldSecret===undefined)delete process.env.DREYPELLA_MT5_BRIDGE_SECRET;else process.env.DREYPELLA_MT5_BRIDGE_SECRET=oldSecret
+  }
 })
