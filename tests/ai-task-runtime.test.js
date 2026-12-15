@@ -84,6 +84,21 @@ test('AI employee draft runs require assignment and human approval, then return 
     assert.equal(tasks.listAiTaskRuns(timeoutTask.id,identity)[0].status,'failed')
     assert.match(tasks.listAiTaskRuns(timeoutTask.id,identity)[0].errorText,/timed out/i)
     assert.ok(tasks.getTask(timeoutTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
+
+    const reassignedTask=tasks.createTask({title:'Reject stale AI output after reassignment',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
+    tasks.assignTaskToAiEmployee(reassignedTask.id,{aiEmployeeId:employee.id,reason:'Verify output is bound to the active assignment'},identity)
+    await assert.rejects(
+      ()=>tasks.runAssignedAiTaskDraft(reassignedTask.id,identity,async()=>{
+        db.prepare('UPDATE task_assignments SET revoked_at=? WHERE task_id=? AND revoked_at IS NULL')
+          .run(new Date().toISOString(),reassignedTask.id)
+        return {outputText:'This output must not be accepted after assignment revocation.',model:'test-model'}
+      }),
+      error=>error.status===502&&/assignment.*changed/i.test(error.message),
+    )
+    assert.equal(tasks.getTask(reassignedTask.id,identity).status,'failed')
+    assert.equal(tasks.listAiTaskRuns(reassignedTask.id,identity)[0].status,'failed')
+    assert.match(tasks.listAiTaskRuns(reassignedTask.id,identity)[0].errorText,/assignment.*changed/i)
+    assert.ok(tasks.getTask(reassignedTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
   }finally{
     try{const database=await import('../server/database/connection.js');database.closeDatabase()}catch{}
     if(previousDataDir===undefined)delete process.env.DREYPELLA_DATA_DIR
