@@ -39,14 +39,14 @@ test('AI CEO creates, delegates, dependency-gates, consolidates and audits a mul
       return employee
     }
     const operations = createSpecialist('AI-COORD-OPS', 'Operations Specialist', 'Operations', 'Operations Analyst', 'operations', 'DREYPELLA_TEST_COORD_OPS')
-    const research = createSpecialist('AI-COORD-RESEARCH', 'Research Specialist', 'Research & Development', 'Research Analyst', 'research', 'DREYPELLA_TEST_COORD_RESEARCH')
+    const research = createSpecialist('AI-COORD-RESEARCH', 'Research Specialist', 'Research & Intelligence', 'Research Analyst', 'research', 'DREYPELLA_TEST_COORD_RESEARCH')
 
     const plan = await coordination.createAiCoordinationPlan({ instruction: 'Prepare a coordinated operations review and research evidence brief.' }, identity,
       async () => ({ model: 'test-planner', text: JSON.stringify({
         summary: 'Operations first, followed by independent research evidence.',
         tasks: [
           { title: 'Prepare operations baseline', description: 'Create a verifiable operations baseline.', department: 'Operations', specialistRole: 'Operations Analyst', priority: 'normal', dueAt: null, dependencies: [] },
-          { title: 'Prepare research evidence brief', description: 'Compile a research evidence brief after the baseline.', department: 'Research & Development', specialistRole: 'Research Analyst', priority: 'normal', dueAt: null, dependencies: [0] },
+          { title: 'Prepare research evidence brief', description: 'Compile a research evidence brief after the baseline.', department: 'Research & Intelligence', specialistRole: 'Research Analyst', priority: 'normal', dueAt: null, dependencies: [0] },
         ],
       }) }))
     assert.equal(plan.status, 'awaiting_approval')
