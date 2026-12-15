@@ -240,6 +240,10 @@ export async function runAssignedAiTaskDraft(taskId,identity,provider=callOpenAi
       const approved=approval&&JSON.parse(approval.detailsJson).aiEmployeeId===employee.id
       if(task.status!=='running'||!approved)throw Object.assign(new Error('This task requires an explicit human approval before AI execution.'),{status:409})
     }
+    const coordination=db.prepare(`SELECT p.status FROM ai_coordination_items i JOIN ai_coordination_plans p ON p.id=i.plan_id WHERE i.task_id=?`).get(id)
+    if(coordination&&!['approved','running'].includes(coordination.status))throw Object.assign(new Error('The AI CEO coordination plan requires human approval before specialist execution.'),{status:409})
+    const blockedDependency=db.prepare(`SELECT dependency.title,dependency.status FROM task_dependencies d JOIN tasks dependency ON dependency.id=d.depends_on_task_id WHERE d.task_id=? AND dependency.status<>'completed' LIMIT 1`).get(id)
+    if(blockedDependency)throw Object.assign(new Error('A prerequisite task is not completed: '+blockedDependency.title+' ('+blockedDependency.status+').'),{status:409})
     const activeRun=db.prepare("SELECT id FROM ai_task_runs WHERE task_id=? AND status='running' LIMIT 1").get(id)
     if(activeRun)throw Object.assign(new Error('An AI draft run is already in progress for this task.'),{status:409})
     apiKey=process.env[employee.providerKeyName]
