@@ -276,3 +276,48 @@ export function clearTradingEmergencyStop(connectionId, reason, identity) {
   recordEvent(db,connectionId,null,identity.user.id,'trading_emergency_stop_cleared',{haltId:halt.id,reason:note,policyRemainsDisabled:true})
   return { cleared:true, policyRemainsDisabled:true }
 }
+
+export async function refreshTradingInstrumentMetadata(connectionId, symbolInput, identity) {
+  requirePermission(identity, 'trading.reconcile')
+  const db = getDatabase(), connection = db.prepare("SELECT * FROM trading_broker_connections WHERE id=? AND status='verified'").get(connectionId)
+  if (!connection) throw new TypeError('A verified broker connection is required.')
+  const symbol = String(symbolInput || '').trim().toUpperCase()
+  if (!/^[A-Z0-9._/-]{2,30}$/.test(symbol)) throw new TypeError('A valid broker instrument symbol is required.')
+  if (connection.provider !== 'oanda') throw Object.assign(new Error('This broker does not currently expose complete quantity-step and tick-size metadata through the supported adapter. Instrument remains execution-ineligible.'), { status:409 })
+  const response = await brokerRequest(connection,'GET','/v3/accounts/'+encodeURIComponent(connection.external_account_id)+'/instruments?instruments='+encodeURIComponent(symbol))
+  const instrument = response.instruments?.find(item => String(item.name).toUpperCase() === symbol)
+  if (!instrument) throw new TypeError('The broker did not return metadata for this instrument.')
+  const quantityPrecision = Number(instrument.tradeUnitsPrecision)
+  const pricePrecision = Number(instrument.displayPrecision)
+  const pipLocation = Number(instrument.pipLocation)
+  const minQuantity = Number(instrument.minimumTradeSize)
+  const maxQuantity = Number(instrument.maximumOrderUnits)
+  const quantityStep = 10 ** -quantityPrecision
+  const priceTick = 10 ** pipLocation
+  if (!Number.isInteger(quantityPrecision) || quantityPrecision < 0 || quantityPrecision > 12 ||
+      !Number.isInteger(pricePrecision) || pricePrecision < 0 || pricePrecision > 12 ||
+      !Number.isFinite(pipLocation) || !Number.isFinite(minQuantity) || minQuantity <= 0 ||
+      !Number.isFinite(maxQuantity) || maxQuantity < minQuantity || !Number.isFinite(priceTick) || priceTick <= 0) {
+    throw new TypeError('The broker instrument metadata is incomplete; no executable metadata was stored.')
+  }
+  const market = instrument.type === 'METAL' ? 'metals' : instrument.type === 'CURRENCY' ? 'forex' : null
+  if (!market) throw new TypeError('This OANDA instrument type is not supported by the trading risk engine.')
+  const tradingStatus = instrument.tradeable === true ? 'open' : instrument.tradeable === false ? 'closed' : 'unknown'
+  const now = new Date().toISOString(), id = randomUUID()
+  db.prepare(`INSERT INTO trading_instruments(
+    id,broker_connection_id,market,symbol,min_quantity,max_quantity,quantity_step,price_tick,
+    quantity_precision,price_precision,supported_order_types_json,trading_status,metadata_source,broker_updated_at,updated_at
+  ) VALUES(?,?,?,?,?,?,?,?,?,?,? ,?,'broker_api',?,?)
+  ON CONFLICT(broker_connection_id,symbol) DO UPDATE SET
+    market=excluded.market,min_quantity=excluded.min_quantity,max_quantity=excluded.max_quantity,
+    quantity_step=excluded.quantity_step,price_tick=excluded.price_tick,
+    quantity_precision=excluded.quantity_precision,price_precision=excluded.price_precision,
+    supported_order_types_json=excluded.supported_order_types_json,trading_status=excluded.trading_status,
+    metadata_source=excluded.metadata_source,broker_updated_at=excluded.broker_updated_at,updated_at=excluded.updated_at`)
+    .run(id,connection.id,market,symbol,minQuantity,maxQuantity,quantityStep,priceTick,quantityPrecision,pricePrecision,
+      JSON.stringify(['market','limit']),tradingStatus,now,now)
+  recordEvent(db,connection.id,null,identity.user.id,'broker_instrument_metadata_refreshed',{
+    symbol,market,minQuantity,maxQuantity,quantityStep,priceTick,quantityPrecision,pricePrecision,tradingStatus,
+  })
+  return db.prepare('SELECT * FROM trading_instruments WHERE broker_connection_id=? AND symbol=?').get(connection.id,symbol)
+}
