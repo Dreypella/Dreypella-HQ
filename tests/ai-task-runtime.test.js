@@ -64,6 +64,26 @@ test('AI employee draft runs require assignment and human approval, then return 
     assert.equal(tasks.getTask(failedTask.id,identity).status,'failed')
     assert.equal(tasks.listAiTaskRuns(failedTask.id,identity)[0].status,'failed')
     assert.ok(tasks.getTask(failedTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
+
+    const timeoutTask=tasks.createTask({title:'Provider timeout must close the run safely',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
+    tasks.assignTaskToAiEmployee(timeoutTask.id,{aiEmployeeId:employee.id,reason:'Verify timeout handling and audit trail'},identity)
+    const originalTimeout=AbortSignal.timeout
+    try{
+      AbortSignal.timeout=()=>AbortSignal.abort(new DOMException('The operation timed out.','TimeoutError'))
+      await assert.rejects(
+        ()=>tasks.runAssignedAiTaskDraft(timeoutTask.id,identity,async input=>{
+          assert.equal(input.signal.aborted,true)
+          throw input.signal.reason
+        }),
+        error=>error.status===502&&/timed out/i.test(error.message),
+      )
+    }finally{
+      AbortSignal.timeout=originalTimeout
+    }
+    assert.equal(tasks.getTask(timeoutTask.id,identity).status,'failed')
+    assert.equal(tasks.listAiTaskRuns(timeoutTask.id,identity)[0].status,'failed')
+    assert.match(tasks.listAiTaskRuns(timeoutTask.id,identity)[0].errorText,/timed out/i)
+    assert.ok(tasks.getTask(timeoutTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
   }finally{
     try{const database=await import('../server/database/connection.js');database.closeDatabase()}catch{}
     if(previousDataDir===undefined)delete process.env.DREYPELLA_DATA_DIR
