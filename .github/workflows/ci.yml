@@ -95,7 +95,7 @@ jobs:
           npm run postgres:migrate
           npm run postgres:migrate
           applied="$(psql "$DREYPELLA_HQ_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command "SELECT COUNT(*) FROM hq_postgres_schema_migrations")"
-          test "$applied" = "7"
+          test "$applied" = "8"
           echo "Verified $applied PostgreSQL migrations and idempotent re-application."
       - name: Verify private SQLite to PostgreSQL export
         run: |
