@@ -182,7 +182,11 @@ test('inactive human accounts cannot cast board votes after being invited',async
       title:'Governance controls',motion:'Approve the updated governance controls.',
     },users[0].identity)
     db.prepare("UPDATE users SET status='disabled' WHERE id=?").run(users[0].id)
+    assert.equal(boardroom.getBoardroomMeeting(meeting.id).quorumMet,false)
     assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'for',users[0].identity),error=>error.status===403)
-    assert.equal(boardroom.getBoardroomMeeting(meeting.id).resolutions[0].totalVotes,0)
+    assert.throws(()=>boardroom.finalizeBoardroomMeeting(meeting.id,'The only voting member was disabled.',users[0].identity),error=>error.status===409)
+    const unchanged=boardroom.getBoardroomMeeting(meeting.id)
+    assert.equal(unchanged.resolutions[0].totalVotes,0)
+    assert.equal(unchanged.status,'in_session')
   }finally{await ctx.close()}
 })
