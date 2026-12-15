@@ -113,8 +113,8 @@ test('AI employee draft runs require assignment and human approval, then return 
     assert.equal(tasks.listAiTaskRuns(cancelledTask.id,identity)[0].status,'failed')
     const rejectedEvent=tasks.getTask(cancelledTask.id,identity).events.find(event=>event.action==='ai_task_output_rejected')
     assert.ok(rejectedEvent)
-    assert.equal(rejectedEvent.previousStatus,'cancelled')
-    assert.equal(rejectedEvent.newStatus,'cancelled')
+    assert.equal(rejectedEvent.previous_status,'cancelled')
+    assert.equal(rejectedEvent.new_status,'cancelled')
     assert.equal(rejectedEvent.details.taskStatePreserved,true)
 
     const suspendedEmployeeTask=tasks.createTask({title:'Reject stale AI output after employee suspension',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
