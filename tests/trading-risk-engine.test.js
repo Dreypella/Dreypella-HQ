@@ -6,6 +6,7 @@ const now = Date.parse('2026-12-08T00:00:00.000Z')
 const policy = { enabled: true, maxDailyLoss: 100, maxOpenPositions: 3, maxOrderNotional: 500 }
 const account = {
   equity: 1000, marginAvailable: 500, realisedDayPnl: -20, unrealisedDayPnl: -5,
+  feesDay: 0, swapsDay: 0, dailyPnlComplete: true,
   brokerTimestamp: new Date(now - 1000).toISOString(), reconciliationStatus: 'matched',
 }
 const positions = []
@@ -46,4 +47,11 @@ test('fails closed when daily loss controls are not configured', () => {
 test('fails closed when policy or position evidence is missing', () => {
   assert.ok(evaluateTradingRisk({ policy: null, account, positions: null, proposedOrder: order, now }).reasons.includes('MANDATE_DISABLED'))
   assert.ok(evaluateTradingRisk({ policy, account, positions: null, proposedOrder: order, now }).reasons.includes('POSITIONS_UNAVAILABLE'))
+})
+
+test('includes fees and swaps in daily loss and fails closed on incomplete daily P&L evidence', () => {
+  const feeBreach = { ...account, realisedDayPnl: -70, unrealisedDayPnl: -20, feesDay: 5, swapsDay: 6 }
+  assert.ok(evaluateTradingRisk({ policy, account: feeBreach, positions, proposedOrder: order, now }).reasons.includes('DAILY_LOSS_LIMIT_REACHED'))
+  const incomplete = evaluateTradingRisk({ policy, account: { ...account, dailyPnlComplete: false }, positions, proposedOrder: order, now })
+  assert.ok(incomplete.reasons.includes('DAILY_PNL_INCOMPLETE'))
 })
