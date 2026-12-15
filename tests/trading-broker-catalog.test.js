@@ -20,7 +20,7 @@ test('multi-broker catalog includes native APIs, terminal bridges and gated prov
     }
     assert.equal(byId.get('alpaca').integration_status,'available')
     assert.equal(byId.get('oanda').integration_status,'available')
-    assert.equal(byId.get('exness').integration_status,'planned')
+    assert.equal(byId.get('exness').integration_status,'available')
     assert.equal(byId.get('headway').integration_status,'bridge_required')
     assert.equal(byId.get('assex_markets').integration_status,'bridge_required')
     assert.equal(byId.get('assex_markets').automationAllowed,false)
