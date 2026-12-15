@@ -42,6 +42,7 @@ test('Exness event worker signs WebSocket handshake and subscribes to transactio
   socket.readyState=FakeWebSocket.OPEN
   socket.emit('open')
   assert.deepEqual(socket.sent.map(item=>item.subscribe.event),['transactions','account_state','instruments'])
+  assert.deepEqual(socket.sent[2].subscribe.instruments,['all'])
   const snapshot={event_type:'trading_state_snapshot',event_time:'2026-12-15T12:00:00.000Z',payload:{positions:[],orders:[],account_state:{balance:'1000',equity:'1000',used_margin:'0'}}}
   const transaction={event_type:'transaction_event',operation_id:'777',client_request_id:'dreypella-paper-1',status:'success',event_time:'2026-12-15T12:00:01.000Z',payload:{orders:[]}}
   socket.emit('message',Buffer.from(JSON.stringify(snapshot)))
