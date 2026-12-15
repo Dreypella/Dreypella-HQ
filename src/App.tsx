@@ -7,6 +7,7 @@ import UserAdministrationModule from './modules/UserAdministrationModule'
 import InterventionsModule from './modules/InterventionsModule'
 import MyAccountModule from './modules/MyAccountModule'
 import StrategicWorkspacesModule from './modules/StrategicWorkspacesModule'
+import TradingDeskModule from './modules/TradingDeskModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
@@ -491,8 +492,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
         </div>
 
         <nav>
-          {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office', 'Boardroom', 'AI Voice Studio', 'Technology Team', 'Trading Desk', 'Staff Dashboard', 'User Administration', 'Human Interventions'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : isGroupCeo ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.name !== 'Staff Dashboard') })) : navigation.map(group => ({ ...group, items: group.items.filter(item => {
-            if (['CEO Dashboard','CEO Command Centre','Executive Office','Boardroom','AI Voice Studio','Technology Team','Trading Desk'].includes(item.name)) return false
+          {(isFounderAuthority ? navigation.map(group => ({ ...group, items: group.items.filter(item => !['CEO Dashboard', 'CEO Command Centre', 'Executive Office', 'Boardroom', 'AI Voice Studio', 'Technology Team', 'Staff Dashboard', 'User Administration', 'Human Interventions'].includes(item.name)) })).concat([{ group: 'OVERSIGHT', items: [{ name: 'Founder Oversight', icon: '◇' }] }]) : isGroupCeo ? navigation.map(group => ({ ...group, items: group.items.filter(item => item.name !== 'Staff Dashboard') })) : navigation.map(group => ({ ...group, items: group.items.filter(item => {
+            if (['CEO Dashboard','CEO Command Centre','Executive Office','Boardroom','AI Voice Studio','Technology Team'].includes(item.name)) return false
             if (item.name === 'User Administration') return user.permissions.includes('users.manage')
             if (item.name === 'My Account') return true
             if (item.name === 'Staff Dashboard') return true
@@ -501,7 +502,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               'Technology Team':['workspace.projects.read','workspace.projects.create','workspace.projects.manage'],
               'Boardroom':['workspace.executive-office.read','workspace.executive-office.create','workspace.executive-office.manage'],
               'AI Voice Studio':['workspace.executive-office.read','workspace.executive-office.create','workspace.executive-office.manage'],
-              'Trading Desk':['workspace.investment.read','workspace.investment.create','workspace.investment.manage'],
+              'Trading Desk':['trading.read','trading.risk.manage','trading.reconcile','trading.orders.create'],
               'Departments':['departments.read','workforce.read','workforce.positions.approve','workforce.structure.manage'],
               'Business Divisions':['workforce.read','workforce.structure.manage','workspace.business-divisions.read','workspace.business-divisions.manage'],
               'Tasks & Projects':['tasks.read','workspace.projects.read','workspace.projects.manage'],
@@ -735,7 +736,8 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           )}
 
           {active === 'AI Workforce' && <AiWorkforceModule user={user} />}
-          {(['Technology Team','Trading Desk','Boardroom','AI Voice Studio'] as const).includes(active as 'Technology Team'|'Trading Desk'|'Boardroom'|'AI Voice Studio') && <StrategicWorkspacesModule active={active as 'Technology Team'|'Trading Desk'|'Boardroom'|'AI Voice Studio'} user={user} />}
+          {active === 'Trading Desk' && <TradingDeskModule user={user} />}
+          {(['Technology Team','Boardroom','AI Voice Studio'] as const).includes(active as 'Technology Team'|'Boardroom'|'AI Voice Studio') && <StrategicWorkspacesModule active={active as 'Technology Team'|'Boardroom'|'AI Voice Studio'} user={user} />}
           {active === 'User Administration' && user.permissions.includes('users.manage') && <UserAdministrationModule />}
           {active === 'Human Interventions' && <InterventionsModule user={user} />}
           {active === 'My Account' && <MyAccountModule user={user} />}
