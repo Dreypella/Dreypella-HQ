@@ -17,4 +17,4 @@ jobs:
       - name: Compile bridge source
         run: python -m py_compile bridge/mt5-readonly-agent.py tests/mt5_bridge_safety_test.py
       - name: Verify read-only bridge safety contract
-        run: python -m unittest tests/mt5_bridge_safety_test.py
+        run: python -m unittest discover -s tests -p 'mt5_bridge_safety_test.py'
