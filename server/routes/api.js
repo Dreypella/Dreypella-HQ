@@ -14,7 +14,7 @@ import { assignIntervention, cancelIntervention, createIntervention, listEligibl
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, setAiEmployeeStatus, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification, listFinanceBankStatementLines, importFinanceBankStatementLines, reconcileFinanceBankStatementLine, reverseFinanceJournalEntry, listFinancePeriodCloses, closeFinancePeriod } from '../services/workspace-service.js'
 import { listTradingBrokerCatalog, listTradingConnections, createTradingConnection, verifyTradingConnection, saveTradingRiskPolicy, activateTradingPolicy, listTradingPolicies, listTradingOrders, createTradingOrder, reviewTradingOrder, listTradingEvents } from '../services/trading-service.js'
 import { executeTradingOrder } from '../services/trading-execution-service.js'
-import { refreshTradingAccountSnapshot, getTradingRiskEvidence, recordTradingBrokerUpdate, activateTradingEmergencyStop, clearTradingEmergencyStop, refreshTradingInstrumentMetadata } from '../services/trading-reconciliation-service.js'
+import { refreshTradingAccountSnapshot, getTradingRiskEvidence, recordTradingBrokerUpdate, activateTradingEmergencyStop, clearTradingEmergencyStop, refreshTradingInstrumentMetadata, approveTradingPositionBaseline } from '../services/trading-reconciliation-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
 import { createAiCoordinationPlan, listAiCoordinationPlans, reviewAiCoordinationPlan, runAiCoordinationPlan, synthesizeAiCoordinationPlan } from '../services/ai-coordination-service.js'
 
@@ -450,6 +450,12 @@ export async function handleApiRequest(req, res, url) {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(tradingRiskEvidenceMatch[1])}catch{return sendJson(res,400,{error:'Invalid broker connection ID.'})}
     return handleProtectedRead(req,res,'trading.read',()=>({evidence:getTradingRiskEvidence(id)}))
+  }
+  const tradingPositionBaselineMatch=url.pathname.match(/^\/api\/trading\/connections\/([^/]+)\/position-baseline$/)
+  if(tradingPositionBaselineMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(tradingPositionBaselineMatch[1])}catch{return sendJson(res,400,{error:'Invalid broker connection ID.'})}
+    return handleProtectedWrite(req,res,'trading.risk.manage',(body,identity)=>({baseline:approveTradingPositionBaseline(id,body.reason,identity)}))
   }
   const tradingEmergencyStopMatch=url.pathname.match(/^\/api\/trading\/connections\/([^/]+)\/emergency-stop$/)
   if(tradingEmergencyStopMatch) {
