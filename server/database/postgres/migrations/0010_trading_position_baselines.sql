@@ -26,3 +26,9 @@ FOR EACH ROW EXECUTE FUNCTION dreypella_reject_trading_position_baseline_mutatio
 DROP TRIGGER IF EXISTS trading_position_baseline_positions_no_update ON trading_position_baseline_positions;
 CREATE TRIGGER trading_position_baseline_positions_no_update BEFORE UPDATE OR DELETE ON trading_position_baseline_positions
 FOR EACH ROW EXECUTE FUNCTION dreypella_reject_trading_position_baseline_mutation();
+
+INSERT INTO role_permissions(role_id,permission_id,granted_at)
+SELECT 'founder_authority','trading.reconcile',now()
+WHERE EXISTS(SELECT 1 FROM roles WHERE id='founder_authority')
+  AND EXISTS(SELECT 1 FROM permissions WHERE id='trading.reconcile')
+ON CONFLICT(role_id,permission_id) DO NOTHING;
