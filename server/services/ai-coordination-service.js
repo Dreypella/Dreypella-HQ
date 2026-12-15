@@ -271,3 +271,10 @@ export async function synthesizeAiCoordinationPlan(planId, identity, synthesizer
   recordEvent(db, plan.id, 'ai_employee', 'ai-ceo', 'specialist_outputs_consolidated', { model: generated.model, workstreamCount: items.length, finalHumanReviewRequired: true })
   return readPlan(plan.id)
 }
+
+export function sweepAiCoordinationEscalations() {
+  const db = getDatabase()
+  const plans = db.prepare("SELECT * FROM ai_coordination_plans WHERE status IN ('approved','running','blocked') ORDER BY updated_at LIMIT 500").all()
+  for (const plan of plans) monitorPlan(db, plan)
+  return { scanned:plans.length }
+}
