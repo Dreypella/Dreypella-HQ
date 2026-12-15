@@ -14,6 +14,7 @@ import { assignIntervention, cancelIntervention, createIntervention, listEligibl
 import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, setAiEmployeeStatus, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification, listFinanceBankStatementLines, importFinanceBankStatementLines, reconcileFinanceBankStatementLine, reverseFinanceJournalEntry, listFinancePeriodCloses, closeFinancePeriod } from '../services/workspace-service.js'
 import { listTradingBrokerCatalog, listTradingConnections, createTradingConnection, verifyTradingConnection, saveTradingRiskPolicy, activateTradingPolicy, listTradingPolicies, listTradingOrders, createTradingOrder, reviewTradingOrder, executeTradingOrder, listTradingEvents } from '../services/trading-service.js'
 import { createOrganizationUnit, createWorkforcePost, createWorkforceAppointment, endWorkforceAppointment, listOrganizationUnits, listWorkforcePosts, listWorkforceAppointments, listEligibleHumanEmployees, reviewWorkforcePosition } from "../services/workforce-service.js"
+import { createAiCoordinationPlan, listAiCoordinationPlans, reviewAiCoordinationPlan, runAiCoordinationPlan, synthesizeAiCoordinationPlan } from '../services/ai-coordination-service.js'
 
 const COOKIE_NAME = 'dreypella_hq_session'
 const SESSION_SECONDS = 8 * 60 * 60
@@ -213,7 +214,7 @@ function handleProtectedRead(req, res, permission, read) {
   } catch (error) {
     if (Number.isInteger(error.status)&&error.status>=400&&error.status<500) return sendJson(res,error.status,{error:error.message})
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: 'Task not found.' })
-    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found.", "Staff account not found.", "Intervention not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "Workforce appointment not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "AI policy not found.", "Staff account not found.", "Intervention not found.", "Plan not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
     if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
 
     if (error.message === 'Permission denied.') return sendJson(res, 403, { error: 'Permission denied.' })
@@ -250,7 +251,7 @@ async function handleProtectedWrite(req, res, permission, write, successStatus =
     if (Number.isInteger(error.status)&&error.status>=400&&error.status<500) return sendJson(res,error.status,{error:error.message})
     if (error instanceof TypeError) return sendJson(res, 400, { error: error.message })
     if (error.message === 'Task not found.') return sendJson(res, 404, { error: error.message })
-    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
+    if (["Organisation unit not found.", "Workforce position not found.", "Reporting post not found.", "Employee identity not found.", "Workforce post not found.", "HQ work item not found.", "HQ approval request not found.", "HQ notification not found.", "Plan not found."].includes(error.message)) return sendJson(res, 404, { error: error.message });
     if (error.code && error.code.startsWith("SQLITE_CONSTRAINT")) return sendJson(res, 409, { error: "The requested change conflicts with an existing record." });
 
     if (error.message === 'Permission denied.') return sendJson(res, 403, { error: error.message })
@@ -664,6 +665,21 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='GET') return handleProtectedRead(req,res,'assistant.use',identity=>({messages:listAssistantMessages(identity),providerStatus:getAssistantProviderStatus()}))
     if(req.method==='POST') return handleProtectedWrite(req,res,'assistant.use',(body,identity)=>submitAssistantInstruction(body,identity),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+
+  if(url.pathname==='/api/ai/coordination/plans') {
+    if(req.method==='GET')return handleProtectedRead(req,res,'ai.coordination.read',identity=>({plans:listAiCoordinationPlans(identity)}))
+    if(req.method==='POST')return handleProtectedWrite(req,res,'ai.coordination.plan',async(body,identity)=>({plan:await createAiCoordinationPlan(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const aiCoordinationMatch=url.pathname.match(/^\\/api\\/ai\\/coordination\\/plans\\/([^/]+)\\/(approval|run|synthesize)$/)
+  if(aiCoordinationMatch) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(aiCoordinationMatch[1])}catch{return sendJson(res,400,{error:'Invalid coordination plan ID.'})}
+    const action=aiCoordinationMatch[2]
+    if(action==='approval')return handleProtectedWrite(req,res,'ai.coordination.approve',(body,identity)=>({plan:reviewAiCoordinationPlan(id,body.decision,body.reason,identity)}))
+    if(action==='run')return handleProtectedWrite(req,res,'ai.coordination.run',async(_body,identity)=>runAiCoordinationPlan(id,identity))
+    return handleProtectedWrite(req,res,'ai.coordination.run',async(_body,identity)=>({plan:await synthesizeAiCoordinationPlan(id,identity)}))
   }
 
   const aiPolicyReviewMatch=url.pathname.match(/^\/api\/ai\/agent-policies\/([^/]+)\/review$/)
