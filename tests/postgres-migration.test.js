@@ -26,7 +26,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0008_trading_evidence_and_instruments\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0009_trading_margin_reconciliation\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0010_trading_position_baselines\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 10)
+  assert.match(result.stdout, /^0011_multi_broker_catalog\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 11)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -134,11 +135,11 @@ test('PostgreSQL position baseline migration protects Founder-approved snapshots
 
 test('PostgreSQL multi-broker migration registers native API and MT4/MT5 bridge providers',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0011_multi_broker_catalog.sql'),'utf8')
-  assert.match(migration,/provider IN \\('alpaca','oanda','exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom'\\)/)
+  assert.ok(migration.includes("provider IN ('alpaca','oanda','exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom')"))
   assert.match(migration,/CREATE TABLE IF NOT EXISTS trading_broker_catalog/)
   for(const provider of ['alpaca','oanda','exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom']){
     assert.ok(migration.includes("('"+provider+"'"),'Missing provider seed: '+provider)
   }
   assert.match(migration,/automation_allowed=EXCLUDED\\.automation_allowed/)
-  assert.match(migration,/integration_status IN \\('available','bridge_required','manual_only','planned'\\)/)
+  assert.ok(migration.includes("integration_status IN ('available','bridge_required','manual_only','planned')"))
 })
