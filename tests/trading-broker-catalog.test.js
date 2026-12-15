@@ -1,0 +1,36 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+test('multi-broker catalog includes native APIs, terminal bridges and gated providers',async()=>{
+  const dataDir=await mkdtemp(path.join(tmpdir(),'dreypella-broker-catalog-'))
+  const previousDataDir=process.env.DREYPELLA_DATA_DIR
+  process.env.DREYPELLA_DATA_DIR=dataDir
+  let database
+  try{
+    database=await import('../server/database/connection.js')
+    const trading=await import('../server/services/trading-service.js')
+    const db=await database.initializeDatabase()
+    const providers=trading.listTradingBrokerCatalog()
+    const byId=new Map(providers.map(provider=>[provider.provider_id,provider]))
+    for(const id of ['alpaca','oanda','exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom']){
+      assert.ok(byId.has(id),'Missing broker catalog entry: '+id)
+    }
+    assert.equal(byId.get('alpaca').integration_status,'available')
+    assert.equal(byId.get('oanda').integration_status,'available')
+    assert.equal(byId.get('exness').integration_status,'planned')
+    assert.equal(byId.get('headway').integration_status,'bridge_required')
+    assert.equal(byId.get('assex_markets').integration_status,'bridge_required')
+    assert.equal(byId.get('assex_markets').automation_allowed,false)
+    assert.ok(byId.get('exness').capabilities.includes('transaction_history'))
+    assert.ok(byId.get('headway').capabilities.includes('mt5_terminal_bridge'))
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='020_multi_broker_catalog_seed.sql'").get().count,1)
+  }finally{
+    try{database?.closeDatabase()}catch{}
+    if(previousDataDir===undefined)delete process.env.DREYPELLA_DATA_DIR
+    else process.env.DREYPELLA_DATA_DIR=previousDataDir
+    await rm(dataDir,{recursive:true,force:true})
+  }
+})
