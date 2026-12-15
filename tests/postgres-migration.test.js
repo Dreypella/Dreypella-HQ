@@ -24,7 +24,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0006_trading_safety\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0007_ai_ceo_coordination\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0008_trading_evidence_and_instruments\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 8)
+  assert.match(result.stdout, /^0009_trading_margin_reconciliation\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 9)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -96,6 +97,12 @@ test('PostgreSQL trading evidence migration stores P&L completeness and instrume
   assert.match(migration,/CREATE TABLE IF NOT EXISTS trading_instruments/)
   assert.match(migration,/quantity_step NUMERIC/)
   assert.match(migration,/price_tick NUMERIC/)
+})
+
+test('PostgreSQL trading margin reconciliation migration records matched, pending and mismatch states',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0009_trading_margin_reconciliation.sql'),'utf8')
+  assert.match(migration,/margin_reconciliation_status TEXT NOT NULL DEFAULT 'pending'/)
+  assert.match(migration,/IN \\(\'pending\',\'matched\',\'mismatch\'\\)/)
 })
 
 test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
