@@ -7,7 +7,7 @@ function bridgeConfig() {
   let url
   try{url=new URL(raw)}catch{throw new Error('DREYPELLA_MT5_BRIDGE_URL must be configured.')}
   const local=['127.0.0.1','localhost','::1'].includes(url.hostname)
-  if(url.username||url.password||url.search||url.hash||!(url.protocol==='https:'||(local&&url.protocol==='http:'))) {
+  if(url.username||url.password||url.search||url.hash||url.pathname!=='/'||!(url.protocol==='https:'||(local&&url.protocol==='http:'))) {
     throw new Error('MT5 bridge URL must use HTTPS, except for a local development bridge.')
   }
   return {base:url.origin,secret}
