@@ -672,7 +672,7 @@ export async function handleApiRequest(req, res, url) {
     if(req.method==='POST')return handleProtectedWrite(req,res,'ai.coordination.plan',async(body,identity)=>({plan:await createAiCoordinationPlan(body,identity)}),201)
     res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
-  const aiCoordinationMatch=url.pathname.match(/^\\/api\\/ai\\/coordination\\/plans\\/([^/]+)\\/(approval|run|synthesize)$/)
+  const aiCoordinationMatch=url.pathname.match(/^\/api\/ai\/coordination\/plans\/([^/]+)\/(approval|run|synthesize)$/)
   if(aiCoordinationMatch) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(aiCoordinationMatch[1])}catch{return sendJson(res,400,{error:'Invalid coordination plan ID.'})}
