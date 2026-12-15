@@ -492,7 +492,7 @@ export function listFinancePeriodCloses() {
 
 export function closeFinancePeriod(periodKey,reason,identity) {
   const key=requiredText(periodKey,'Finance period',7)
-  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key))throw new TypeError('Finance period must use YYYY-MM.')
+  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(key))throw new TypeError('Finance period must use YYYY-MM.')
   const year=Number(key.slice(0,4)),month=Number(key.slice(5,7))
   const periodStart=key+'-01'
   const periodEnd=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10)
@@ -500,26 +500,19 @@ export function closeFinancePeriod(periodKey,reason,identity) {
   if(periodEnd>new Date().toISOString().slice(0,10))throw new TypeError('A finance period can only be closed after its final calendar day.')
   const closeReason=requiredText(reason,'Period close reason',1000)
   const actor=actorId(identity),db=getDatabase(),now=new Date().toISOString()
-  const existing=db.prepare(`SELECT period_key AS periodKey,period_start AS periodStart,period_end AS periodEnd,
-    close_reason AS closeReason,closed_by AS closedBy,closed_at AS closedAt
-    FROM finance_period_closes WHERE period_key=?`).get(key)
-  if(existing){
-    if(existing.closeReason!==closeReason)throw Object.assign(new Error('This finance period is already closed with a different reason.'),{status:409})
-    return existing
-  }
-  const unmatched=db.prepare(`SELECT COUNT(*) AS count FROM finance_bank_statement_lines
-    WHERE transaction_date>=? AND transaction_date<=? AND status='unmatched'`).get(periodStart,periodEnd).count
-  if(unmatched>0)throw Object.assign(new Error('Cannot close '+key+' while '+unmatched+' imported bank statement transaction(s) remain unmatched.'),{status:409})
-  const trial=getFinanceTrialBalance({toDate:periodEnd})
-  if(!trial.balanced)throw Object.assign(new Error('Cannot close '+key+' because the cumulative trial balance is not balanced.'),{status:409})
   return transaction(db,()=>{
-    const concurrent=db.prepare(`SELECT period_key AS periodKey,period_start AS periodStart,period_end AS periodEnd,
+    const existing=db.prepare(`SELECT period_key AS periodKey,period_start AS periodStart,period_end AS periodEnd,
       close_reason AS closeReason,closed_by AS closedBy,closed_at AS closedAt
       FROM finance_period_closes WHERE period_key=?`).get(key)
-    if(concurrent){
-      if(concurrent.closeReason!==closeReason)throw Object.assign(new Error('This finance period is already closed with a different reason.'),{status:409})
-      return concurrent
+    if(existing){
+      if(existing.closeReason!==closeReason)throw Object.assign(new Error('This finance period is already closed with a different reason.'),{status:409})
+      return existing
     }
+    const unmatched=db.prepare(`SELECT COUNT(*) AS count FROM finance_bank_statement_lines
+      WHERE transaction_date>=? AND transaction_date<=? AND status='unmatched'`).get(periodStart,periodEnd).count
+    if(unmatched>0)throw Object.assign(new Error('Cannot close '+key+' while '+unmatched+' imported bank statement transaction(s) remain unmatched.'),{status:409})
+    const trial=getFinanceTrialBalance({toDate:periodEnd})
+    if(!trial.balanced)throw Object.assign(new Error('Cannot close '+key+' because the cumulative trial balance is not balanced.'),{status:409})
     db.prepare(`INSERT INTO finance_period_closes(period_key,period_start,period_end,close_reason,closed_by,closed_at)
       VALUES(?,?,?,?,?,?)`).run(key,periodStart,periodEnd,closeReason,actor,now)
     return {periodKey:key,periodStart,periodEnd,closeReason,closedBy:actor,closedAt:now}
