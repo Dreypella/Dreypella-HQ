@@ -81,7 +81,7 @@ test('PostgreSQL AI governance migration protects Founder Authority and terminal
   assert.match(migration,/Completed AI task run records are immutable/)
 })
 
-test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
+test('PostgreSQL AI CEO migration includes dependency, delegation and immutable review records',()=>{\n  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0007_ai_ceo_coordination.sql'),'utf8')\n  for(const table of ['ai_coordination_plans','ai_coordination_items','task_dependencies','ai_coordination_events','ai_coordination_reviews']) assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')\n  assert.match(migration,/prevent_ai_coordination_audit_mutation/)\n  assert.match(migration,/ai\\.coordination\\.approve/)\n})\n\ntest('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0006_trading_safety.sql'),'utf8')
   for(const table of ['trading_broker_connections','trading_risk_policies','trading_orders','trading_events','trading_account_snapshots','trading_positions','trading_execution_attempts','trading_fills','trading_risk_halts']){
     assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
