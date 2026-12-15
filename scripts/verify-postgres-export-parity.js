@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { createPostgresDatabase } from '../server/database/postgres-client.js'
 
 function canonical(value) {
@@ -53,7 +54,7 @@ export async function verifyPostgresExportParity(snapshot, database) {
   })
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const file = process.argv[2]
   if (!file) throw new Error('Usage: node scripts/verify-postgres-export-parity.js <sqlite-export.json>')
   const snapshot = JSON.parse(await readFile(file,'utf8'))
