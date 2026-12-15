@@ -130,3 +130,15 @@ test('PostgreSQL position baseline migration protects Founder-approved snapshots
   assert.match(migration,/DELETE FROM role_permissions[\s\S]*role_id='ceo'[\s\S]*trading.live.manage/)
   assert.match(migration,/role_id='founder_authority'[\s\S]*trading.risk.manage/)
 })
+
+
+test('PostgreSQL multi-broker migration registers native API and MT4/MT5 bridge providers',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0011_multi_broker_catalog.sql'),'utf8')
+  assert.match(migration,/provider IN \\('alpaca','oanda','exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom'\\)/)
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS trading_broker_catalog/)
+  for(const provider of ['alpaca','oanda','exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom']){
+    assert.ok(migration.includes("('"+provider+"'"),'Missing provider seed: '+provider)
+  }
+  assert.match(migration,/automation_allowed=EXCLUDED\\.automation_allowed/)
+  assert.match(migration,/integration_status IN \\('available','bridge_required','manual_only','planned'\\)/)
+})
