@@ -562,7 +562,8 @@ export async function refreshTradingInstrumentMetadata(connectionId, symbolInput
     const precision=(value)=>{const text=String(value);if(/[eE]-/.test(text))return Number(text.split(/[eE]-/)[1])||0;return (text.split('.')[1]||'').length}
     quantityPrecision=precision(step);pricePrecision=Number(conditions.point_digits)
     minQuantity=Number(conditions.volume_min);maxQuantity=Number(conditions.volume_max);quantityStep=Number(step);priceTick=10**-pricePrecision
-    market=/^(XAU|XAG|XPT|XPD)/.test(symbol)?'metals':/^(BTC|ETH|LTC|XRP|BCH|ADA|SOL|DOGE)/.test(symbol)?'crypto':/^[A-Z]{6}$/.test(symbol)?'forex':null
+    const category=String(conditions.category||'').toLowerCase()
+    market=category.includes('metal')?'metals':category.includes('forex')?'forex':category.includes('crypto')?'crypto':category.includes('stock')?'stocks':/^(XAU|XAG|XPT|XPD)/.test(symbol)?'metals':/^(BTC|ETH|LTC|XRP|BCH|ADA|SOL|DOGE)/.test(symbol)?'crypto':/^[A-Z]{6}$/.test(symbol)?'forex':null
     tradingStatus=conditions.trade_mode==='enabled'?'open':conditions.trade_mode==='trading_disabled'?'closed':'unknown'
     supportedOrderTypes=Array.isArray(conditions.order_types)?conditions.order_types.map(value=>String(value).toLowerCase()).filter(value=>['market','limit'].includes(value)):['market','limit']
   }else if(connection.provider==='headway'||connection.provider==='assex_markets'){
