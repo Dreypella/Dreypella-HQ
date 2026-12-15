@@ -75,6 +75,16 @@ BEGIN
   END LOOP;
 END;
 $$;
+CREATE OR REPLACE FUNCTION dreypella_guard_founder_role_permissions()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.role_id='founder_authority' AND NEW.permission_id NOT IN ('founder.authority.read','dashboard.read','tasks.read','departments.read','workforce.read','workspace.read','hq.approvals.read','hq.notifications.read','hq.audit.read','ai.policies.read','security.audit.read','workspace.executive-office.read','workspace.finance.read','workspace.sales-crm.read','workspace.marketing.read','workspace.hr.read','workspace.projects.read','workspace.research.read','workspace.reports.read','workspace.company-memory.read','workspace.investment.read','workspace.legal-compliance.read','workspace.business-divisions.read','workspace.operations.read','workspace.customer-relations.read','trading.read','trading.risk.manage','trading.live.manage','ai.coordination.read') THEN
+    RAISE EXCEPTION 'Founder Authority permissions are restricted to read-only oversight.' USING ERRCODE='42501';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
 INSERT INTO permissions(id,description) VALUES
 ('ai.coordination.read','Read AI CEO coordination plans, dependencies and audit history.'),
 ('ai.coordination.plan','Create AI CEO plans and delegate approved work to specialist AI employees.'),
