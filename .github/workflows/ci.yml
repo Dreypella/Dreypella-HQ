@@ -85,6 +85,7 @@ jobs:
       - name: Run API integration tests
         env:
           DREYPELLA_RATE_LIMIT_MAX: 250
+          DREYPELLA_LOGIN_RATE_LIMIT_MAX: 250
         run: npm run test:api
       - name: Run trading risk, execution and fundamentals safety tests
         run: npm run test:trading
