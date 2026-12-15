@@ -11,7 +11,7 @@ This directory contains PostgreSQL-only schema migrations for Dreypella HQ. They
 - `migrations/0005_ai_governance_workspaces.sql` adds operating work items, approvals, notifications, AI policies and reviews, executive assistant conversations, individual staff permissions and AI task run records.
 - `migrations/0006_trading_safety.sql` adds encrypted broker-connection metadata, disabled-by-default risk policies, orders, snapshots, positions, execution attempts, fills, risk halts and Founder Authority trading controls. It does not enable broker transmission.\n- `migrations/0007_ai_ceo_coordination.sql` adds auditable CEO coordination plans, specialist workstreams, task dependencies, immutable coordination events and human plan/final-output reviews.
 - `migrations/0008_trading_evidence_and_instruments.sql` adds daily P&L completeness, fee/swap evidence and instrument quantity/price constraints.
-- The application still boots and operates through SQLite. No PostgreSQL runtime adapter switch has been made. CI applies all seven migrations to an isolated PostgreSQL 16 service twice, verifies the migration ledger and tests idempotent re-application. This is schema verification only: it does not migrate production data, connect to Supabase, enable RLS policies or switch the application runtime.
+- The application still boots and operates through SQLite. No PostgreSQL runtime adapter switch has been made. CI applies all eight migrations to an isolated PostgreSQL 16 service twice, verifies the migration ledger and tests idempotent re-application. This is schema verification only: it does not migrate production data, connect to Supabase, enable RLS policies or switch the application runtime.
 
 ## Commands
 
