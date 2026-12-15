@@ -171,30 +171,37 @@ export function reconcilePositionsFromBaseline(db, connectionId, snapshotId) {
   }
   const expected = new Map()
   const actual = new Map()
-  const add = (map,symbol,quantity) => map.set(symbol,(map.get(symbol)||0)+quantity)
+  const keyFor = (market,symbol) => market + ':' + symbol
+  const add = (map,market,symbol,quantity) => {
+    const key=keyFor(market,symbol)
+    map.set(key,(map.get(key)||0)+quantity)
+  }
   const baselineRows = db.prepare('SELECT * FROM trading_position_baseline_positions WHERE baseline_set_id=?').all(baseline.id)
-  for (const row of baselineRows) add(expected,row.symbol,(row.side==='short'?-1:1)*row.quantity)
-  const fills = db.prepare(`SELECT f.quantity,o.symbol,o.side FROM trading_fills f
+  for (const row of baselineRows) add(expected,row.market,row.symbol,(row.side==='short'?-1:1)*row.quantity)
+  const fills = db.prepare(`SELECT f.quantity,o.market,o.symbol,o.side FROM trading_fills f
     JOIN trading_orders o ON o.id=f.order_id
     WHERE f.broker_connection_id=? AND f.filled_at>? ORDER BY f.filled_at,f.id`).all(connectionId,baseline.baseline_snapshot_at)
-  for (const fill of fills) add(expected,fill.symbol,(fill.side==='sell'?-1:1)*fill.quantity)
-  const brokerPositions = db.prepare("SELECT symbol,side,quantity FROM trading_positions WHERE broker_connection_id=? AND status='open'").all(connectionId)
+  for (const fill of fills) add(expected,fill.market,fill.symbol,(fill.side==='sell'?-1:1)*fill.quantity)
+  const brokerPositions = db.prepare("SELECT market,symbol,side,quantity FROM trading_positions WHERE broker_connection_id=? AND status='open'").all(connectionId)
   const sides = new Map()
   for (const row of brokerPositions) {
-    add(actual,row.symbol,(row.side==='short'?-1:1)*row.quantity)
-    const current=sides.get(row.symbol)||{long:0,short:0}
+    const key=keyFor(row.market,row.symbol)
+    add(actual,row.market,row.symbol,(row.side==='short'?-1:1)*row.quantity)
+    const current=sides.get(key)||{long:0,short:0}
     current[row.side]+=row.quantity
-    sides.set(row.symbol,current)
+    sides.set(key,current)
   }
   const symbols = new Set([...expected.keys(),...actual.keys()])
   const differences = []
-  for (const symbol of symbols) {
-    const instrument = db.prepare('SELECT quantity_step FROM trading_instruments WHERE broker_connection_id=? AND symbol=?').get(connectionId,symbol)
+  for (const key of symbols) {
+    const separator=key.indexOf(':')
+    const market=key.slice(0,separator),symbol=key.slice(separator+1)
+    const instrument = db.prepare('SELECT quantity_step FROM trading_instruments WHERE broker_connection_id=? AND market=? AND symbol=?').get(connectionId,market,symbol)
     const tolerance = instrument?.quantity_step ? Math.max(1e-8,Number(instrument.quantity_step)/2) : 1e-8
-    const expectedQuantity=expected.get(symbol)||0,actualQuantity=actual.get(symbol)||0
-    const side=sides.get(symbol)||{long:0,short:0}
+    const expectedQuantity=expected.get(key)||0,actualQuantity=actual.get(key)||0
+    const side=sides.get(key)||{long:0,short:0}
     if (Math.abs(expectedQuantity-actualQuantity)>tolerance || (side.long>tolerance&&side.short>tolerance)) {
-      differences.push({symbol,expectedNetQuantity:expectedQuantity,brokerNetQuantity:actualQuantity,
+      differences.push({market,symbol,expectedNetQuantity:expectedQuantity,brokerNetQuantity:actualQuantity,
         longQuantity:side.long,shortQuantity:side.short,tolerance,
         reason:side.long>tolerance&&side.short>tolerance?'HEDGED_POSITION_MODE_UNVERIFIED':'POSITION_QUANTITY_MISMATCH'})
     }
