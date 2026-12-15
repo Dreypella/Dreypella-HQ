@@ -91,6 +91,19 @@ test('AI CEO creates, delegates, dependency-gates, consolidates and audits a mul
     assert.ok(final.events.some(event => event.eventType === 'final_output_approved'))
     assert.throws(() => db.prepare('UPDATE ai_coordination_events SET event_type=? WHERE plan_id=?').run('tampered', plan.id), /immutable/)
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM ai_coordination_reviews WHERE plan_id=?').get(plan.id).count, 2)
+
+    const highRiskPlan = await coordination.createAiCoordinationPlan({ instruction:'Prepare a high-risk financial trading controls assessment.' },identity,
+      async () => ({ model:'test-planner', text:JSON.stringify({
+        summary:'Financial trading control review with an operations checklist.',
+        tasks:[
+          {title:'Review trading control risks',description:'Prepare an evidence-based control review.',department:'Financial Trading',specialistRole:'Trading Risk Analyst',priority:'high',dueAt:null,dependencies:[]},
+          {title:'Prepare operations escalation checklist',description:'Prepare a checklist for operational escalation.',department:'Operations',specialistRole:'Operations Analyst',priority:'normal',dueAt:null,dependencies:[0]},
+        ],
+      }) }))
+    assert.equal(highRiskPlan.risk_level,'high')
+    assert.throws(() => coordination.reviewAiCoordinationPlan(highRiskPlan.id,'approved','CEO approval attempt.',identity),/Founder Authority approval/)
+    const founderIdentity = {user:{...identity.user,roles:['Founder Authority']}}
+    assert.equal(coordination.reviewAiCoordinationPlan(highRiskPlan.id,'approved','Founder approved the high-risk review plan.',founderIdentity).status,'approved')
   } finally {
     try { database?.closeDatabase() } catch {}
     if (previousDataDir === undefined) delete process.env.DREYPELLA_DATA_DIR
