@@ -34,7 +34,7 @@ export function validateExecutionTransition(previous, next) {
 export function normalizeBrokerOrderState(raw) {
   const state = String(raw ?? '').toLowerCase()
   const map = {
-    new: 'acknowledged', accepted: 'acknowledged', pending_new: 'acknowledged',
+    new: 'acknowledged', accepted: 'acknowledged', pending: 'acknowledged', pending_new: 'acknowledged', accepted_for_bidding: 'acknowledged',
     partially_filled: 'partially_filled', partial_fill: 'partially_filled',
     filled: 'filled', done_for_day: 'acknowledged', canceled: 'cancelled',
     cancelled: 'cancelled', rejected: 'rejected', expired: 'cancelled',
