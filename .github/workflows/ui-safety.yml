@@ -1,0 +1,23 @@
+name: HQ frontend and preview safety
+on:
+  push:
+    branches:
+      - migration/supabase-hq-dedicated-target
+  pull_request:
+    branches:
+      - migration/supabase-hq-dedicated-target
+jobs:
+  frontend-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - name: Build production frontend
+        run: npm run build
+      - name: Build GitHub Pages preview
+        run: GITHUB_PAGES=true VITE_HQ_PREVIEW=true npm run build
