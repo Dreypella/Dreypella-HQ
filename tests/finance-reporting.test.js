@@ -64,6 +64,18 @@ test('finance statements reconcile to posted double-entry activity by currency a
     assert.equal(cashFlow.statements[0].netCashChange,1400)
     assert.equal(cashFlow.statements[0].classifiedCashChange,1400)
     assert.equal(cashFlow.statements[0].classificationComplete,true)
+    assert.equal(cashFlow.statements[0].reconciled,true)
+    assert.equal(cashFlow.statements[0].reconciliationDifference,0)
+
+    post('Customer receivable collected','finance-report-receivable-01',[
+      {accountCode:'1000-CASH-NGN',currency:'NGN',amount:50,side:'debit'},
+      {accountCode:'1100-RECEIVABLES-NGN',currency:'NGN',amount:50,side:'credit'},
+    ])
+    const partiallyClassifiedCashFlow=finance.getFinanceCashFlow({fromDate:today,toDate:today})
+    assert.equal(partiallyClassifiedCashFlow.statements[0].unclassified,50)
+    assert.equal(partiallyClassifiedCashFlow.statements[0].classificationComplete,false)
+    assert.equal(partiallyClassifiedCashFlow.statements[0].reconciled,true)
+    assert.equal(partiallyClassifiedCashFlow.statements[0].reconciliationDifference,0)
 
     const emptyPeriod = finance.getFinanceProfitAndLoss({fromDate:yesterday,toDate:yesterday})
     assert.equal(emptyPeriod.statements.length,0)
