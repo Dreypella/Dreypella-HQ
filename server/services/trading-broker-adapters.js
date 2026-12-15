@@ -35,6 +35,12 @@ export function createTradingBrokerAdapter(connection, request = brokerRequest) 
         if(!/^[A-Za-z0-9._-]{1,64}$/.test(String(symbol||''))) throw new TypeError('Invalid Exness instrument name.')
         return request(connection,'GET','/v1/configuration/accounts/'+accountId+'/instruments/'+encodeURIComponent(symbol)+'/conditions')
       },
+      getOperationStatus:(operationId) => {
+        if(!/^\\d{1,20}$/.test(String(operationId||''))) throw new TypeError('Invalid Exness operation ID.')
+        return request(connection,'GET','/v1/trading/accounts/'+accountId+'/operations/'+encodeURIComponent(operationId))
+      },
+      getOrdersHistory:(query='') => request(connection,'GET','/v1/history/accounts/'+accountId+'/orders'+query),
+      getDealsHistory:(query='') => request(connection,'GET','/v1/history/accounts/'+accountId+'/deals'+query),
       async submitOrder() { throw Object.assign(new Error('Exness order transmission is not enabled until asynchronous operation status, transaction events, daily P&L and position reconciliation are certified.'),{code:'BROKER_EXECUTION_NOT_CERTIFIED'}) },
       async findOrderByClientId() { throw Object.assign(new Error('Exness order recovery is not enabled until operation and transaction-event correlation is certified.'),{code:'BROKER_EXECUTION_NOT_CERTIFIED'}) },
     }
