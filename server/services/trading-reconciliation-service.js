@@ -156,7 +156,7 @@ export function getTradingRiskEvidence(connectionId) {
     equity:snapshot.equity, marginAvailable:snapshot.margin_available,
     realisedDayPnl:snapshot.realised_day_pnl, unrealisedDayPnl:snapshot.unrealised_pnl,
     feesDay:snapshot.fees_day, swapsDay:snapshot.swaps_day,
-    dailyPnlComplete:Boolean(snapshot.daily_pnl_complete),
+    dailyPnlComplete:Boolean(snapshot.daily_pnl_complete),pnlSource:snapshot.pnl_source,
     brokerTimestamp:snapshot.broker_timestamp,reconciliationStatus:snapshot.reconciliation_status,
   }
   return { account, positions, activeHalt }
