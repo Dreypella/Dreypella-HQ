@@ -5,9 +5,9 @@ function normaliseAlpacaOrder(order) {
 }
 function normaliseOandaOrder(payload) {
   const order = payload.orderCreateTransaction || payload.orderFillTransaction || payload.orderCancelTransaction || payload.order
-  if (!order?.id) throw new Error('OANDA returned no identifiable broker order.')
+  const externalId = order?.id || order?.orderID\n  if (!externalId) throw new Error('OANDA returned no identifiable broker order.')
   const status = payload.orderFillTransaction ? 'filled' : payload.orderCancelTransaction ? 'cancelled' : String(order.state || 'pending').toLowerCase()
-  return { id:String(order.id), status }
+  return { id:String(externalId), status }
 }
 export function createTradingBrokerAdapter(connection, request = brokerRequest) {
   if (!connection?.id || !['alpaca','oanda'].includes(connection.provider)) throw new TypeError('A supported verified broker connection is required.')
