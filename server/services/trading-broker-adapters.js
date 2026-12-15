@@ -11,7 +11,20 @@ function normaliseOandaOrder(payload) {
   return { id:String(externalId), status }
 }
 export function createTradingBrokerAdapter(connection, request = brokerRequest) {
-  if (!connection?.id || !['alpaca','oanda','exness'].includes(connection.provider)) throw new TypeError('A supported verified broker connection is required.')
+  if (!connection?.id || !['alpaca','oanda','exness','headway','assex_markets'].includes(connection.provider)) throw new TypeError('A supported verified broker connection is required.')
+  if (connection.provider === 'headway' || connection.provider === 'assex_markets') {
+    return {
+      getAccount:() => request(connection,'GET','/v1/account'),
+      getPositions:() => request(connection,'GET','/v1/positions'),
+      getOrders:() => request(connection,'GET','/v1/orders'),
+      getInstrument:(symbol) => {
+        if(!/^[A-Za-z0-9._-]{1,64}$/.test(String(symbol||''))) throw new TypeError('Invalid MetaTrader instrument.')
+        return request(connection,'GET','/v1/instruments/'+encodeURIComponent(symbol))
+      },
+      async submitOrder() { throw Object.assign(new Error('MetaTrader order transmission is disabled until the broker-specific demo terminal, deal history, position reconciliation and order recovery are certified.'),{code:'BROKER_EXECUTION_NOT_CERTIFIED'}) },
+      async findOrderByClientId() { throw Object.assign(new Error('MetaTrader order recovery is disabled until broker ticket correlation and terminal reconnect recovery are certified.'),{code:'BROKER_EXECUTION_NOT_CERTIFIED'}) },
+    }
+  }
   if (connection.provider === 'exness') {
     const accountId=encodeURIComponent(connection.external_account_id)
     return {
