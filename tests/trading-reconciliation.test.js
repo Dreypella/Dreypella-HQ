@@ -13,6 +13,7 @@ test('broker reconciliation persists partial fills idempotently and emergency st
   try {
     database = await import('../server/database/connection.js')
     const reconciliation = await import('../server/services/trading-reconciliation-service.js')
+    const execution = await import('../server/services/trading-execution-service.js')
     const db = await database.initializeDatabase()
     const userId = randomUUID(), connectionId = randomUUID(), policyId = randomUUID(), orderId = randomUUID()
     const now = new Date().toISOString()
@@ -36,7 +37,23 @@ test('broker reconciliation persists partial fills idempotently and emergency st
       currency,mode,status,idempotency_key,requested_reason,created_at,updated_at
     ) VALUES(?,?,?,?,'human',?,'forex','EURUSD','buy',1,'market',NULL,1.09,NULL,1.1,1.1,'USD','paper','approved','reconcile-order-key','Test reconciliation',?,?)`)
       .run(orderId,connectionId,policyId,userId,userId,now,now)
-    const identity = { user:{id:userId,status:'active',roles:['CEO'],permissions:['trading.reconcile','trading.risk.manage','trading.read']} }
+    const identity = { user:{id:userId,status:'active',roles:['CEO'],permissions:['trading.reconcile','trading.risk.manage','trading.read','trading.orders.create']} }
+    db.prepare(`INSERT INTO trading_instruments(
+      id,broker_connection_id,market,symbol,min_quantity,max_quantity,quantity_step,price_tick,
+      quantity_precision,price_precision,supported_order_types_json,trading_status,metadata_source,broker_updated_at,updated_at
+    ) VALUES(?,?,'forex','EURUSD',0.01,1000,0.01,0.0001,2,4,'["market","limit"]','open','broker_api',?,?)`)
+      .run(randomUUID(),connectionId,now,now)
+    db.prepare(`INSERT INTO trading_account_snapshots(
+      id,broker_connection_id,external_account_id,currency,balance,equity,margin_used,margin_available,
+      unrealised_pnl,realised_day_pnl,broker_timestamp,received_at,source,fees_day,swaps_day,
+      daily_pnl_complete,reconciliation_status,pnl_source
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'broker_api',0,0,0,'pending','test-incomplete-evidence')`)
+      .run(randomUUID(),connectionId,'paper-account-1','USD',1000,1000,0,500,0,0,now,now)
+    await assert.rejects(
+      () => execution.executeTradingOrder(orderId,identity),
+      error => error.status===409 && error.reasons?.includes('DAILY_PNL_INCOMPLETE') && error.reasons?.includes('ACCOUNT_RECONCILIATION_MISMATCH'),
+    )
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM trading_execution_attempts WHERE order_id=?').get(orderId).count,0)
     const partial = { externalOrderId:'broker-order-1',status:'partially_filled',fills:[{externalFillId:'fill-1',quantity:0.4,price:1.1,fee:0.01,filledAt:now}] }
     const first = reconciliation.recordTradingBrokerUpdate(orderId,partial,identity)
     assert.equal(first.order.status,'partially_filled')
