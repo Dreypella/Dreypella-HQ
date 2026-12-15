@@ -33,10 +33,17 @@ The process verifies that the connected terminal login and server match the conf
 
 ## Configure Dreypella HQ
 
-Set these server-side environment variables in the HQ deployment:
+Set the bridge configuration server-side in the HQ deployment. For one terminal, use `DREYPELLA_MT5_BRIDGE_URL` and `DREYPELLA_MT5_BRIDGE_SECRET`. For multiple broker accounts, use `DREYPELLA_MT5_BRIDGE_REGISTRY_JSON`, keyed by provider, exact terminal server and numeric login. Example:
 
-- `DREYPELLA_MT5_BRIDGE_URL`: private HTTPS base URL reachable by the HQ server.
-- `DREYPELLA_MT5_BRIDGE_SECRET`: the same random secret configured on the terminal host.
+```json
+{
+  "headway|Headway-Demo|12345678": { "url": "https://headway-demo-bridge.internal", "secret": "a-random-secret-of-at-least-32-characters" },
+  "assex_markets|Assex-Demo|87654321": { "url": "https://assex-demo-bridge.internal", "secret": "a-different-random-secret-of-at-least-32-characters" },
+  "mt5_bridge|OtherBroker-Demo|11223344": { "url": "https://other-demo-bridge.internal", "secret": "another-random-secret-of-at-least-32-characters" }
+}
+```
+
+Each registry entry points to a separate, dedicated terminal agent and uses that agent's matching `DREYPELLA_BRIDGE_SECRET`. Keep registry values in deployment secrets, never in source control.
 
 Add a Headway or Assex Markets broker connection in HQ using the numeric MT5 login and exact broker server name. The broker password stays on the Windows terminal host and is never submitted to HQ. The HQ server signs read-only bridge requests with HMAC-SHA256 and a short timestamp window.
 
