@@ -130,7 +130,7 @@ function reconcileMarginEvidence(provider, account, positions) {
     const availableDifference = Math.abs(account.marginAvailable - (account.equity - account.marginUsed))
     return equityDifference <= tolerance && availableDifference <= tolerance ? 'matched' : 'mismatch'
   }
-  if (provider === 'headway' || provider === 'assex_markets') {
+  if (['headway','assex_markets','mt5_bridge'].includes(provider)) {
     const equityDifference=Math.abs(account.equity-(account.balance+account.unrealisedPnl+account.credit))
     const availableDifference=Math.abs(account.marginAvailable-(account.equity-account.marginUsed))
     return equityDifference<=tolerance&&availableDifference<=tolerance?'matched':'mismatch'
@@ -281,7 +281,7 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
       realisedDayPnl:daily.realisedDayPnl,unrealisedPnl:equity-balance,feesDay:daily.feesDay,swapsDay:daily.swapsDay,
       dailyPnlComplete:daily.dailyPnlComplete,pnlSource:daily.pnlSource}
     if(!daily.dailyPnlComplete) recordEvent(db,connection.id,null,actorId,'exness_daily_pnl_incomplete',daily)
-  } else if (connection.provider === 'headway' || connection.provider === 'assex_markets') {
+  } else if (['headway','assex_markets','mt5_bridge'].includes(connection.provider)) {
     const terminal=await request(connection,'GET','/v1/account')
     const open=await request(connection,'GET','/v1/positions')
     currency=String(terminal.currency||connection.account_currency).toUpperCase()
@@ -603,7 +603,7 @@ export async function sweepTradingAccountSnapshots() {
   if (snapshotSweepRunning) return { skipped:true, reason:'A broker snapshot sweep is already running.' }
   snapshotSweepRunning = true
   const db = getDatabase(), now = Date.now()
-  const connections = db.prepare("SELECT id FROM trading_broker_connections WHERE status='verified' AND provider IN ('alpaca','oanda','exness','headway','assex_markets') ORDER BY created_at").all()
+  const connections = db.prepare("SELECT id FROM trading_broker_connections WHERE status='verified' AND provider IN ('alpaca','oanda','exness','headway','assex_markets','mt5_bridge') ORDER BY created_at").all()
   const results = { scanned:connections.length, refreshed:0, skipped:0, failed:[] }
   try {
     for (const connection of connections) {
