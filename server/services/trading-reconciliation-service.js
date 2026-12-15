@@ -86,7 +86,7 @@ function persistPositionSnapshot(db, connectionId, positions, now) {
   }
 }
 export async function refreshTradingAccountSnapshot(connectionId, identity) {
-  const actorId = requirePermission(identity, 'trading.reconcile')
+  const actorId = identity ? requirePermission(identity, 'trading.reconcile') : null
   const db = getDatabase(), connection = db.prepare("SELECT * FROM trading_broker_connections WHERE id=? AND status='verified'").get(String(connectionId))
   if (!connection) throw new TypeError('A verified broker connection is required.')
   let account, positions, currency
@@ -320,4 +320,26 @@ export async function refreshTradingInstrumentMetadata(connectionId, symbolInput
     symbol,market,minQuantity,maxQuantity,quantityStep,priceTick,quantityPrecision,pricePrecision,tradingStatus,
   })
   return db.prepare('SELECT * FROM trading_instruments WHERE broker_connection_id=? AND symbol=?').get(connection.id,symbol)
+}
+
+let snapshotSweepRunning = false
+export async function sweepTradingAccountSnapshots() {
+  if (snapshotSweepRunning) return { skipped:true, reason:'A broker snapshot sweep is already running.' }
+  snapshotSweepRunning = true
+  const db = getDatabase(), now = Date.now()
+  const connections = db.prepare("SELECT id FROM trading_broker_connections WHERE status='verified' AND provider IN ('alpaca','oanda') ORDER BY created_at").all()
+  const results = { scanned:connections.length, refreshed:0, skipped:0, failed:[] }
+  try {
+    for (const connection of connections) {
+      const latest = db.prepare('SELECT received_at FROM trading_account_snapshots WHERE broker_connection_id=? ORDER BY received_at DESC LIMIT 1').get(connection.id)
+      if (latest && now - Date.parse(latest.received_at) < 5 * 60_000) { results.skipped++; continue }
+      try {
+        await refreshTradingAccountSnapshot(connection.id,null)
+        results.refreshed++
+      } catch (error) {
+        results.failed.push({connectionId:connection.id,error:error instanceof Error ? error.message : 'Broker snapshot failed.'})
+      }
+    }
+    return results
+  } finally { snapshotSweepRunning = false }
 }
