@@ -68,3 +68,17 @@ test('Exness adapter is read-only until asynchronous order recovery and reconcil
   await assert.rejects(()=>adapter.submitOrder(),error=>error.code==='BROKER_EXECUTION_NOT_CERTIFIED')
   await assert.rejects(()=>adapter.findOrderByClientId('client-id'),error=>error.code==='BROKER_EXECUTION_NOT_CERTIFIED')
 })
+
+
+test('Exness operation recovery validates operation IDs and queries the account-scoped status endpoint',async()=>{
+  const paths=[]
+  const client=createExnessClient(connection,{apiKey:'exness-test-public-key',privateKeyPem,discoveryBaseUrl:'https://gateway-operation.exness.test'},async(url)=>{
+    if(url.includes('/access-point'))return new Response(JSON.stringify({access_point:'https://account-operation.exness.test',account_id:'123456789'}),{status:200})
+    paths.push(new URL(url).pathname)
+    return new Response(JSON.stringify({operation_id:'777',status:'confirmed'}),{status:200})
+  })
+  await assert.rejects(()=>client.getOperationStatus('bad-id'),/Invalid Exness operation ID/)
+  const status=await client.getOperationStatus('777')
+  assert.equal(status.status,'confirmed')
+  assert.deepEqual(paths,['/v1/trading/accounts/123456789/operations/777'])
+})
