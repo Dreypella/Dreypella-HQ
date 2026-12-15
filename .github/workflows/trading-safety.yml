@@ -10,8 +10,12 @@ jobs:
   trading-safety:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: node --test tests/trading-risk-engine.test.js tests/trading-execution-engine.test.js tests/trading-fundamental-engine.test.js tests/trading-order-idempotency.test.js tests/trading-reconciliation.test.js tests/trading-account-snapshots.test.js tests/trading-broker-adapters.test.js tests/trading-exness-signing.test.js tests/trading-exness-client.test.js tests/trading-exness-reconciliation.test.js tests/trading-exness-event-stream.test.js tests/trading-metatrader-bridge.test.js tests/trading-broker-catalog.test.js
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run trading safety tests
+        run: node --test tests/trading-risk-engine.test.js tests/trading-execution-engine.test.js tests/trading-fundamental-engine.test.js tests/trading-order-idempotency.test.js tests/trading-reconciliation.test.js tests/trading-account-snapshots.test.js tests/trading-broker-adapters.test.js tests/trading-exness-signing.test.js tests/trading-exness-client.test.js tests/trading-exness-reconciliation.test.js tests/trading-exness-event-stream.test.js tests/trading-metatrader-bridge.test.js tests/trading-broker-catalog.test.js
