@@ -100,6 +100,16 @@ export function startExnessEventStream({
         maxPayload:2*1024*1024,
         followRedirects:false,
       })
+      socket.on('unexpected-response',(_request,response)=>{
+        const status=Number(response.statusCode||0)
+        lastErrorCode=status===429?'REQUEST_RATE_LIMIT':'WEBSOCKET_HANDSHAKE_'+String(status)
+        updateStreamState(db,connection.id,'exness','error',{lastEventAt,lastSnapshotAt,lastErrorCode})
+        response.resume()
+        if([400,401,403,404,429].includes(status)){
+          active=false
+          socket?.terminate()
+        }else scheduleReconnect()
+      })
       socket.on('open',()=>{
         attempt=0
         lastErrorCode=null
