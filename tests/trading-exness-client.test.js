@@ -77,7 +77,7 @@ test('Exness operation recovery validates operation IDs and queries the account-
     paths.push(new URL(url).pathname)
     return new Response(JSON.stringify({operation_id:'777',status:'confirmed'}),{status:200})
   })
-  await assert.rejects(()=>client.getOperationStatus('bad-id'),/Invalid Exness operation ID/)
+  assert.throws(()=>client.getOperationStatus('bad-id'),/Invalid Exness operation ID/)
   const status=await client.getOperationStatus('777')
   assert.equal(status.status,'confirmed')
   assert.deepEqual(paths,['/v1/trading/accounts/123456789/operations/777'])
