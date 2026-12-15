@@ -10,7 +10,7 @@ function requirePermission(identity, permission) {
   return identity.user.id
 }
 function recordEvent(db, connectionId, orderId, actorId, type, details = {}) {
-  db.prepare('INSERT INTO trading_events(id,order_id,broker_connection_id,actor_type,actor_id,event_type,details_json,occurred_at) VALUES(?,?,? ,\'human\',?,?,?,?)')
+  db.prepare('INSERT INTO trading_events(id,order_id,broker_connection_id,actor_type,actor_id,event_type,details_json,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
     .run(randomUUID(), orderId || null, connectionId, actorId ? 'human' : 'system', actorId || 'trading-reconciliation', type, JSON.stringify(details), new Date().toISOString())
 }
 function finite(value, label) {
