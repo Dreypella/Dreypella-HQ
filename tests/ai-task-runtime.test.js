@@ -30,6 +30,8 @@ test('AI employee draft runs require assignment and human approval, then return 
     tasks.assignTaskToAiEmployee(task.id,{aiEmployeeId:employee.id,reason:'Delegate operational research draft'},identity)
     const result=await tasks.runAssignedAiTaskDraft(task.id,identity,async input=>{
       assert.equal(input.employee.id,employee.id)
+      assert.ok(input.signal instanceof AbortSignal)
+      assert.equal(input.signal.aborted,false)
       assert.match(input.systemPrompt,/no tools/i)
       assert.match(input.userPrompt,/service quality improvement plan/i)
       return {outputText:'Draft: establish service-level measures, track delays and review weekly exceptions.',model:'test-model'}
