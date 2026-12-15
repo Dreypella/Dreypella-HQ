@@ -362,13 +362,28 @@ export function getFinanceCashFlow(filters={}) {
     JOIN finance_accounts a ON a.code=l.account_code AND a.is_cash_account=1
     WHERE e.status='posted' AND substr(e.posted_at,1,10)>=? AND substr(e.posted_at,1,10)<=?
     GROUP BY e.id,e.currency,e.posted_at`).all(fromDate,toDate)
+  const cashBalances=db.prepare(`SELECT e.currency,
+    SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS balanceMinorUnits
+    FROM finance_journal_entries e JOIN finance_journal_lines l ON l.journal_entry_id=e.id
+    JOIN finance_accounts a ON a.code=l.account_code AND a.is_cash_account=1
+    WHERE e.status='posted' AND substr(e.posted_at,1,10)<?
+    GROUP BY e.currency`)
+  const openingRows=cashBalances.all(fromDate)
+  const closingRows=db.prepare(`SELECT e.currency,
+    SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS balanceMinorUnits
+    FROM finance_journal_entries e JOIN finance_journal_lines l ON l.journal_entry_id=e.id
+    JOIN finance_accounts a ON a.code=l.account_code AND a.is_cash_account=1
+    WHERE e.status='posted' AND substr(e.posted_at,1,10)<=?
+    GROUP BY e.currency`).all(toDate)
   const offsets=db.prepare(`SELECT l.journal_entry_id AS journalEntryId,a.cash_flow_category AS category,
     SUM(CASE WHEN l.side='debit' THEN l.amount_minor_units ELSE -l.amount_minor_units END) AS offsetDelta
     FROM finance_journal_lines l JOIN finance_accounts a ON a.code=l.account_code
     WHERE a.is_cash_account=0 GROUP BY l.journal_entry_id,a.cash_flow_category`).all()
   const byEntry=new Map()
   for(const row of offsets){const list=byEntry.get(row.journalEntryId)||[];list.push(row);byEntry.set(row.journalEntryId,list)}
-  const currencies=[...new Set(cash.map(row=>row.currency))]
+  const openingByCurrency=new Map(openingRows.map(row=>[row.currency,row.balanceMinorUnits||0]))
+  const closingByCurrency=new Map(closingRows.map(row=>[row.currency,row.balanceMinorUnits||0]))
+  const currencies=[...new Set([...cash.map(row=>row.currency),...openingByCurrency.keys(),...closingByCurrency.keys()])]
   const statements=currencies.map(currency=>{
     const movements={operating:0,investing:0,financing:0,unclassified:0}
     let netCashChange=0
@@ -379,19 +394,23 @@ export function getFinanceCashFlow(filters={}) {
         movements[category]-=offset.offsetDelta
       }
     }
+    const openingCash=openingByCurrency.get(currency)||0
+    const endingCash=closingByCurrency.get(currency)||0
     const classifiedCashChange=movements.operating+movements.investing+movements.financing+movements.unclassified
-    const reconciliationDifference=netCashChange-classifiedCashChange
+    const classificationDifference=netCashChange-classifiedCashChange
+    const balanceMovementDifference=netCashChange-(endingCash-openingCash)
     return {currency,operating:Number((movements.operating/100).toFixed(2)),investing:Number((movements.investing/100).toFixed(2)),
       financing:Number((movements.financing/100).toFixed(2)),unclassified:Number((movements.unclassified/100).toFixed(2)),
+      openingCash:Number((openingCash/100).toFixed(2)),endingCash:Number((endingCash/100).toFixed(2)),
       netCashChange:Number((netCashChange/100).toFixed(2)),
       classifiedCashChange:Number((classifiedCashChange/100).toFixed(2)),
-      reconciliationDifference:Number((reconciliationDifference/100).toFixed(2)),
-      reconciled:reconciliationDifference===0,
+      reconciliationDifference:Number((classificationDifference/100).toFixed(2)),
+      balanceMovementDifference:Number((balanceMovementDifference/100).toFixed(2)),
+      reconciled:classificationDifference===0&&balanceMovementDifference===0,
       classificationComplete:movements.unclassified===0}
   })
   return {fromDate,toDate,statements}
 }
-
 
 function financeStatementAmountMinor(value) {
   if(typeof value!=='number'||!Number.isFinite(value)||value===0||Math.abs(value)>1000000000000)
