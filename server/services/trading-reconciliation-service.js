@@ -161,6 +161,82 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
       executionReady:false, reason:'Daily realised P&L, fees, swaps and independent position/fill reconciliation are not yet complete.' }
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
+
+export function reconcilePositionsFromBaseline(db, connectionId, snapshotId) {
+  const baseline = db.prepare('SELECT * FROM trading_position_baseline_sets WHERE broker_connection_id=? ORDER BY approved_at DESC LIMIT 1').get(connectionId)
+  if (!baseline) {
+    db.prepare("UPDATE trading_account_snapshots SET reconciliation_status='pending' WHERE id=?").run(snapshotId)
+    return { status:'pending', reason:'FOUNDER_BASELINE_REQUIRED', differences:[] }
+  }
+  const expected = new Map()
+  const actual = new Map()
+  const add = (map,symbol,quantity) => map.set(symbol,(map.get(symbol)||0)+quantity)
+  const baselineRows = db.prepare('SELECT * FROM trading_position_baseline_positions WHERE baseline_set_id=?').all(baseline.id)
+  for (const row of baselineRows) add(expected,row.symbol,(row.side==='short'?-1:1)*row.quantity)
+  const fills = db.prepare(`SELECT f.quantity,o.symbol,o.side FROM trading_fills f
+    JOIN trading_orders o ON o.id=f.order_id
+    WHERE f.broker_connection_id=? AND f.filled_at>? ORDER BY f.filled_at,f.id`).all(connectionId,baseline.approved_at)
+  for (const fill of fills) add(expected,fill.symbol,(fill.side==='sell'?-1:1)*fill.quantity)
+  const brokerPositions = db.prepare("SELECT symbol,side,quantity FROM trading_positions WHERE broker_connection_id=? AND status='open'").all(connectionId)
+  const sides = new Map()
+  for (const row of brokerPositions) {
+    add(actual,row.symbol,(row.side==='short'?-1:1)*row.quantity)
+    const current=sides.get(row.symbol)||{long:0,short:0}
+    current[row.side]+=row.quantity
+    sides.set(row.symbol,current)
+  }
+  const symbols = new Set([...expected.keys(),...actual.keys()])
+  const differences = []
+  for (const symbol of symbols) {
+    const instrument = db.prepare('SELECT quantity_step FROM trading_instruments WHERE broker_connection_id=? AND symbol=?').get(connectionId,symbol)
+    const tolerance = instrument?.quantity_step ? Math.max(1e-8,Number(instrument.quantity_step)/2) : 1e-8
+    const expectedQuantity=expected.get(symbol)||0,actualQuantity=actual.get(symbol)||0
+    const side=sides.get(symbol)||{long:0,short:0}
+    if (Math.abs(expectedQuantity-actualQuantity)>tolerance || (side.long>tolerance&&side.short>tolerance)) {
+      differences.push({symbol,expectedNetQuantity:expectedQuantity,brokerNetQuantity:actualQuantity,
+        longQuantity:side.long,shortQuantity:side.short,tolerance,
+        reason:side.long>tolerance&&side.short>tolerance?'HEDGED_POSITION_MODE_UNVERIFIED':'POSITION_QUANTITY_MISMATCH'})
+    }
+  }
+  const status=differences.length?'mismatch':'matched'
+  const previous=db.prepare('SELECT reconciliation_status FROM trading_account_snapshots WHERE id=?').get(snapshotId)?.reconciliation_status
+  db.prepare('UPDATE trading_account_snapshots SET reconciliation_status=? WHERE id=?').run(status,snapshotId)
+  if(previous!==status) recordEvent(db,connectionId,null,null,'broker_position_reconciliation_'+status,{
+    snapshotId,baselineSetId:baseline.id,baselineApprovedAt:baseline.approved_at,
+    baselinePositionCount:baselineRows.length,postBaselineFillCount:fills.length,differences,
+  })
+  return {status,baselineSetId:baseline.id,baselineApprovedAt:baseline.approved_at,differences}
+}
+export function approveTradingPositionBaseline(connectionId, reason, identity) {
+  if (!identity?.user?.id || identity.user.status!=='active' ||
+      !identity.user.roles?.includes('Founder Authority') ||
+      !identity.user.permissions?.includes('trading.risk.manage')) {
+    throw Object.assign(new Error('Only Founder Authority can approve a broker position baseline.'),{status:403})
+  }
+  if (typeof reason!=='string'||!reason.trim()||reason.trim().length>1000) throw new TypeError('A Founder Authority baseline approval reason is required.')
+  const db=getDatabase()
+  const snapshot=db.prepare('SELECT * FROM trading_account_snapshots WHERE broker_connection_id=? ORDER BY received_at DESC LIMIT 1').get(connectionId)
+  if(!snapshot)throw Object.assign(new Error('A broker account snapshot is required before approving a position baseline.'),{status:409})
+  if(db.prepare('SELECT 1 FROM trading_position_baseline_sets WHERE source_snapshot_id=?').get(snapshot.id))throw Object.assign(new Error('This account snapshot already has an approved baseline.'),{status:409})
+  const positions=db.prepare("SELECT * FROM trading_positions WHERE broker_connection_id=? AND status='open' ORDER BY symbol,side").all(connectionId)
+  const id=randomUUID(),now=new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try{
+    db.prepare('INSERT INTO trading_position_baseline_sets(id,broker_connection_id,source_snapshot_id,approved_by,approved_at,approval_reason) VALUES(?,?,?,?,?,?)')
+      .run(id,connectionId,snapshot.id,identity.user.id,now,reason.trim())
+    for(const position of positions){
+      db.prepare('INSERT INTO trading_position_baseline_positions(id,baseline_set_id,symbol,market,side,quantity,average_entry_price) VALUES(?,?,?,?,?,?,?)')
+        .run(randomUUID(),id,position.symbol,position.market,position.side,position.quantity,position.average_entry_price)
+    }
+    const reconciliation=reconcilePositionsFromBaseline(db,connectionId,snapshot.id)
+    recordEvent(db,connectionId,null,identity.user.id,'trading_position_baseline_approved',{
+      baselineSetId:id,snapshotId:snapshot.id,positionCount:positions.length,reason:reason.trim(),reconciliationStatus:reconciliation.status,
+    })
+    db.exec('COMMIT')
+    return {baselineSetId:id,snapshotId:snapshot.id,positionCount:positions.length,...reconciliation}
+  }catch(error){db.exec('ROLLBACK');throw error}
+}
+
 export function getTradingRiskEvidence(connectionId) {
   const db = getDatabase()
   const snapshot = db.prepare('SELECT * FROM trading_account_snapshots WHERE broker_connection_id=? ORDER BY broker_timestamp DESC,received_at DESC LIMIT 1').get(connectionId)
