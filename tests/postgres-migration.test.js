@@ -22,8 +22,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0004_boardroom_governance\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0005_ai_governance_workspaces\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0006_trading_safety\.sql\s+[a-f0-9]{64}$/m)
-  assert.match(result.stdout, /^0007_ai_ceo_coordination\\.sql\\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\\n').length, 7)
+  assert.match(result.stdout, /^0007_ai_ceo_coordination\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 7)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -89,7 +89,7 @@ test('PostgreSQL AI CEO migration includes dependencies, delegation and immutabl
   assert.match(migration,/ai\\.coordination\\.approve/)
 })
 
-test('PostgreSQL AI CEO migration includes dependency, delegation and immutable review records',()=>{\n  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0007_ai_ceo_coordination.sql'),'utf8')\n  for(const table of ['ai_coordination_plans','ai_coordination_items','task_dependencies','ai_coordination_events','ai_coordination_reviews']) assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')\n  assert.match(migration,/prevent_ai_coordination_audit_mutation/)\n  assert.match(migration,/ai\\.coordination\\.approve/)\n})\n\ntest('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
+test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0006_trading_safety.sql'),'utf8')
   for(const table of ['trading_broker_connections','trading_risk_policies','trading_orders','trading_events','trading_account_snapshots','trading_positions','trading_execution_attempts','trading_fills','trading_risk_halts']){
     assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
