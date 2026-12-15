@@ -164,7 +164,7 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
 }
 
 export function reconcilePositionsFromBaseline(db, connectionId, snapshotId) {
-  const baseline = db.prepare('SELECT * FROM trading_position_baseline_sets WHERE broker_connection_id=? ORDER BY approved_at DESC LIMIT 1').get(connectionId)
+  const baseline = db.prepare('SELECT b.*,s.received_at AS baseline_snapshot_at FROM trading_position_baseline_sets b JOIN trading_account_snapshots s ON s.id=b.source_snapshot_id WHERE b.broker_connection_id=? ORDER BY b.approved_at DESC LIMIT 1').get(connectionId)
   if (!baseline) {
     db.prepare("UPDATE trading_account_snapshots SET reconciliation_status='pending' WHERE id=?").run(snapshotId)
     return { status:'pending', reason:'FOUNDER_BASELINE_REQUIRED', differences:[] }
@@ -176,7 +176,7 @@ export function reconcilePositionsFromBaseline(db, connectionId, snapshotId) {
   for (const row of baselineRows) add(expected,row.symbol,(row.side==='short'?-1:1)*row.quantity)
   const fills = db.prepare(`SELECT f.quantity,o.symbol,o.side FROM trading_fills f
     JOIN trading_orders o ON o.id=f.order_id
-    WHERE f.broker_connection_id=? AND f.filled_at>? ORDER BY f.filled_at,f.id`).all(connectionId,baseline.approved_at)
+    undefined`).all(connectionId,baseline.baseline_snapshot_at)
   for (const fill of fills) add(expected,fill.symbol,(fill.side==='sell'?-1:1)*fill.quantity)
   const brokerPositions = db.prepare("SELECT symbol,side,quantity FROM trading_positions WHERE broker_connection_id=? AND status='open'").all(connectionId)
   const sides = new Map()
