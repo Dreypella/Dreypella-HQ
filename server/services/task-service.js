@@ -306,8 +306,13 @@ export async function runAssignedAiTaskDraft(taskId,identity,provider=callOpenAi
     db.exec('BEGIN IMMEDIATE')
     try{
       db.prepare("UPDATE ai_task_runs SET status='failed',error_text=?,finished_at=? WHERE id=? AND status='running'").run(message,now,run.id)
-      db.prepare("UPDATE tasks SET status='failed',updated_at=? WHERE id=? AND status='running'").run(now,id)
-      recordEvent(db,id,{type:'ai_employee',id:employee.id},'ai_task_run_failed','running','failed',{runId:run.id,error:message})
+      const currentTask=db.prepare('SELECT status FROM tasks WHERE id=?').get(id)
+      const taskStillRunning=currentTask?.status==='running'
+      if(taskStillRunning)db.prepare("UPDATE tasks SET status='failed',updated_at=? WHERE id=? AND status='running'").run(now,id)
+      recordEvent(db,id,{type:'ai_employee',id:employee.id},
+        taskStillRunning?'ai_task_run_failed':'ai_task_output_rejected',
+        currentTask?.status||null,taskStillRunning?'failed':currentTask?.status||null,
+        {runId:run.id,error:message,taskStatePreserved:!taskStillRunning})
       db.exec('COMMIT')
     }catch(updateError){db.exec('ROLLBACK');throw updateError}
     throw Object.assign(new Error(message),{status:502})
