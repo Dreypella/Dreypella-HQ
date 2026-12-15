@@ -196,10 +196,10 @@ export function transitionTask(taskId, nextStatus, actorInput, identity, details
   return readTask(id)
 }
 
-async function callOpenAiTaskDraft({apiKey,model,systemPrompt,userPrompt}){
+async function callOpenAiTaskDraft({apiKey,model,systemPrompt,userPrompt,signal}){
   const endpoint=process.env.DREYPELLA_OPENAI_RESPONSES_URL||'https://api.openai.com/v1/responses'
   const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
-    body:JSON.stringify({model,input:[
+    signal,body:JSON.stringify({model,input:[
       {role:'system',content:[{type:'input_text',text:systemPrompt}]},
       {role:'user',content:[{type:'input_text',text:userPrompt}]},
     ],max_output_tokens:1800,store:false})})
@@ -276,7 +276,8 @@ export async function runAssignedAiTaskDraft(taskId,identity,provider=callOpenAi
   }catch(error){db.exec('ROLLBACK');throw error}
 
   try{
-    const result=await provider({apiKey,model,systemPrompt,userPrompt,task,employee})
+    const signal=AbortSignal.timeout(45_000)
+    const result=await provider({apiKey,model,systemPrompt,userPrompt,task,employee,signal})
     const outputText=requiredText(result?.outputText,'AI draft output',50000),usedModel=typeof result.model==='string'&&result.model.trim()?result.model.trim():model
     const now=new Date().toISOString()
     db.exec('BEGIN IMMEDIATE')
