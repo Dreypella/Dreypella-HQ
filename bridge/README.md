@@ -1,6 +1,6 @@
 # Dreypella HQ MetaTrader 5 read-only bridge
 
-This agent connects a dedicated Windows host to a local MetaTrader 5 terminal. It supports Headway and Assex Markets accounts through the terminal server name selected in the account connection. The agent is deliberately read-only: it can verify account identity, read positions and pending orders, inspect instrument conditions, and retrieve the current UTC day's deal history. It does not place, amend, cancel or close trades.
+This agent connects a dedicated Windows host to a local MetaTrader 5 terminal. It supports Headway, Assex Markets and other eligible MT5 brokers through the exact terminal server name selected in the account connection. The agent is deliberately read-only: it can verify account identity, read positions and pending orders, inspect instrument conditions, and retrieve the current UTC day's deal history. It does not place, amend, cancel or close trades.
 
 ## Requirements
 
