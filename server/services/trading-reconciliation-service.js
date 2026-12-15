@@ -151,13 +151,14 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
       .run(id,connection.id,connection.external_account_id,currency,account.balance,account.equity,
         account.marginUsed,account.marginAvailable,account.unrealisedPnl,account.realisedDayPnl,
         now,now,account.feesDay,account.swapsDay,account.dailyPnlComplete?1:0,'pending',marginReconciliationStatus,account.pnlSource)
+    const positionReconciliation = reconcilePositionsFromBaseline(db,connection.id,id)
     recordEvent(db, connection.id, null, actorId, 'broker_account_snapshot_recorded', {
       snapshotId:id,positionCount:positions.length,dailyPnlComplete:account.dailyPnlComplete,
-      pnlSource:account.pnlSource,reconciliationStatus:'pending',marginReconciliationStatus,
+      pnlSource:account.pnlSource,reconciliationStatus:positionReconciliation.status,marginReconciliationStatus,
     })
     db.exec('COMMIT')
     return { id, connectionId:connection.id, currency, ...account, positionCount:positions.length,
-      brokerTimestamp:now, receivedAt:now, reconciliationStatus:'pending',marginReconciliationStatus,
+      brokerTimestamp:now, receivedAt:now, reconciliationStatus:positionReconciliation.status,marginReconciliationStatus,
       executionReady:false, reason:'Daily realised P&L, fees, swaps and independent position/fill reconciliation are not yet complete.' }
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
@@ -217,6 +218,8 @@ export function approveTradingPositionBaseline(connectionId, reason, identity) {
   const db=getDatabase()
   const snapshot=db.prepare('SELECT * FROM trading_account_snapshots WHERE broker_connection_id=? ORDER BY received_at DESC LIMIT 1').get(connectionId)
   if(!snapshot)throw Object.assign(new Error('A broker account snapshot is required before approving a position baseline.'),{status:409})
+  if(Date.now()-Date.parse(snapshot.received_at)>60_000)throw Object.assign(new Error('Refresh the broker account snapshot immediately before approving a position baseline.'),{status:409})
+  if(snapshot.margin_reconciliation_status!=='matched')throw Object.assign(new Error('Broker margin and equity must reconcile before approving a position baseline.'),{status:409})
   if(db.prepare('SELECT 1 FROM trading_position_baseline_sets WHERE source_snapshot_id=?').get(snapshot.id))throw Object.assign(new Error('This account snapshot already has an approved baseline.'),{status:409})
   const positions=db.prepare("SELECT * FROM trading_positions WHERE broker_connection_id=? AND status='open' ORDER BY symbol,side").all(connectionId)
   const id=randomUUID(),now=new Date().toISOString()
@@ -328,6 +331,8 @@ export function recordTradingBrokerUpdate(orderId, update, identity) {
       .run(externalOrderId,attemptStatus,errorCode,now,now,attemptId)
     db.prepare('UPDATE trading_orders SET status=?,external_order_id=?,submitted_at=COALESCE(submitted_at,?),updated_at=? WHERE id=?')
       .run(orderStatus,externalOrderId,now,now,order.id)
+    const latestSnapshot=db.prepare('SELECT id FROM trading_account_snapshots WHERE broker_connection_id=? ORDER BY received_at DESC LIMIT 1').get(order.broker_connection_id)
+    if(latestSnapshot) reconcilePositionsFromBaseline(db,order.broker_connection_id,latestSnapshot.id)
     recordEvent(db,order.broker_connection_id,order.id,actorId,'broker_order_reconciled',{
       brokerStatus:normalized,orderStatus,attemptStatus,externalOrderId,
       fillCount:additions.length,totalFilled:fillSummary.totalFilled,remaining:fillSummary.remaining,
