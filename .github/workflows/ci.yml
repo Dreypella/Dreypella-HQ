@@ -121,3 +121,6 @@ jobs:
           if (!Array.isArray(snapshot.schemaObjects)) throw new Error('Schema object metadata is missing.')
           console.log(`Verified ${snapshot.tables.length} tables and ${snapshot.schemaObjects.length} schema objects.`)
           NODE
+          export_file="$(find "$export_root/export" -name '*.json' -print -quit)"
+          test -n "$export_file"
+          DREYPELLA_HQ_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dreypella_hq_test?sslmode=disable CI=true node scripts/verify-postgres-export-parity.js "$export_file"
