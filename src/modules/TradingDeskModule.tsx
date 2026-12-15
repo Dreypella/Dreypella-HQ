@@ -378,7 +378,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                   <label>Exness public API key<input type="password" autoComplete="off" required value={connection.apiKey} onChange={(event) => updateConnection('apiKey', event.target.value)} /></label>
                   <label className="td-wide">Exness DNS gateway HTTPS URL<input type="url" required value={connection.discoveryBaseUrl} onChange={(event) => updateConnection('discoveryBaseUrl', event.target.value)} placeholder="https://your-gateway.exness.com" /></label>
                   <label className="td-wide">Exness Ed25519 private key (128-character hex or PKCS#8 PEM)<textarea required autoComplete="off" spellCheck={false} value={connection.privateKeyPem} onChange={(event) => updateConnection('privateKeyPem', event.target.value)} placeholder="128-character hex or -----BEGIN PRIVATE KEY-----" /></label>
-                  <p className="td-wide td-hint">Use an eligible Exness API account and a restricted key. Verification checks the account ID and confirms the broker's demo/live flag. The private key is encrypted server-side and is never shown again after saving.</p>
+                  <p className="td-wide td-hint">Create the Exness key with Trading: Read-only scope and select only the account(s) needed. Do not grant Transfers or Partnership scopes. Verification checks account identity and the demo/live flag. The private key is encrypted server-side and is never shown again after saving.</p>
                 </>
               ) : (
                 <>
