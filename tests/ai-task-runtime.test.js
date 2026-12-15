@@ -99,6 +99,20 @@ test('AI employee draft runs require assignment and human approval, then return 
     assert.equal(tasks.listAiTaskRuns(reassignedTask.id,identity)[0].status,'failed')
     assert.match(tasks.listAiTaskRuns(reassignedTask.id,identity)[0].errorText,/assignment.*changed/i)
     assert.ok(tasks.getTask(reassignedTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
+
+    const suspendedPolicyTask=tasks.createTask({title:'Reject stale AI output after policy suspension',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
+    tasks.assignTaskToAiEmployee(suspendedPolicyTask.id,{aiEmployeeId:employee.id,reason:'Verify output is bound to an active approved policy'},identity)
+    await assert.rejects(
+      ()=>tasks.runAssignedAiTaskDraft(suspendedPolicyTask.id,identity,async()=>{
+        workspace.reviewAiAgentPolicy(policy.id,'suspended','Policy withdrawn while the draft was running.',identity)
+        return {outputText:'This output must not be accepted after policy suspension.',model:'test-model'}
+      }),
+      error=>error.status===502&&/policy changed/i.test(error.message),
+    )
+    assert.equal(tasks.getTask(suspendedPolicyTask.id,identity).status,'failed')
+    assert.equal(tasks.listAiTaskRuns(suspendedPolicyTask.id,identity)[0].status,'failed')
+    assert.match(tasks.listAiTaskRuns(suspendedPolicyTask.id,identity)[0].errorText,/policy changed/i)
+    assert.ok(tasks.getTask(suspendedPolicyTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
   }finally{
     try{const database=await import('../server/database/connection.js');database.closeDatabase()}catch{}
     if(previousDataDir===undefined)delete process.env.DREYPELLA_DATA_DIR
