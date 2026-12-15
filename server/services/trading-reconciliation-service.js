@@ -1,0 +1,271 @@
+import { randomUUID } from 'node:crypto'
+import { getDatabase } from '../database/connection.js'
+import { brokerRequest } from './trading-service.js'
+import { evaluateTradingRisk } from './trading-risk-engine.js'
+import { hashExecutionRequest, normalizeBrokerOrderState, validateExecutionTransition, validateFillSet } from './trading-execution-engine.js'
+
+function requirePermission(identity, permission) {
+  if (!identity?.user?.id || identity.user.status !== 'active') throw new Error('Authentication required.')
+  if (!identity.user.permissions?.includes(permission)) throw new Error('Permission denied.')
+  return identity.user.id
+}
+function recordEvent(db, connectionId, orderId, actorId, type, details = {}) {
+  db.prepare('INSERT INTO trading_events(id,order_id,broker_connection_id,actor_type,actor_id,event_type,details_json,occurred_at) VALUES(?,?,? ,\'human\',?,?,?,?)')
+    .run(randomUUID(), orderId || null, connectionId, actorId ? 'human' : 'system', actorId || 'trading-reconciliation', type, JSON.stringify(details), new Date().toISOString())
+}
+function finite(value, label) {
+  const number = Number(value)
+  if (!Number.isFinite(number) || number < 0) throw new TypeError('Broker returned invalid ' + label + '.')
+  return number
+}
+function alpacaPositions(rows, currency) {
+  if (!Array.isArray(rows)) throw new TypeError('Alpaca returned an invalid positions response.')
+  return rows.map(row => {
+    const assetClass = String(row.asset_class || '')
+    const market = assetClass === 'crypto' ? 'crypto' : assetClass === 'us_equity' ? 'stocks' : null
+    if (!market) throw new TypeError('An Alpaca position has an unsupported asset class; reconciliation is blocked.')
+    return {
+      externalPositionId: String(row.asset_id || row.symbol),
+      symbol: String(row.symbol).toUpperCase(), market,
+      side: row.side === 'short' ? 'short' : 'long',
+      quantity: finite(row.qty, 'position quantity'),
+      averageEntryPrice: finite(row.avg_entry_price, 'average entry price'),
+      markPrice: finite(row.current_price, 'mark price'),
+      unrealisedPnl: Number(row.unrealized_pl || 0), currency,
+    }
+  })
+}
+function oandaPositions(rows, currency) {
+  if (!Array.isArray(rows)) throw new TypeError('OANDA returned an invalid open-positions response.')
+  const result = []
+  for (const row of rows) {
+    const symbol = String(row.instrument || '').toUpperCase()
+    if (!symbol) throw new TypeError('OANDA position is missing its instrument.')
+    for (const side of ['long','short']) {
+      const leg = row[side]
+      const units = Number(leg?.units || 0)
+      if (!Number.isFinite(units)) throw new TypeError('OANDA returned invalid position units.')
+      if (units === 0) continue
+      const average = finite(leg.averagePrice, 'average entry price')
+      result.push({
+        externalPositionId: symbol + ':' + side, symbol, market: 'forex', side,
+        quantity: Math.abs(units), averageEntryPrice: average, markPrice: average,
+        unrealisedPnl: Number(leg.unrealizedPL || 0), currency,
+      })
+    }
+  }
+  return result
+}
+function persistPositionSnapshot(db, connectionId, positions, now) {
+  const ids = new Set()
+  for (const position of positions) {
+    if (!position.externalPositionId || !position.symbol || !['long','short'].includes(position.side) ||
+        !['stocks','metals','forex','crypto'].includes(position.market) ||
+        !Number.isFinite(position.quantity) || position.quantity <= 0 ||
+        !Number.isFinite(position.averageEntryPrice) || position.averageEntryPrice <= 0 ||
+        !Number.isFinite(position.markPrice) || position.markPrice < 0) {
+      throw new TypeError('Broker position snapshot contains invalid or incomplete data.')
+    }
+    ids.add(position.externalPositionId)
+    db.prepare(`INSERT INTO trading_positions(id,broker_connection_id,external_position_id,symbol,market,side,quantity,average_entry_price,mark_price,unrealised_pnl,currency,broker_updated_at,reconciled_at,status)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,'open')
+      ON CONFLICT(broker_connection_id,external_position_id) DO UPDATE SET
+      symbol=excluded.symbol,market=excluded.market,side=excluded.side,quantity=excluded.quantity,
+      average_entry_price=excluded.average_entry_price,mark_price=excluded.mark_price,
+      unrealised_pnl=excluded.unrealised_pnl,currency=excluded.currency,
+      broker_updated_at=excluded.broker_updated_at,reconciled_at=excluded.reconciled_at,status='open'`)
+      .run(randomUUID(),connectionId,position.externalPositionId,position.symbol,position.market,position.side,
+        position.quantity,position.averageEntryPrice,position.markPrice,position.unrealisedPnl,position.currency,now,now)
+  }
+  const existing = db.prepare("SELECT external_position_id FROM trading_positions WHERE broker_connection_id=? AND status='open'").all(connectionId)
+  for (const row of existing) {
+    if (!ids.has(row.external_position_id)) {
+      db.prepare("UPDATE trading_positions SET status='closed',reconciled_at=? WHERE broker_connection_id=? AND external_position_id=?")
+        .run(now, connectionId, row.external_position_id)
+    }
+  }
+}
+export async function refreshTradingAccountSnapshot(connectionId, identity) {
+  const actorId = requirePermission(identity, 'trading.reconcile')
+  const db = getDatabase(), connection = db.prepare("SELECT * FROM trading_broker_connections WHERE id=? AND status='verified'").get(String(connectionId))
+  if (!connection) throw new TypeError('A verified broker connection is required.')
+  let account, positions, currency
+  if (connection.provider === 'alpaca') {
+    account = await brokerRequest(connection, 'GET', '/v2/account')
+    const rows = await brokerRequest(connection, 'GET', '/v2/positions')
+    currency = String(account.currency || connection.account_currency).toUpperCase()
+    positions = alpacaPositions(rows, currency)
+    const equity = finite(account.equity, 'account equity')
+    const previousEquity = finite(account.last_equity, 'prior-close equity')
+    account = {
+      balance: finite(account.cash, 'account balance'), equity,
+      marginUsed: finite(account.initial_margin || 0, 'margin used'),
+      marginAvailable: finite(account.buying_power || 0, 'available buying power'),
+      realisedDayPnl: equity - previousEquity, unrealisedPnl: 0,
+      feesDay: 0, swapsDay: 0, dailyPnlComplete: false,
+      pnlSource: 'equity_vs_prior_close_estimate',
+    }
+  } else if (connection.provider === 'oanda') {
+    const summary = await brokerRequest(connection, 'GET', '/v3/accounts/' + encodeURIComponent(connection.external_account_id) + '/summary')
+    const open = await brokerRequest(connection, 'GET', '/v3/accounts/' + encodeURIComponent(connection.external_account_id) + '/openPositions')
+    currency = String(summary.account.currency || connection.account_currency).toUpperCase()
+    positions = oandaPositions(open.positions, currency)
+    account = {
+      balance: finite(summary.account.balance, 'account balance'),
+      equity: finite(summary.account.NAV, 'account NAV'),
+      marginUsed: finite(summary.account.marginUsed || 0, 'margin used'),
+      marginAvailable: finite(summary.account.marginAvailable || 0, 'available margin'),
+      realisedDayPnl: 0, unrealisedPnl: Number(summary.account.unrealizedPL || 0),
+      feesDay: 0, swapsDay: 0, dailyPnlComplete: false,
+      pnlSource: 'account_summary_without_daily_transaction_reconciliation',
+    }
+  } else {
+    throw new TypeError('This broker does not have a supported account snapshot adapter.')
+  }
+  const now = new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    persistPositionSnapshot(db, connection.id, positions, now)
+    const id = randomUUID()
+    db.prepare(`INSERT INTO trading_account_snapshots(
+      id,broker_connection_id,external_account_id,currency,balance,equity,margin_used,margin_available,
+      unrealised_pnl,realised_day_pnl,broker_timestamp,received_at,source,fees_day,swaps_day,
+      daily_pnl_complete,reconciliation_status,pnl_source
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'broker_api',?,?,?,?,?)`)
+      .run(id,connection.id,connection.external_account_id,currency,account.balance,account.equity,
+        account.marginUsed,account.marginAvailable,account.unrealisedPnl,account.realisedDayPnl,
+        now,now,account.feesDay,account.swapsDay,account.dailyPnlComplete?1:0,'pending',account.pnlSource)
+    recordEvent(db, connection.id, null, actorId, 'broker_account_snapshot_recorded', {
+      snapshotId:id,positionCount:positions.length,dailyPnlComplete:account.dailyPnlComplete,
+      pnlSource:account.pnlSource,reconciliationStatus:'pending',
+    })
+    db.exec('COMMIT')
+    return { id, connectionId:connection.id, currency, ...account, positionCount:positions.length,
+      brokerTimestamp:now, receivedAt:now, reconciliationStatus:'pending',
+      executionReady:false, reason:'Daily realised P&L, fees, swaps and independent position/fill reconciliation are not yet complete.' }
+  } catch (error) { db.exec('ROLLBACK'); throw error }
+}
+export function getTradingRiskEvidence(connectionId) {
+  const db = getDatabase()
+  const snapshot = db.prepare('SELECT * FROM trading_account_snapshots WHERE broker_connection_id=? ORDER BY broker_timestamp DESC,received_at DESC LIMIT 1').get(connectionId)
+  const positions = db.prepare('SELECT * FROM trading_positions WHERE broker_connection_id=? AND status IN (\'open\',\'discrepancy\')').all(connectionId)
+    .map(row => ({ status:row.status,side:row.side,quantity:row.quantity,markPrice:row.mark_price }))
+  const activeHalt = db.prepare('SELECT * FROM trading_risk_halts WHERE broker_connection_id=? AND cleared_at IS NULL ORDER BY triggered_at DESC LIMIT 1').get(connectionId) || null
+  if (!snapshot) return { allowed:false, reasons:['ACCOUNT_SNAPSHOT_MISSING'], account:null, positions, activeHalt }
+  const account = {
+    equity:snapshot.equity, marginAvailable:snapshot.margin_available,
+    realisedDayPnl:snapshot.realised_day_pnl, unrealisedDayPnl:snapshot.unrealised_pnl,
+    feesDay:snapshot.fees_day, swapsDay:snapshot.swaps_day,
+    dailyPnlComplete:Boolean(snapshot.daily_pnl_complete),
+    brokerTimestamp:snapshot.broker_timestamp,reconciliationStatus:snapshot.reconciliation_status,
+  }
+  return { account, positions, activeHalt }
+}
+export function assessTradingAccountRisk(connectionId, proposedOrder) {
+  const db = getDatabase(), policy = db.prepare('SELECT * FROM trading_risk_policies WHERE broker_connection_id=?').get(connectionId)
+  const evidence = getTradingRiskEvidence(connectionId)
+  if (!policy) return { allowed:false, reasons:['MANDATE_DISABLED'], ...evidence }
+  return { ...evidence, ...evaluateTradingRisk({
+    policy:{ enabled:Boolean(policy.enabled),maxDailyLoss:policy.max_daily_loss,maxOpenPositions:policy.max_open_positions,maxOrderNotional:policy.max_order_notional },
+    account:evidence.account,
+    positions:evidence.positions,
+    proposedOrder,
+    activeHalt:evidence.activeHalt,
+  }) }
+}
+export function recordTradingBrokerUpdate(orderId, update, identity) {
+  const actorId = requirePermission(identity, 'trading.reconcile')
+  const db = getDatabase(), order = db.prepare('SELECT * FROM trading_orders WHERE id=?').get(String(orderId))
+  if (!order) throw new TypeError('Trade proposal not found.')
+  if (!['approved','submitted','partially_filled'].includes(order.status)) throw Object.assign(new Error('Only an approved or in-flight order can receive broker reconciliation updates.'), { status:409 })
+  const externalOrderId = String(update?.externalOrderId || '').trim()
+  if (!externalOrderId || externalOrderId.length > 160) throw new TypeError('A broker external order ID is required.')
+  if (order.external_order_id && order.external_order_id !== externalOrderId) throw new TypeError('Broker order ID does not match the existing execution attempt.')
+  const normalized = normalizeBrokerOrderState(update.status)
+  const orderStatus = normalized === 'acknowledged' ? 'submitted' : normalized
+  const attemptStatus = normalized === 'cancelled' ? 'rejected' : normalized
+  const fills = Array.isArray(update.fills) ? update.fills : []
+  const now = new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const existing = db.prepare('SELECT * FROM trading_execution_attempts WHERE order_id=? ORDER BY created_at DESC LIMIT 1').get(order.id)
+    const requestHash = hashExecutionRequest({
+      brokerConnectionId:order.broker_connection_id,symbol:order.symbol,side:order.side,
+      quantity:order.quantity,orderType:order.order_type,limitPrice:order.limit_price,
+      stopLoss:order.stop_loss,takeProfit:order.take_profit,
+    })
+    if (existing && existing.request_hash !== requestHash) throw new TypeError('Execution attempt request hash does not match the approved order.')
+    const attemptId = existing?.id || randomUUID()
+    const previousAttemptStatus = existing?.status || 'submitted'
+    if (existing && previousAttemptStatus !== attemptStatus) validateExecutionTransition(previousAttemptStatus, attemptStatus)
+    const knownFills = db.prepare('SELECT * FROM trading_fills WHERE order_id=? ORDER BY filled_at').all(order.id)
+    const additions = []
+    for (const fill of fills) {
+      const fillId = String(fill.externalFillId || '').trim()
+      const prior = db.prepare('SELECT * FROM trading_fills WHERE broker_connection_id=? AND external_fill_id=?').get(order.broker_connection_id,fillId)
+      if (prior) {
+        if (prior.order_id !== order.id || prior.quantity !== Number(fill.quantity) || prior.price !== Number(fill.price) || prior.fee !== Number(fill.fee || 0)) {
+          throw new TypeError('A broker fill ID was replayed with different order or fill data.')
+        }
+        continue
+      }
+      additions.push({ externalFillId:fillId,quantity:Number(fill.quantity),price:Number(fill.price),fee:Number(fill.fee || 0) })
+    }
+    const combined = [...knownFills.map(fill => ({ externalFillId:fill.external_fill_id,quantity:fill.quantity,price:fill.price,fee:fill.fee })), ...additions]
+    const fillSummary = validateFillSet(combined, order.quantity)
+    if (normalized === 'filled' && !fillSummary.complete) throw new TypeError('Broker marked the order filled but the persisted fill quantity is incomplete.')
+    if (normalized === 'partially_filled' && (fillSummary.totalFilled <= 0 || fillSummary.complete)) throw new TypeError('Broker partial-fill state does not match the reported fill quantities.')
+    for (const fill of additions) {
+      db.prepare('INSERT INTO trading_fills(id,order_id,broker_connection_id,external_fill_id,quantity,price,fee,currency,filled_at,received_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .run(randomUUID(),order.id,order.broker_connection_id,fill.externalFillId,fill.quantity,fill.price,fill.fee,order.currency,String(fills.find(x=>x.externalFillId===fill.externalFillId)?.filledAt||now),now)
+    }
+    if (!existing) {
+      db.prepare(`INSERT INTO trading_execution_attempts(id,order_id,broker_connection_id,idempotency_key,request_hash,external_order_id,status,submitted_at,reconciled_at,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,'submitted',?,?,?,?)`).run(attemptId,order.id,order.broker_connection_id,order.idempotency_key,requestHash,externalOrderId,now,now,now,now)
+      if (attemptStatus !== 'submitted') validateExecutionTransition('submitted',attemptStatus)
+    }
+    const errorCode = normalized === 'cancelled' ? 'BROKER_CANCELLED' : null
+    db.prepare('UPDATE trading_execution_attempts SET external_order_id=?,status=?,last_error_code=?,reconciled_at=?,updated_at=? WHERE id=?')
+      .run(externalOrderId,attemptStatus,errorCode,now,now,attemptId)
+    db.prepare('UPDATE trading_orders SET status=?,external_order_id=?,submitted_at=COALESCE(submitted_at,?),updated_at=? WHERE id=?')
+      .run(orderStatus,externalOrderId,now,now,order.id)
+    recordEvent(db,order.broker_connection_id,order.id,actorId,'broker_order_reconciled',{
+      brokerStatus:normalized,orderStatus,attemptStatus,externalOrderId,
+      fillCount:additions.length,totalFilled:fillSummary.totalFilled,remaining:fillSummary.remaining,
+    })
+    db.exec('COMMIT')
+    return { order:db.prepare('SELECT * FROM trading_orders WHERE id=?').get(order.id),fillSummary,attemptStatus }
+  } catch (error) { db.exec('ROLLBACK'); throw error }
+}
+export function activateTradingEmergencyStop(connectionId, reason, identity) {
+  const actorId = requirePermission(identity, 'trading.risk.manage')
+  if (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 1000) throw new TypeError('An emergency-stop reason is required.')
+  const db = getDatabase(), connection = db.prepare('SELECT id FROM trading_broker_connections WHERE id=?').get(connectionId)
+  if (!connection) throw new TypeError('Broker connection not found.')
+  const now = new Date().toISOString()
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    let halt = db.prepare('SELECT * FROM trading_risk_halts WHERE broker_connection_id=? AND cleared_at IS NULL LIMIT 1').get(connectionId)
+    if (!halt) {
+      const id = randomUUID()
+      db.prepare('INSERT INTO trading_risk_halts(id,broker_connection_id,reason_code,reason,triggered_by,triggered_at) VALUES(?,?,?,?,?,?)')
+        .run(id,connectionId,'MANUAL_EMERGENCY_STOP',reason.trim(),actorId,now)
+      halt = db.prepare('SELECT * FROM trading_risk_halts WHERE id=?').get(id)
+    }
+    db.prepare('UPDATE trading_risk_policies SET enabled=0,updated_at=? WHERE broker_connection_id=?').run(now,connectionId)
+    recordEvent(db,connectionId,null,actorId,'trading_emergency_stop_activated',{haltId:halt.id,reason:reason.trim()})
+    db.exec('COMMIT')
+    return halt
+  } catch (error) { db.exec('ROLLBACK'); throw error }
+}
+export function clearTradingEmergencyStop(connectionId, reason, identity) {
+  if (!identity?.user?.id || identity.user.status !== 'active' || !identity.user.roles?.includes('Founder Authority')) throw new Error('Only Founder Authority can clear an emergency stop.')
+  const note = typeof reason === 'string' ? reason.trim() : ''
+  if (!note || note.length > 1000) throw new TypeError('A clear reason is required.')
+  const db = getDatabase(), halt = db.prepare('SELECT * FROM trading_risk_halts WHERE broker_connection_id=? AND cleared_at IS NULL').get(connectionId)
+  if (!halt) throw Object.assign(new Error('No active emergency stop exists.'), { status:404 })
+  const now = new Date().toISOString()
+  db.prepare('UPDATE trading_risk_halts SET cleared_by=?,cleared_at=?,clear_reason=? WHERE id=?').run(identity.user.id,now,note,halt.id)
+  recordEvent(db,connectionId,null,identity.user.id,'trading_emergency_stop_cleared',{haltId:halt.id,reason:note,policyRemainsDisabled:true})
+  return { cleared:true, policyRemainsDisabled:true }
+}
