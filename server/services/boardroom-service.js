@@ -20,8 +20,10 @@ function recordBoardroomEvent(db,meetingId,actor,eventType,details,occurredAt){
 }
 function meetingCounts(db,meetingId){
   return db.prepare(`SELECT COUNT(*) AS attendeeCount,
-    SUM(CASE WHEN is_voting_member=1 AND attendance_status='present' THEN 1 ELSE 0 END) AS presentVotingCount
-    FROM boardroom_attendees WHERE meeting_id=?`).get(meetingId)
+    SUM(CASE WHEN a.is_voting_member=1 AND a.attendee_type='human'
+      AND a.attendance_status='present' AND u.status='active' THEN 1 ELSE 0 END) AS presentVotingCount
+    FROM boardroom_attendees a LEFT JOIN users u ON u.id=a.user_id
+    WHERE a.meeting_id=?`).get(meetingId)
 }
 function mapMeeting(db,row){
   const counts=meetingCounts(db,row.id)
