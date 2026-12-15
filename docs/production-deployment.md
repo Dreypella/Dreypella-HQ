@@ -41,7 +41,7 @@ docker compose -f compose.vps.yaml ps
 curl --fail http://127.0.0.1:8787/api/health
 ```
 
-The application listens on loopback port 8787. Do not change the port binding to `0.0.0.0:8787`.
+The application listens on loopback port 8787. Do not change the port binding to `0.0.0.0:8787`. The Compose profile enables `DREYPELLA_TRUST_PROXY=true` because only the local reverse proxy can reach that port; do not expose the application port publicly while this setting is enabled. General request throttling and login-attempt throttling have separate limits.
 
 ## HTTPS reverse proxy
 
