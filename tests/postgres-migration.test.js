@@ -86,7 +86,7 @@ test('PostgreSQL AI CEO migration includes dependencies, delegation and immutabl
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0007_ai_ceo_coordination.sql'),'utf8')
   for(const table of ['ai_coordination_plans','ai_coordination_items','task_dependencies','ai_coordination_events','ai_coordination_reviews']) assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
   assert.match(migration,/dreypella_reject_ai_coordination_audit_mutation/)
-  assert.match(migration,/ai\\.coordination\\.approve/)
+  assert.match(migration,/ai\.coordination\.approve/)
 })
 
 test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
