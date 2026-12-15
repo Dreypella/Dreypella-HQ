@@ -14,7 +14,7 @@ function bridgeConfig() {
 }
 
 export function createMetaTraderBridgeClient(connection, credentials, fetchImpl=fetch) {
-  if(!['headway','assex_markets'].includes(connection?.provider)) throw new TypeError('A supported MetaTrader broker connection is required.')
+  if(!['headway','assex_markets','mt5_bridge'].includes(connection?.provider)) throw new TypeError('A supported MetaTrader broker connection is required.')
   if(!/^\d{1,20}$/.test(String(connection.external_account_id||''))||!credentials?.terminalServer) {
     throw new TypeError('MetaTrader account login and broker server are required.')
   }
