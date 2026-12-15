@@ -12,14 +12,14 @@ test('Exness daily P&L follows every history cursor and separates realized P&L, 
     calls.push({method,path})
     if(path.endsWith('/limits'))return limits
     if(path.includes('cursor='))return {items:[
-      {event_time:'2026-12-15T08:00:00.000Z',deal:{deal_id:'1',type:'open',commission:'-2.00'}},
-      {event_time:'2026-12-15T09:00:00.000Z',deal:{deal_id:'2',type:'close',profit:{amount:'50.00',currency:'USD'},commission:'-3.00'}},
-    ],has_more:true,next_cursor:'opaque-cursor'}
-    return {items:[
-      {event_time:'2026-12-15T08:00:00.000Z',deal:{deal_id:'3',type:'swap_fee',profit:{amount:'-1.50',currency:'USD'}}},
+      {event_time:'2026-12-15T10:00:00.000Z',deal:{deal_id:'3',type:'swap_fee',profit:{amount:'-1.50',currency:'USD'}}},
       {event_time:'2026-12-15T11:00:00.000Z',deal:{deal_id:'4',type:'admin_fee',profit:{amount:'-1.20',currency:'USD'}}},
       {event_time:'2026-12-15T12:00:00.000Z',deal:{deal_id:'5',type:'balance'}},
     ],has_more:false}
+    return {items:[
+      {event_time:'2026-12-15T08:00:00.000Z',deal:{deal_id:'1',type:'open',commission:'-2.00'}},
+      {event_time:'2026-12-15T09:00:00.000Z',deal:{deal_id:'2',type:'close',profit:{amount:'50.00',currency:'USD'},commission:'-3.00'}},
+    ],has_more:true,next_cursor:'opaque-cursor'}
   }
   const result=await fetchExnessDailyPnl(request,connection,now,'USD')
   assert.equal(result.dailyPnlComplete,true)
