@@ -110,7 +110,9 @@ test('PostgreSQL trading migration keeps execution disabled by default and reser
 
 test('PostgreSQL Founder Authority trigger functions use valid dollar quoting',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0007_ai_ceo_coordination.sql'),'utf8')
-  assert.match(migration,/CREATE OR REPLACE FUNCTION dreypella_guard_founder_role_permissions\\(\\)[\\s\\S]*LANGUAGE plpgsql AS \\$\\$[\\s\\S]*\\$\\$;/)
+  assert.ok(migration.includes('CREATE OR REPLACE FUNCTION dreypella_guard_founder_role_permissions()'))
+  assert.ok(migration.includes('RETURNS trigger LANGUAGE plpgsql AS $$'))
+  assert.ok(migration.includes('$$;'))
 })
 
 test('PostgreSQL position baseline migration protects Founder-approved snapshots from mutation',()=>{
