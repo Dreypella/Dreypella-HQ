@@ -153,7 +153,7 @@ export function getTradingRiskEvidence(connectionId) {
   const activeHalt = db.prepare('SELECT * FROM trading_risk_halts WHERE broker_connection_id=? AND cleared_at IS NULL ORDER BY triggered_at DESC LIMIT 1').get(connectionId) || null
   if (!snapshot) return { allowed:false, reasons:['ACCOUNT_SNAPSHOT_MISSING'], account:null, positions, activeHalt }
   const account = {
-    equity:snapshot.equity, marginUsed:snapshot.margin_used, marginAvailable:snapshot.margin_available,
+    equity:snapshot.equity, balance:snapshot.balance, marginUsed:snapshot.margin_used, marginAvailable:snapshot.margin_available,
     realisedDayPnl:snapshot.realised_day_pnl, unrealisedDayPnl:snapshot.unrealised_pnl,
     feesDay:snapshot.fees_day, swapsDay:snapshot.swaps_day,
     dailyPnlComplete:Boolean(snapshot.daily_pnl_complete),pnlSource:snapshot.pnl_source,
