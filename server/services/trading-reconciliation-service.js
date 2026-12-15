@@ -170,6 +170,17 @@ export async function fetchExnessDailyPnl(request, connection, now = new Date(),
   const end=new Date(now)
   if(!Number.isFinite(end.getTime())) throw new TypeError('A valid Exness reconciliation timestamp is required.')
   const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),end.getUTCDate()))
+  const limitsPath='/v1/configuration/accounts/'+encodeURIComponent(String(connection.external_account_id))+'/limits'
+  let limits
+  try{limits=await request(connection,'GET',limitsPath)}catch(error){return {realisedDayPnl:0,feesDay:0,swapsDay:0,dailyPnlComplete:false,pnlSource:'exness_deal_history_limits_unavailable',dealCount:0,pages:0,incompleteReason:String(error.code||'LIMITS_UNAVAILABLE')}}
+  const methods=limits?.limits?.rest?.methods||limits?.rest?.methods||[]
+  const historyMethod=methods.find(item=>item.http_method==='GET'&&String(item.path||'').endsWith('/deals'))
+  const historyRangeDays=Number(historyMethod?.limits?.history_range_days)
+  const historyAgeDays=Number(historyMethod?.limits?.history_age_days)
+  const requestedDays=(end.getTime()-start.getTime())/86400000
+  if(!Number.isFinite(historyRangeDays)||!Number.isFinite(historyAgeDays)||historyRangeDays<requestedDays||historyAgeDays<1||start.getTime()<end.getTime()-historyAgeDays*86400000){
+    return {realisedDayPnl:0,feesDay:0,swapsDay:0,dailyPnlComplete:false,pnlSource:'exness_deal_history_outside_configured_limits',dealCount:0,pages:0,incompleteReason:'HISTORY_LIMITS_INSUFFICIENT'}
+  }
   const base='/v1/history/accounts/'+encodeURIComponent(String(connection.external_account_id))+'/deals'
   const seen=new Set()
   let cursor=null,pages=0,complete=true
