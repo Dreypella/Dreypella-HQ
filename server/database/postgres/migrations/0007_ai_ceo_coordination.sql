@@ -95,6 +95,5 @@ INSERT INTO role_permissions(role_id,permission_id,granted_at)
 SELECT 'ceo',id,now() FROM permissions WHERE id IN ('ai.coordination.read','ai.coordination.plan','ai.coordination.approve','ai.coordination.run')
 ON CONFLICT DO NOTHING;
 INSERT INTO role_permissions(role_id,permission_id,granted_at)
-SELECT 'founder_authority','ai.coordination.read',now()
-WHERE EXISTS(SELECT 1 FROM roles WHERE id='founder_authority')
+SELECT 'founder_authority',id,now() FROM permissions WHERE id IN ('ai.coordination.read','ai.coordination.approve') AND EXISTS(SELECT 1 FROM roles WHERE id='founder_authority')
 ON CONFLICT DO NOTHING;
