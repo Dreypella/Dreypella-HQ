@@ -32,6 +32,11 @@ test('posted finance journals reverse through a linked immutable correcting entr
       {accountCode:'1000-CASH-NGN',side:'credit',amount:750},
       {accountCode:'4000-REVENUE-NGN',side:'debit',amount:750},
     ])
+    const statement=finance.importFinanceBankStatementLines({accountCode:'1000-CASH-NGN',lines:[{
+      externalReference:'BANK-REVERSAL-ORIGINAL-01',transactionDate:now.slice(0,10),description:'Statement item for reversed receipt',currency:'NGN',amount:750,
+    }]},identity)
+    assert.equal(statement.imported,1)
+    assert.throws(()=>finance.reconcileFinanceBankStatementLine(statement.lines[0].id,original.id,identity),/has not been reversed/)
     const repeat=finance.reverseFinanceJournalEntry(original.id,'Duplicate entry posted in error',identity)
     assert.equal(repeat.reversalJournalEntryId,reversal.reversalJournalEntryId)
     assert.throws(()=>finance.reverseFinanceJournalEntry(original.id,'Different reason',identity),error=>error.status===409)
