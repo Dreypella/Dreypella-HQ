@@ -103,7 +103,7 @@ test('PostgreSQL trading evidence migration stores P&L completeness and instrume
 test('PostgreSQL trading margin reconciliation migration records matched, pending and mismatch states',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0009_trading_margin_reconciliation.sql'),'utf8')
   assert.match(migration,/margin_reconciliation_status TEXT NOT NULL DEFAULT 'pending'/)
-  assert.ok(migration.includes("CHECK(reconciliation_status IN ('pending','matched','mismatch'))"))
+  assert.ok(migration.includes("CHECK(margin_reconciliation_status IN ('pending','matched','mismatch'))"))
 })
 
 test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
