@@ -108,13 +108,19 @@ test('Founder-approved position baselines reconcile subsequent broker positions 
     assert.equal(mismatch.differences[0].expectedNetQuantity,2)
     assert.equal(mismatch.differences[0].brokerNetQuantity,3)
 
-    const orderId=randomUUID(),now=new Date(Date.now()+1000).toISOString()
+    const orderId=randomUUID(),policyId=randomUUID(),now=new Date(Date.now()+1000).toISOString()
+    f.db.prepare(`INSERT INTO trading_risk_policies(
+      id,broker_connection_id,mode,enabled,auto_execute_ai,max_order_notional,max_daily_loss,
+      max_open_positions,risk_per_trade_percent,allowed_markets_json,allowed_symbols_json,
+      require_stop_loss,created_at,updated_at
+    ) VALUES(?,?,'paper',1,0,10000,1000,10,1,'["stocks"]','[]',1,?,?)`)
+      .run(policyId,f.connectionId,now,now)
     f.db.prepare(`INSERT INTO trading_orders(
       id,broker_connection_id,risk_policy_id,requested_by,actor_type,actor_id,market,symbol,side,
       quantity,order_type,limit_price,stop_loss,take_profit,estimated_entry,estimated_notional,
       currency,mode,status,idempotency_key,requested_reason,created_at,updated_at
-    ) VALUES(?,?,NULL,?,'human',?,'stocks','AAPL','buy',1,'market',NULL,90,NULL,110,110,'USD','paper','filled','baseline-fill-key','Test baseline reconciliation',?,?)`)
-      .run(orderId,f.connectionId,f.userId,f.userId,now,now)
+     ) VALUES(?,?,?,?,'human',?,'stocks','AAPL','buy',1,'market',NULL,90,NULL,110,110,'USD','paper','filled','baseline-fill-key','Test baseline reconciliation',?,?)`)
+      .run(orderId,f.connectionId,policyId,f.userId,f.userId,now,now)
     f.db.prepare('INSERT INTO trading_fills(id,order_id,broker_connection_id,external_fill_id,quantity,price,fee,currency,filled_at,received_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(),orderId,f.connectionId,'baseline-fill-1',1,110,0,'USD',now,now)
     const matched=f.service.reconcilePositionsFromBaseline(f.db,f.connectionId,snapshot.id)
