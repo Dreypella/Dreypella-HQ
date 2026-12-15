@@ -39,6 +39,8 @@ services:
         max-file: "5"
 
   backup:
+    healthcheck:
+      disable: true
     build:
       context: .
       dockerfile: Dockerfile
