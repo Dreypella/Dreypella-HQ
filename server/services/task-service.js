@@ -282,6 +282,16 @@ export async function runAssignedAiTaskDraft(taskId,identity,provider=callOpenAi
     const now=new Date().toISOString()
     db.exec('BEGIN IMMEDIATE')
     try{
+      const activeAssignment=db.prepare(`SELECT a.assignee_id AS assigneeId,e.status AS employeeStatus,p.status AS policyStatus
+        FROM task_assignments a
+        JOIN ai_employees e ON e.id=a.assignee_id
+        JOIN ai_agent_policies p ON p.id=e.active_policy_id
+        WHERE a.task_id=? AND a.assignee_type='ai_employee' AND a.revoked_at IS NULL`).get(id)
+      if(!activeAssignment||activeAssignment.assigneeId!==employee.id||activeAssignment.employeeStatus!=='active'||activeAssignment.policyStatus!=='active'){
+        throw new Error('The AI assignment, employee activation or approved policy changed while the draft was running. The result was rejected for human review.')
+      }
+      const currentTask=db.prepare('SELECT status FROM tasks WHERE id=?').get(id)
+      if(currentTask?.status!=='running')throw new Error('The task state changed while the AI draft was running. The result was rejected for human review.')
       db.prepare("UPDATE ai_task_runs SET status='awaiting_human_review',model=?,output_text=?,finished_at=? WHERE id=? AND status='running'")
         .run(usedModel,outputText,now,run.id)
       db.prepare("UPDATE tasks SET status='verifying',updated_at=? WHERE id=? AND status='running'").run(now,id)
