@@ -566,7 +566,7 @@ export async function refreshTradingInstrumentMetadata(connectionId, symbolInput
     market=category.includes('metal')?'metals':category.includes('forex')?'forex':category.includes('crypto')?'crypto':category.includes('stock')?'stocks':/^(XAU|XAG|XPT|XPD)/.test(symbol)?'metals':/^(BTC|ETH|LTC|XRP|BCH|ADA|SOL|DOGE)/.test(symbol)?'crypto':/^[A-Z]{6}$/.test(symbol)?'forex':null
     tradingStatus=conditions.trade_mode==='enabled'?'open':conditions.trade_mode==='trading_disabled'?'closed':'unknown'
     supportedOrderTypes=Array.isArray(conditions.order_types)?conditions.order_types.map(value=>String(value).toLowerCase()).filter(value=>['market','limit'].includes(value)):['market','limit']
-  }else if(connection.provider==='headway'||connection.provider==='assex_markets'){
+  }else if(['headway','assex_markets','mt5_bridge'].includes(connection.provider)){
     instrument=await brokerRequest(connection,'GET','/v1/instruments/'+encodeURIComponent(symbol))
     quantityPrecision=Number(String(instrument.volume_step).split('.')[1]?.length||0);pricePrecision=Number(instrument.digits)
     minQuantity=Number(instrument.volume_min);maxQuantity=Number(instrument.volume_max);quantityStep=Number(instrument.volume_step);priceTick=Number(instrument.point)
