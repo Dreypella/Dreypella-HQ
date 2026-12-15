@@ -11,7 +11,21 @@ function normaliseOandaOrder(payload) {
   return { id:String(externalId), status }
 }
 export function createTradingBrokerAdapter(connection, request = brokerRequest) {
-  if (!connection?.id || !['alpaca','oanda'].includes(connection.provider)) throw new TypeError('A supported verified broker connection is required.')
+  if (!connection?.id || !['alpaca','oanda','exness'].includes(connection.provider)) throw new TypeError('A supported verified broker connection is required.')
+  if (connection.provider === 'exness') {
+    const accountId=encodeURIComponent(connection.external_account_id)
+    return {
+      getAccount:() => request(connection,'GET','/v1/configuration/accounts/'+accountId+'/account'),
+      getSnapshot:() => request(connection,'GET','/v1/trading/accounts/'+accountId+'/snapshot'),
+      getInstruments:(tradableOnly=false) => request(connection,'GET','/v1/configuration/accounts/'+accountId+'/instruments'+(tradableOnly?'?tradable_only=true':'')),
+      getInstrumentConditions:(symbol) => {
+        if(!/^[A-Za-z0-9._-]{1,64}$/.test(String(symbol||''))) throw new TypeError('Invalid Exness instrument name.')
+        return request(connection,'GET','/v1/configuration/accounts/'+accountId+'/instruments/'+encodeURIComponent(symbol)+'/conditions')
+      },
+      async submitOrder() { throw Object.assign(new Error('Exness order transmission is not enabled until asynchronous operation status, transaction events, daily P&L and position reconciliation are certified.'),{code:'BROKER_EXECUTION_NOT_CERTIFIED'}) },
+      async findOrderByClientId() { throw Object.assign(new Error('Exness order recovery is not enabled until operation and transaction-event correlation is certified.'),{code:'BROKER_EXECUTION_NOT_CERTIFIED'}) },
+    }
+  }
   if (connection.provider === 'alpaca') {
     return {
       async submitOrder(order, { clientOrderId }) {
