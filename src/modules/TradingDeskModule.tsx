@@ -148,7 +148,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
   )
   const activePolicies = data.policies.filter((item) => item.enabled)
   const connectableProviders = brokers.filter((item) =>
-    ['available', 'bridge_required'].includes(item.integration_status) && ['alpaca', 'oanda', 'exness', 'headway', 'assex_markets'].includes(item.provider_id),
+    ['available', 'bridge_required'].includes(item.integration_status) && ['alpaca', 'oanda', 'exness', 'headway', 'assex_markets', 'mt5_bridge'].includes(item.provider_id),
   )
   const selectedBroker = brokers.find((item) => item.provider_id === connection.provider)
 
@@ -398,7 +398,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                 <span className={'td-pill ' + item.status}>{item.status.replaceAll('_', ' ')}</span>
                 {canConnect && <button className="td-secondary" disabled={busy === 'verify:' + item.id} onClick={() => verifyConnection(item.id)}>Verify account</button>}
                 {(canReconcile||isFounderAuthority) && item.status==='verified' && <button className="td-secondary" disabled={busy==='snapshot:'+item.id} onClick={()=>refreshSnapshot(item.id)}>Refresh equity &amp; positions</button>}
-                {(canReconcile||isFounderAuthority) && item.status==='verified' && ['oanda','exness','headway','assex_markets'].includes(item.provider) && <button className="td-secondary" disabled={busy==='instrument:'+item.id} onClick={()=>refreshInstrument(item.id)}>Refresh instrument rules</button>}
+                {(canReconcile||isFounderAuthority) && item.status==='verified' && ['oanda','exness','headway','assex_markets','mt5_bridge'].includes(item.provider) && <button className="td-secondary" disabled={busy==='instrument:'+item.id} onClick={()=>refreshInstrument(item.id)}>Refresh instrument rules</button>}
                 {canPolicy && item.status==='verified' && <button className="td-danger" disabled={busy==='halt:'+item.id} onClick={()=>emergencyStop(item.id)}>Emergency stop</button>}
                 {isFounderAuthority && riskEvidence[item.id]?.account?.marginReconciliationStatus==='matched' && riskEvidence[item.id]?.account?.reconciliationStatus!=='matched' && <button className="td-secondary" disabled={busy==='baseline:'+item.id} onClick={()=>approvePositionBaseline(item.id)}>Approve positions baseline (Founder)</button>}
                 {isFounderAuthority && riskEvidence[item.id]?.activeHalt && <button className="td-secondary" disabled={busy==='clear-halt:'+item.id} onClick={()=>clearEmergencyStop(item.id)}>Clear stop (Founder)</button>}
