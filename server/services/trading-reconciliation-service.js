@@ -56,6 +56,21 @@ function oandaPositions(rows, currency) {
   }
   return result
 }
+function reconcileMarginEvidence(provider, account, positions) {
+  const tolerance = Math.max(0.01, Math.abs(account.equity) * 0.0001)
+  if (provider === 'alpaca') {
+    const marketValue = positions.reduce((total,position) => total + (position.side === 'short' ? -1 : 1) * position.quantity * position.markPrice,0)
+    const equityDifference = Math.abs(account.equity - (account.balance + marketValue))
+    const marginValid = account.marginUsed <= account.equity + tolerance && account.marginAvailable >= 0
+    return equityDifference <= tolerance && marginValid ? 'matched' : 'mismatch'
+  }
+  if (provider === 'oanda') {
+    const equityDifference = Math.abs(account.equity - (account.balance + account.unrealisedPnl))
+    const availableDifference = Math.abs(account.marginAvailable - (account.equity - account.marginUsed))
+    return equityDifference <= tolerance && availableDifference <= tolerance ? 'matched' : 'mismatch'
+  }
+  return 'pending'
+}
 function persistPositionSnapshot(db, connectionId, positions, now) {
   const ids = new Set()
   for (const position of positions) {
@@ -123,6 +138,7 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
     throw new TypeError('This broker does not have a supported account snapshot adapter.')
   }
   const now = new Date().toISOString()
+  const marginReconciliationStatus = reconcileMarginEvidence(connection.provider,account,positions)
   db.exec('BEGIN IMMEDIATE')
   try {
     persistPositionSnapshot(db, connection.id, positions, now)
@@ -130,18 +146,18 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
     db.prepare(`INSERT INTO trading_account_snapshots(
       id,broker_connection_id,external_account_id,currency,balance,equity,margin_used,margin_available,
       unrealised_pnl,realised_day_pnl,broker_timestamp,received_at,source,fees_day,swaps_day,
-      daily_pnl_complete,reconciliation_status,pnl_source
-    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'broker_api',?,?,?,?,?)`)
+      daily_pnl_complete,reconciliation_status,margin_reconciliation_status,pnl_source
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?, 'broker_api',?,?,?,?,?,?)`)
       .run(id,connection.id,connection.external_account_id,currency,account.balance,account.equity,
         account.marginUsed,account.marginAvailable,account.unrealisedPnl,account.realisedDayPnl,
-        now,now,account.feesDay,account.swapsDay,account.dailyPnlComplete?1:0,'pending',account.pnlSource)
+        now,now,account.feesDay,account.swapsDay,account.dailyPnlComplete?1:0,'pending',marginReconciliationStatus,account.pnlSource)
     recordEvent(db, connection.id, null, actorId, 'broker_account_snapshot_recorded', {
       snapshotId:id,positionCount:positions.length,dailyPnlComplete:account.dailyPnlComplete,
-      pnlSource:account.pnlSource,reconciliationStatus:'pending',
+      pnlSource:account.pnlSource,reconciliationStatus:'pending',marginReconciliationStatus,
     })
     db.exec('COMMIT')
     return { id, connectionId:connection.id, currency, ...account, positionCount:positions.length,
-      brokerTimestamp:now, receivedAt:now, reconciliationStatus:'pending',
+      brokerTimestamp:now, receivedAt:now, reconciliationStatus:'pending',marginReconciliationStatus,
       executionReady:false, reason:'Daily realised P&L, fees, swaps and independent position/fill reconciliation are not yet complete.' }
   } catch (error) { db.exec('ROLLBACK'); throw error }
 }
@@ -156,7 +172,7 @@ export function getTradingRiskEvidence(connectionId) {
     equity:snapshot.equity, balance:snapshot.balance, marginUsed:snapshot.margin_used, marginAvailable:snapshot.margin_available,
     realisedDayPnl:snapshot.realised_day_pnl, unrealisedDayPnl:snapshot.unrealised_pnl,
     feesDay:snapshot.fees_day, swapsDay:snapshot.swaps_day,
-    dailyPnlComplete:Boolean(snapshot.daily_pnl_complete),pnlSource:snapshot.pnl_source,
+    dailyPnlComplete:Boolean(snapshot.daily_pnl_complete),marginReconciliationStatus:snapshot.margin_reconciliation_status,pnlSource:snapshot.pnl_source,
     brokerTimestamp:snapshot.broker_timestamp,reconciliationStatus:snapshot.reconciliation_status,
   }
   return { account, positions, activeHalt }
