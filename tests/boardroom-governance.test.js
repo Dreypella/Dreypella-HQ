@@ -130,3 +130,37 @@ test('linked human attendee identity always uses the verified account display na
     assert.equal(meeting.attendees[0].displayName,'Director 1')
   }finally{await ctx.close()}
 })
+
+test('formal board voting and finalization re-check quorum after an attendee leaves',async()=>{
+  const ctx=await setup()
+  try{
+    const {boardroom,users}=ctx
+    const meeting=boardroom.createBoardroomMeeting({
+      roomType:'formal_board',title:'Quorum loss regression',meetingAt:new Date(Date.now()+86400000).toISOString(),
+      timezone:'Africa/Lagos',quorumRequired:2,
+      attendees:[
+        {attendeeType:'human',userId:users[0].id,displayName:'Director 1',isVotingMember:true},
+        {attendeeType:'human',userId:users[1].id,displayName:'Director 2',isVotingMember:true},
+        {attendeeType:'human',userId:users[2].id,displayName:'Director 3',isVotingMember:true},
+      ],
+      agendaItems:[{title:'Approve control changes'}],
+    },users[0].identity)
+    boardroom.setBoardroomMeetingStatus(meeting.id,'in_session',users[0].identity)
+    for(const user of users.slice(0,2)){
+      const attendee=meeting.attendees.find(item=>item.userId===user.id)
+      boardroom.updateBoardroomAttendance(meeting.id,attendee.id,'present',users[0].identity)
+    }
+    const resolution=boardroom.createBoardroomResolution(meeting.id,{
+      title:'Approve control changes',motion:'Approve the proposed control changes.',
+    },users[0].identity)
+    assert.equal(boardroom.getBoardroomMeeting(meeting.id).quorumMet,true)
+    const secondAttendee=meeting.attendees.find(item=>item.userId===users[1].id)
+    boardroom.updateBoardroomAttendance(meeting.id,secondAttendee.id,'absent',users[0].identity)
+    assert.equal(boardroom.getBoardroomMeeting(meeting.id).quorumMet,false)
+    assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'for',users[0].identity),error=>error.status===409)
+    assert.throws(()=>boardroom.finalizeBoardroomMeeting(meeting.id,'Quorum was lost before the vote.',users[0].identity),error=>error.status===409)
+    const stillOpen=boardroom.getBoardroomMeeting(meeting.id)
+    assert.equal(stillOpen.status,'in_session')
+    assert.equal(stillOpen.resolutions[0].status,'proposed')
+  }finally{await ctx.close()}
+})
