@@ -66,6 +66,7 @@ type Event = {
   order_id: string | null
 }
 type Data = { connections: Connection[]; policies: Policy[]; orders: Order[]; events: Event[] }
+type RiskEvidence = { account: { equity:number; balance?:number; marginAvailable:number; realisedDayPnl:number; unrealisedDayPnl:number; feesDay:number; swapsDay:number; dailyPnlComplete:boolean; reconciliationStatus:string; brokerTimestamp:string } | null; positions:unknown[]; activeHalt: { reason:string; reason_code:string } | null }
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -102,6 +103,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
   const [connection, setConnection] = useState(blankConnection)
   const [policy, setPolicy] = useState(blankPolicy)
   const [order, setOrder] = useState(blankOrder)
+  const [riskEvidence,setRiskEvidence]=useState<Record<string,RiskEvidence>>({})
 
   const canRead = user.permissions.includes('trading.read')
   const canConnect = user.permissions.includes('trading.brokers.manage')
@@ -109,6 +111,8 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
   const canCreate = user.permissions.includes('trading.orders.create')
   const canApprove = user.permissions.includes('trading.orders.approve')
   const canManageLive = user.permissions.includes('trading.live.manage')
+  const canReconcile = user.permissions.includes('trading.reconcile')
+  const isFounderAuthority = user.roles.includes('Founder Authority')
   const isCeo = user.roles.includes('Group CEO')
 
   const refresh = useCallback(async () => {
@@ -224,6 +228,45 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
     }), 'Trade proposal saved. Broker order transmission is still safety-locked.')
   }
 
+  async function refreshSnapshot(id:string) {
+    await run('snapshot:'+id,async()=>{
+      await api('/api/trading/connections/'+encodeURIComponent(id)+'/snapshot',{method:'POST',body:'{}'})
+      const data=await api<{evidence:RiskEvidence}>('/api/trading/connections/'+encodeURIComponent(id)+'/risk-evidence')
+      setRiskEvidence(previous=>({...previous,[id]:data.evidence}))
+    },'Broker account snapshot recorded. Incomplete P&L or position evidence will remain execution-blocking.')
+  }
+
+  async function refreshEvidence(id:string) {
+    try{const data=await api<{evidence:RiskEvidence}>('/api/trading/connections/'+encodeURIComponent(id)+'/risk-evidence');setRiskEvidence(previous=>({...previous,[id]:data.evidence}))}
+    catch(cause){setError(cause instanceof Error?cause.message:'Could not load account risk evidence.')}
+  }
+
+  async function emergencyStop(id:string) {
+    const reason=window.prompt('Explain why this broker account must be halted immediately:')
+    if(!reason?.trim())return
+    await run('halt:'+id,()=>api('/api/trading/connections/'+encodeURIComponent(id)+'/emergency-stop',{method:'POST',body:JSON.stringify({reason})}),'Emergency stop activated. The account mandate remains disabled.')
+    await refreshEvidence(id)
+  }
+
+  async function clearEmergencyStop(id:string) {
+    if(!isFounderAuthority)return
+    const reason=window.prompt('Founder Authority reason for clearing this emergency stop:')
+    if(!reason?.trim())return
+    await run('clear-halt:'+id,()=>api('/api/trading/connections/'+encodeURIComponent(id)+'/emergency-stop/clear',{method:'POST',body:JSON.stringify({reason})}),'Emergency stop cleared. The trading mandate remains disabled and must be separately reviewed.')
+    await refreshEvidence(id)
+  }
+
+  async function refreshInstrument(id:string) {
+    if(!canReconcile)return
+    const symbol=window.prompt('Enter the exact broker instrument symbol to refresh:',order.symbol||'EUR_USD')
+    if(!symbol?.trim())return
+    await run('instrument:'+id,()=>api('/api/trading/connections/'+encodeURIComponent(id)+'/instruments/'+encodeURIComponent(symbol.trim().toUpperCase())+'/refresh',{method:'POST',body:'{}'}),'Broker instrument metadata refreshed. Unknown or closed trading status remains execution-ineligible.')
+  }
+
+  async function executePaperOrder(id:string) {
+    await run('execute:'+id,()=>api('/api/trading/orders/'+encodeURIComponent(id)+'/execute',{method:'POST',body:'{}'}),'Broker execution gate evaluated. Fills and broker state still require reconciliation.')
+  }
+
   async function review(id: string, decision: 'approved' | 'rejected') {
     const reason = window.prompt('Enter the reason for this decision:')
     if (!reason?.trim()) return
@@ -334,6 +377,12 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                 <div><strong>{item.displayName}</strong><small>{item.provider.toUpperCase()} · {item.environment} · {item.accountCurrency} · {item.accountType}</small></div>
                 <span className={'td-pill ' + item.status}>{item.status.replaceAll('_', ' ')}</span>
                 {canConnect && <button className="td-secondary" disabled={busy === 'verify:' + item.id} onClick={() => verifyConnection(item.id)}>Verify account</button>}
+                {canReconcile && item.status==='verified' && <button className="td-secondary" disabled={busy==='snapshot:'+item.id} onClick={()=>refreshSnapshot(item.id)}>Refresh equity &amp; positions</button>}
+                {canReconcile && item.status==='verified' && item.provider==='oanda' && <button className="td-secondary" disabled={busy==='instrument:'+item.id} onClick={()=>refreshInstrument(item.id)}>Refresh instrument rules</button>}
+                {canPolicy && item.status==='verified' && <button className="td-danger" disabled={busy==='halt:'+item.id} onClick={()=>emergencyStop(item.id)}>Emergency stop</button>}
+                {isFounderAuthority && riskEvidence[item.id]?.activeHalt && <button className="td-secondary" disabled={busy==='clear-halt:'+item.id} onClick={()=>clearEmergencyStop(item.id)}>Clear stop (Founder)</button>}
+                {riskEvidence[item.id] && <small className="td-wide">Equity: {riskEvidence[item.id].account?.equity ?? 'Unavailable'} · Margin available: {riskEvidence[item.id].account?.marginAvailable ?? 'Unavailable'} · Daily P&amp;L complete: {riskEvidence[item.id].account?.dailyPnlComplete?'Yes':'No'} · Reconciliation: {riskEvidence[item.id].account?.reconciliationStatus||'Missing'} · Open positions: {riskEvidence[item.id].positions.length} · Emergency stop: {riskEvidence[item.id].activeHalt?'ACTIVE':'Clear'}</small>}
+                {!riskEvidence[item.id] && canRead && <button className="td-secondary" onClick={()=>refreshEvidence(item.id)}>View risk evidence</button>}
               </article>
             ))}
             {!data.connections.length && <p className="td-muted">No broker accounts registered.</p>}
@@ -422,7 +471,8 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
               <article key={item.id}>
                 <div><strong>{item.symbol} · {item.side.toUpperCase()}</strong><small>{item.quantity} units · {item.estimated_notional} {item.currency} · {item.mode} · {item.status.replaceAll('_', ' ')}</small></div>
                 {item.mode === 'live' && item.status === 'pending_approval' && canApprove && <><button className="td-secondary" onClick={() => review(item.id, 'approved')}>Approve</button><button className="td-danger" onClick={() => review(item.id, 'rejected')}>Reject</button></>}
-                {item.status === 'approved' && <span className="td-pill disabled">Submission locked</span>}
+                {item.status === 'approved' && item.mode==='paper' && canCreate && <button className="td-secondary" disabled={busy==='execute:'+item.id} onClick={()=>executePaperOrder(item.id)}>Evaluate paper execution</button>}
+                {item.status === 'approved' && item.mode==='live' && <span className="td-pill disabled">Live submission locked</span>}
               </article>
             ))}
             {!data.orders.length && <p className="td-muted">No trade proposals yet.</p>}
