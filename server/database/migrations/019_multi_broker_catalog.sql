@@ -62,6 +62,8 @@ FROM trading_broker_catalog_legacy;
 
 DROP TABLE trading_broker_catalog_legacy;
 
+INSERT OR REPLACE INTO trading_broker_catalog
+(provider_id,display_name,connection_method,supported_markets_json,account_types_json,capabilities_json,integration_status,official_url,automation_allowed,notes,updated_at)
 VALUES
 ('alpaca','Alpaca','native_api','["stocks","crypto"]','["cash","margin","paper"]','["account_verification","orders","positions"]','available','https://alpaca.markets',1,'Existing native API adapter; verify account and asset eligibility.',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 ('oanda','OANDA','native_api','["forex","metals"]','["standard","practice"]','["account_verification","orders","positions"]','available','https://www.oanda.com',1,'Existing native API adapter; verify account region and instrument availability.',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
