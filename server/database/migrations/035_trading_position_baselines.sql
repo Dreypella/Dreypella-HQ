@@ -30,3 +30,8 @@ BEGIN SELECT RAISE(ABORT,'Approved trading position baseline positions are immut
 CREATE TRIGGER IF NOT EXISTS trading_position_baseline_positions_no_delete
 BEFORE DELETE ON trading_position_baseline_positions
 BEGIN SELECT RAISE(ABORT,'Approved trading position baseline positions are immutable.'); END;
+
+INSERT OR IGNORE INTO role_permissions(role_id,permission_id,granted_at)
+SELECT 'founder_authority','trading.reconcile',strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE EXISTS(SELECT 1 FROM roles WHERE id='founder_authority')
+  AND EXISTS(SELECT 1 FROM permissions WHERE id='trading.reconcile');
