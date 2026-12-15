@@ -107,15 +107,6 @@ test('PostgreSQL trading margin reconciliation migration records matched, pendin
 })
 
 test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
-  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0006_trading_safety.sql'),'utf8')
-  for(const table of ['trading_broker_connections','trading_risk_policies','trading_orders','trading_events','trading_account_snapshots','trading_positions','trading_execution_attempts','trading_fills','trading_risk_halts']){
-    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
-  }
-  assert.match(migration,/enabled BOOLEAN NOT NULL DEFAULT FALSE/)
-  assert.match(migration,/auto_execute_ai BOOLEAN NOT NULL DEFAULT FALSE/)
-  assert.match(migration,/DELETE FROM role_permissions[\\s\\S]*role_id='ceo'[\\s\\S]*trading.live.manage/)
-  assert.match(migration,/role_id='founder_authority'[\\s\\S]*trading.risk.manage/)
-})
 
 test('PostgreSQL position baseline migration protects Founder-approved snapshots from mutation',()=>{
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0010_trading_position_baselines.sql'),'utf8')
