@@ -5,7 +5,8 @@ function normaliseAlpacaOrder(order) {
 }
 function normaliseOandaOrder(payload) {
   const order = payload.orderCreateTransaction || payload.orderFillTransaction || payload.orderCancelTransaction || payload.order
-  const externalId = order?.id || order?.orderID\n  if (!externalId) throw new Error('OANDA returned no identifiable broker order.')
+  const externalId = order?.id || order?.orderID;
+  if (!externalId) throw new Error('OANDA returned no identifiable broker order.')
   const status = payload.orderFillTransaction ? 'filled' : payload.orderCancelTransaction ? 'cancelled' : String(order.state || 'pending').toLowerCase()
   return { id:String(externalId), status }
 }
