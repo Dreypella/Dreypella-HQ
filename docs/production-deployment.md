@@ -59,8 +59,9 @@ Replace `hq.example.com` with the real DNS name. Ensure the proxy forwards the o
 ## Operations and recovery
 
 - Monitor `/api/health`, disk space, container restarts and application logs.
-- Run `docker compose -f compose.vps.yaml exec hq npm run backup:db` and verify that a new SQLite backup appears in `/backups`.
-- Copy encrypted backups off-host on a schedule and retain multiple generations. A backup stored only on the same VPS is not disaster recovery.
+- The Compose `backup` worker creates a SQLite snapshot every 24 hours and removes local snapshots older than 30 days. Inspect it with `docker compose -f compose.vps.yaml logs backup` and verify files in the `hq_backups` volume.
+- Copy encrypted backups off-host on a separate schedule and retain multiple generations. A backup stored only on the same VPS is not disaster recovery.
+- The backup worker shares the application data volume so SQLite can initialise safely and execute `VACUUM INTO`; keep it on the same application release as the main service.
 - Test restoration to a separate staging host before relying on a backup.
 - Keep the data and backup volumes persistent when updating the image.
 - Apply OS and Docker security updates promptly.
