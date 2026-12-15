@@ -23,11 +23,13 @@ test('multi-broker catalog includes native APIs, terminal bridges and gated prov
     assert.equal(byId.get('exness').integration_status,'available')
     assert.equal(byId.get('headway').integration_status,'bridge_required')
     assert.equal(byId.get('assex_markets').integration_status,'bridge_required')
+    assert.equal(byId.get('mt5_bridge').integration_status,'bridge_required')
     assert.equal(byId.get('assex_markets').automationAllowed,false)
     assert.ok(byId.get('exness').capabilities.includes('transaction_history'))
     assert.ok(byId.get('headway').capabilities.includes('mt5_terminal_bridge'))
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='020_multi_broker_catalog_seed.sql'").get().count,1)
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='036_broker_account_type_catalog.sql'").get().count,1)
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='037_generic_mt5_bridge_status.sql'").get().count,1)
     const connectionSchema=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='trading_broker_connections'").get().sql
     for(const accountType of ['practice','broker_defined','leverage_plus','raw_spread'])assert.ok(connectionSchema.includes(accountType),'Missing broker account type: '+accountType)
   }finally{
