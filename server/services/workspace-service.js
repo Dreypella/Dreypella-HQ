@@ -379,10 +379,14 @@ export function getFinanceCashFlow(filters={}) {
         movements[category]-=offset.offsetDelta
       }
     }
+    const classifiedCashChange=movements.operating+movements.investing+movements.financing+movements.unclassified
+    const reconciliationDifference=netCashChange-classifiedCashChange
     return {currency,operating:Number((movements.operating/100).toFixed(2)),investing:Number((movements.investing/100).toFixed(2)),
       financing:Number((movements.financing/100).toFixed(2)),unclassified:Number((movements.unclassified/100).toFixed(2)),
       netCashChange:Number((netCashChange/100).toFixed(2)),
-      classifiedCashChange:Number(((movements.operating+movements.investing+movements.financing+movements.unclassified)/100).toFixed(2)),
+      classifiedCashChange:Number((classifiedCashChange/100).toFixed(2)),
+      reconciliationDifference:Number((reconciliationDifference/100).toFixed(2)),
+      reconciled:reconciliationDifference===0,
       classificationComplete:movements.unclassified===0}
   })
   return {fromDate,toDate,statements}
