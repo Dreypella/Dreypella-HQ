@@ -36,20 +36,22 @@ test('Alpaca broker snapshots persist equity, margin, positions and incomplete d
   try {
     const request=async(_connection,method,path)=>{
       assert.equal(method,'GET')
-      if(path==='/v2/account')return {currency:'USD',cash:'900',equity:'1200',last_equity:'1180',initial_margin:'100',buying_power:'500'}
+      if(path==='/v2/account')return {currency:'USD',cash:'900',equity:'1120',last_equity:'1100',initial_margin:'100',buying_power:'500'}
       if(path==='/v2/positions')return [{asset_class:'us_equity',asset_id:'asset-aapl',symbol:'AAPL',qty:'2',side:'long',avg_entry_price:'100',current_price:'110',unrealized_pl:'20'}]
       throw new Error('Unexpected Alpaca endpoint: '+path)
     }
     const snapshot=await f.service.refreshTradingAccountSnapshot(f.connectionId,f.identity,request)
     assert.equal(snapshot.balance,900)
-    assert.equal(snapshot.equity,1200)
+    assert.equal(snapshot.equity,1120)
+    assert.equal(snapshot.marginReconciliationStatus,'matched')
     assert.equal(snapshot.marginUsed,100)
     assert.equal(snapshot.marginAvailable,500)
     assert.equal(snapshot.dailyPnlComplete,false)
     assert.equal(snapshot.reconciliationStatus,'pending')
     assert.equal(snapshot.positionCount,1)
     const evidence=f.service.getTradingRiskEvidence(f.connectionId)
-    assert.equal(evidence.account.equity,1200)
+    assert.equal(evidence.account.equity,1120)
+    assert.equal(evidence.account.marginReconciliationStatus,'matched')
     assert.equal(evidence.account.dailyPnlComplete,false)
     assert.equal(evidence.positions.length,1)
     assert.equal(evidence.positions[0].quantity,2)
@@ -78,5 +80,6 @@ test('OANDA broker snapshots persist account NAV, margin and separate long/short
     assert.equal(position.side,'long')
     assert.equal(position.quantity,1000)
     assert.equal(f.service.getTradingRiskEvidence(f.connectionId).account.reconciliationStatus,'pending')
+    assert.equal(f.service.getTradingRiskEvidence(f.connectionId).account.marginReconciliationStatus,'matched')
   } finally { await cleanup(f) }
 })
