@@ -11,8 +11,8 @@ function normaliseOandaOrder(payload) {
   return { id:String(externalId), status }
 }
 export function createTradingBrokerAdapter(connection, request = brokerRequest) {
-  if (!connection?.id || !['alpaca','oanda','exness','headway','assex_markets'].includes(connection.provider)) throw new TypeError('A supported verified broker connection is required.')
-  if (connection.provider === 'headway' || connection.provider === 'assex_markets') {
+  if (!connection?.id || !['alpaca','oanda','exness','headway','assex_markets','mt5_bridge'].includes(connection.provider)) throw new TypeError('A supported verified broker connection is required.')
+  if (['headway','assex_markets','mt5_bridge'].includes(connection.provider)) {
     return {
       getAccount:() => request(connection,'GET','/v1/account'),
       getPositions:() => request(connection,'GET','/v1/positions'),
