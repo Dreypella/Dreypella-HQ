@@ -922,7 +922,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             </div>
           )}
 
-          {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Investment Intelligence','Legal & Compliance','Approvals','Notifications','Audit & Governance','Trading Desk'].includes(active)) && (
+          {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Investment Intelligence','Legal & Compliance','Approvals','Notifications','Audit & Governance'].includes(active)) && (
             <WorkspaceModule key={active} active={active} user={user} />
           )}
 
