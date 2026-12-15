@@ -1,0 +1,20 @@
+name: MetaTrader bridge safety
+on:
+  push:
+    branches:
+      - migration/supabase-hq-dedicated-target
+  pull_request:
+    branches:
+      - migration/supabase-hq-dedicated-target
+jobs:
+  mt5-bridge-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile bridge source
+        run: python -m py_compile bridge/mt5-readonly-agent.py tests/mt5_bridge_safety_test.py
+      - name: Verify read-only bridge safety contract
+        run: python -m unittest tests/mt5_bridge_safety_test.py
