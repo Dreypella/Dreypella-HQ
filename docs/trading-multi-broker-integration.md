@@ -14,6 +14,7 @@ Dreypella HQ is a multi-broker trading platform. Alpaca and OANDA are the first 
 | Exness MT4/MT5 accounts | Secured terminal bridge where permitted | Not connected | Verify the exact account/platform eligibility and deploy an isolated terminal bridge |
 | Headway | Dedicated Windows MT5 terminal bridge | Read-only HMAC-authenticated agent and HQ adapter implemented | Install agent on a broker terminal host; configure private HTTPS bridge; complete demo E2E and order/ticket recovery |
 | Assex Markets | Dedicated Windows MT5 terminal bridge | Read-only HMAC-authenticated agent and HQ adapter implemented; automated execution disabled | Install agent only after due diligence; confirm account jurisdiction and automation permission; complete demo E2E |
+| Other MT5 brokers | Generic MT5 terminal bridge | Provider-neutral read-only HMAC-authenticated agent and HQ adapter implemented | Confirm broker terms permit automation; install a dedicated terminal agent and certify the demo account before any order transmission |
 | Other brokers | Provider adapter or approved MT4/MT5 bridge | Extension point | Provider due diligence, capability declaration, tests and certification |
 
 ## Exness signing
