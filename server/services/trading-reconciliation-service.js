@@ -419,11 +419,12 @@ export function approveTradingPositionBaseline(connectionId, reason, identity) {
 
 export function getTradingRiskEvidence(connectionId) {
   const db = getDatabase()
+  const eventStream=db.prepare('SELECT status,last_connected_at,last_event_at,last_snapshot_at,last_error_code,updated_at FROM trading_broker_event_streams WHERE connection_id=?').get(connectionId)||null
   const snapshot = db.prepare('SELECT * FROM trading_account_snapshots WHERE broker_connection_id=? ORDER BY broker_timestamp DESC,received_at DESC LIMIT 1').get(connectionId)
   const positions = db.prepare('SELECT * FROM trading_positions WHERE broker_connection_id=? AND status IN (\'open\',\'discrepancy\')').all(connectionId)
     .map(row => ({ status:row.status,side:row.side,quantity:row.quantity,markPrice:row.mark_price }))
   const activeHalt = db.prepare('SELECT * FROM trading_risk_halts WHERE broker_connection_id=? AND cleared_at IS NULL ORDER BY triggered_at DESC LIMIT 1').get(connectionId) || null
-  if (!snapshot) return { allowed:false, reasons:['ACCOUNT_SNAPSHOT_MISSING'], account:null, positions, activeHalt }
+  if (!snapshot) return { allowed:false, reasons:['ACCOUNT_SNAPSHOT_MISSING'], account:null, positions, activeHalt, eventStream }
   const account = {
     equity:snapshot.equity, balance:snapshot.balance, marginUsed:snapshot.margin_used, marginAvailable:snapshot.margin_available,
     realisedDayPnl:snapshot.realised_day_pnl, unrealisedDayPnl:snapshot.unrealised_pnl,
@@ -431,7 +432,7 @@ export function getTradingRiskEvidence(connectionId) {
     dailyPnlComplete:Boolean(snapshot.daily_pnl_complete),marginReconciliationStatus:snapshot.margin_reconciliation_status,pnlSource:snapshot.pnl_source,
     brokerTimestamp:snapshot.broker_timestamp,reconciliationStatus:snapshot.reconciliation_status,
   }
-  return { account, positions, activeHalt }
+  return { account, positions, activeHalt, eventStream }
 }
 export function assessTradingAccountRisk(connectionId, proposedOrder) {
   const db = getDatabase(), policy = db.prepare('SELECT * FROM trading_risk_policies WHERE broker_connection_id=?').get(connectionId)
