@@ -30,7 +30,7 @@ test('finance managers can create audited ledger accounts in multiple currencies
       currency: 'USC', isCashAccount: true,
     }, identity)
     const usdIncome = finance.createFinanceAccount({
-      code: '4000-REVENUE-USD', name: 'Operating revenue — USD', accountType: 'income',
+      code: '4100-OTHER-REVENUE-USD', name: 'Operating revenue — USD', accountType: 'income',
       currency: 'USD',
     }, identity)
 
