@@ -10,10 +10,10 @@ Dreypella HQ is a multi-broker trading platform. Alpaca and OANDA are the first 
 | --- | --- | --- | --- |
 | Alpaca | Native REST API | Existing adapter; daily P&L evidence incomplete | Complete activity/portfolio-history reconciliation and instrument metadata |
 | OANDA | v20 REST API | Existing adapter; daily transaction reconciliation incomplete | Reconcile transactions, financing, commissions and realized P&L with cursor-safe history |
-| Exness | Exness Trader API | Signing primitive added; account adapter not yet certified | Access-point discovery, account snapshot, configuration/instruments, history/deals, async operation/event correlation, paper E2E |
+| Exness | Exness Trader API | Signed access-point discovery, read-only account/instrument adapter and daily deal-history reconciliation implemented | Validate with an eligible demo account; complete transaction-event/operation recovery, margin evidence and demo E2E |
 | Exness MT4/MT5 accounts | Secured terminal bridge where permitted | Not connected | Verify the exact account/platform eligibility and deploy an isolated terminal bridge |
-| Headway | MT4/MT5 terminal bridge | Catalogued; bridge required | Confirm server/account access, broker terms, terminal API contract and demo account E2E |
-| Assex Markets | MT5 terminal bridge | Catalogued; bridge and due diligence required | Confirm entity/jurisdiction, retail automation permission, MT5 server details and demo account E2E |
+| Headway | Dedicated Windows MT5 terminal bridge | Read-only HMAC-authenticated agent and HQ adapter implemented | Install agent on a broker terminal host; configure private HTTPS bridge; complete demo E2E and order/ticket recovery |
+| Assex Markets | Dedicated Windows MT5 terminal bridge | Read-only HMAC-authenticated agent and HQ adapter implemented; automated execution disabled | Install agent only after due diligence; confirm account jurisdiction and automation permission; complete demo E2E |
 | Other brokers | Provider adapter or approved MT4/MT5 bridge | Extension point | Provider due diligence, capability declaration, tests and certification |
 
 ## Exness signing
@@ -36,6 +36,16 @@ Headway and Assex Markets currently document MetaTrader platform access, not a p
 - require a separate Founder Authority approval before any live transmission.
 
 No browser should receive broker credentials, terminal passwords, API private keys or bridge secrets.
+
+
+## Implemented adapter foundations
+
+- `server/services/trading-exness-client.js` performs signed DNS-gateway Access Point discovery, caches the account Access Point, and exposes account, snapshot, instrument-list and instrument-condition reads. Exness verification checks the exact account ID and requires the broker's `is_demo` flag to agree with the configured paper/live environment.
+- Exness daily P&L reads the UTC day's complete deals history with opaque cursor pagination. It separates closed-deal realized P&L, commissions/admin fees and swap fees. Unknown deal types, duplicate IDs, missing cursors, invalid timestamps or currency mismatches keep the evidence incomplete.
+- `bridge/mt5-readonly-agent.py` is a Windows-side MetaTrader 5 terminal agent. It exposes account, positions, orders, instrument conditions and current-day deal history over HMAC-authenticated read-only requests. It has no order placement or account-management method.
+- `server/services/trading-metatrader-bridge.js` signs exact bridge request paths and refuses non-GET methods. Headway and Assex HQ adapters currently use this read-only contract.
+
+The Exness API distinguishes demo accounts through `is_demo`, and its account details include currency and independent trading/account status fields. Its current trading snapshot includes open positions and account state, while daily deal history includes balance operations, swap fees, admin fees, dividends and commissions. These provider-specific records must be reconciled rather than inferred from equity change.
 
 ## Shared certification gates
 
