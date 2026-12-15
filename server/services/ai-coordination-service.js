@@ -105,14 +105,21 @@ function monitorPlan(db, plan) {
     const failed = task.status === 'failed'
     if (!overdue && !failed) continue
     const eventType = overdue ? 'deadline_escalated' : 'task_failure_escalated'
-    if (db.prepare('SELECT 1 FROM ai_coordination_events WHERE plan_id=? AND event_type=? AND details_json LIKE ?').get(plan.id, eventType, '%' + task.id + '%')) continue
-    const details = { taskId: task.id, title: task.title, taskStatus: task.status, dueAt: task.dueAt || null, escalatedTo: plan.requested_by }
-    recordEvent(db, plan.id, 'system', 'ai-coordination-monitor', eventType, details)
-    db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
-      .run(randomUUID(), plan.requested_by, 'ai_coordination_escalation', overdue ? 'AI workstream deadline missed' : 'AI workstream failed',
-        task.title + (overdue ? ' has passed its deadline.' : ' failed and requires review.') + ' The CEO coordination plan needs attention.',
-        'ai_coordination_plan', plan.id, now.toISOString())
-    if (plan.status === 'running') db.prepare("UPDATE ai_coordination_plans SET status='blocked',updated_at=? WHERE id=?").run(now.toISOString(), plan.id)
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      if (db.prepare('SELECT 1 FROM ai_coordination_events WHERE plan_id=? AND event_type=? AND details_json LIKE ?').get(plan.id, eventType, '%' + task.id + '%')) {
+        db.exec('ROLLBACK')
+        continue
+      }
+      const details = { taskId: task.id, title: task.title, taskStatus: task.status, dueAt: task.dueAt || null, escalatedTo: plan.requested_by }
+      recordEvent(db, plan.id, 'system', 'ai-coordination-monitor', eventType, details)
+      db.prepare('INSERT INTO hq_notifications(id,user_id,category,title,message,target_type,target_id,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(randomUUID(), plan.requested_by, 'ai_coordination_escalation', overdue ? 'AI workstream deadline missed' : 'AI workstream failed',
+          task.title + (overdue ? ' has passed its deadline.' : ' failed and requires review.') + ' The CEO coordination plan needs attention.',
+          'ai_coordination_plan', plan.id, now.toISOString())
+      if (plan.status === 'running') db.prepare("UPDATE ai_coordination_plans SET status='blocked',updated_at=? WHERE id=?").run(now.toISOString(), plan.id)
+      db.exec('COMMIT')
+    } catch (error) { db.exec('ROLLBACK'); throw error }
   }
 }
 export function listAiCoordinationPlans(identity) {
