@@ -1,0 +1,155 @@
+import { createHash, randomUUID } from 'node:crypto'
+import WebSocket from 'ws'
+import { createExnessClient } from './trading-exness-client.js'
+import { createExnessSignedHeaders } from './trading-exness-signing.js'
+
+const USER_AGENT='Dreypella-HQ/1.0'
+const EVENT_PATH=(accountId)=>'/v1/server-events/accounts/'+encodeURIComponent(accountId)+'/ws/events'
+
+function nowIso(){return new Date().toISOString()}
+
+function updateStreamState(db,connectionId,provider,status,fields={}) {
+  const now=nowIso()
+  db.prepare(`INSERT INTO trading_broker_event_streams
+    (connection_id,provider,status,last_connected_at,last_event_at,last_snapshot_at,last_error_code,updated_at)
+    VALUES(?,?,?,?,?,?,?,?)
+    ON CONFLICT(connection_id) DO UPDATE SET
+      provider=excluded.provider,status=excluded.status,
+      last_connected_at=COALESCE(excluded.last_connected_at,trading_broker_event_streams.last_connected_at),
+      last_event_at=COALESCE(excluded.last_event_at,trading_broker_event_streams.last_event_at),
+      last_snapshot_at=COALESCE(excluded.last_snapshot_at,trading_broker_event_streams.last_snapshot_at),
+      last_error_code=excluded.last_error_code,updated_at=excluded.updated_at`)
+    .run(connectionId,provider,status,fields.lastConnectedAt||null,fields.lastEventAt||null,
+      fields.lastSnapshotAt||null,fields.lastErrorCode||null,now)
+}
+
+function persistEvent(db,connection,event) {
+  const eventType=String(event.event_type||'unknown')
+  const payload=JSON.stringify(event)
+  const eventTime=event.event_time?new Date(event.event_time).toISOString():null
+  const eventKey=createHash('sha256').update(eventType+'\n'+String(event.operation_id||'')+'\n'+String(event.client_request_id||'')+'\n'+String(eventTime||'')+'\n'+payload).digest('hex')
+  db.prepare(`INSERT OR IGNORE INTO trading_broker_events
+    (id,connection_id,provider,event_type,event_key,operation_id,client_request_id,status,event_time,payload_json,received_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(randomUUID(),connection.id,'exness',eventType,eventKey,
+      event.operation_id?String(event.operation_id):null,
+      event.client_request_id?String(event.client_request_id):null,
+      event.status?String(event.status):null,eventTime,payload,nowIso())
+  return {eventType,eventTime}
+}
+
+export function startExnessEventStream({
+  connection,
+  credentials,
+  db,
+  WebSocketImpl=WebSocket,
+  clientFactory=createExnessClient,
+  reconnectBaseMs=1000,
+  reconnectMaxMs=60000,
+  onEvent=()=>{},
+}) {
+  if(connection?.provider!=='exness'||connection.environment!=='paper') {
+    throw new TypeError('The Exness event worker currently accepts verified demo/paper accounts only.')
+  }
+  if(!db?.prepare) throw new TypeError('A durable SQLite database connection is required for Exness event persistence.')
+  const accountId=String(connection.external_account_id||'')
+  if(!/^\d{1,20}$/.test(accountId)) throw new TypeError('Invalid Exness event account ID.')
+  const client=clientFactory(connection,credentials)
+  let active=true,socket=null,reconnectTimer=null,attempt=0,lastEventAt=null,lastSnapshotAt=null,lastErrorCode=null
+  const subscriptionIds=new Set()
+
+  function sendSubscription(event) {
+    if(!socket||socket.readyState!==WebSocketImpl.OPEN) return
+    const id=randomUUID()
+    subscriptionIds.add(id)
+    socket.send(JSON.stringify({id,subscribe:{event}}))
+  }
+
+  function scheduleReconnect() {
+    if(!active||reconnectTimer) return
+    attempt+=1
+    const delay=Math.min(reconnectMaxMs,reconnectBaseMs*(2**Math.min(attempt-1,8)))
+    updateStreamState(db,connection.id,'exness','reconnecting',{lastEventAt,lastSnapshotAt,lastErrorCode})
+    reconnectTimer=setTimeout(()=>{reconnectTimer=null;void connect()},delay)
+    reconnectTimer.unref?.()
+  }
+
+  async function connect() {
+    if(!active)return
+    updateStreamState(db,connection.id,'exness','connecting',{lastEventAt,lastSnapshotAt,lastErrorCode})
+    try {
+      const accessPoint=await client.resolveAccessPoint()
+      const url=new URL(accessPoint)
+      url.protocol='wss:'
+      const path=EVENT_PATH(accountId)
+      const headers={
+        'User-Agent':USER_AGENT,
+        ...createExnessSignedHeaders({
+          apiKey:credentials.apiKey,
+          privateKeyPem:credentials.privateKeyPem,
+          method:'GET',
+          path,
+          body:'',
+          idempotencyKey:'',
+        }),
+      }
+      socket=new WebSocketImpl(url.origin+path,{
+        headers,
+        handshakeTimeout:15000,
+        perMessageDeflate:false,
+        maxPayload:2*1024*1024,
+        followRedirects:false,
+      })
+      socket.on('open',()=>{
+        attempt=0
+        lastErrorCode=null
+        updateStreamState(db,connection.id,'exness','connected',{lastConnectedAt:nowIso(),lastEventAt,lastSnapshotAt})
+        sendSubscription('transactions')
+        sendSubscription('account_state')
+        sendSubscription('instruments')
+      })
+      socket.on('message',(data)=>{
+        try {
+          const event=JSON.parse(Buffer.isBuffer(data)?data.toString('utf8'):String(data))
+          const saved=persistEvent(db,connection,event)
+          lastEventAt=nowIso()
+          if(saved.eventType==='trading_state_snapshot')lastSnapshotAt=lastEventAt
+          if(event.code!==undefined&&event.id&&subscriptionIds.has(String(event.id))){
+            lastErrorCode='SUBSCRIPTION_'+String(event.code)
+            updateStreamState(db,connection.id,'exness','error',{lastEventAt,lastSnapshotAt,lastErrorCode})
+          }else{
+            updateStreamState(db,connection.id,'exness','connected',{lastEventAt,lastSnapshotAt,lastErrorCode})
+          }
+          onEvent(event)
+        } catch(error) {
+          lastErrorCode='EVENT_PARSE_OR_PERSIST_ERROR'
+          updateStreamState(db,connection.id,'exness','error',{lastEventAt,lastSnapshotAt,lastErrorCode})
+        }
+      })
+      socket.on('error',()=>{
+        lastErrorCode='WEBSOCKET_TRANSPORT_ERROR'
+        updateStreamState(db,connection.id,'exness','reconnecting',{lastEventAt,lastSnapshotAt,lastErrorCode})
+      })
+      socket.on('close',(code)=>{
+        socket=null
+        lastErrorCode='WEBSOCKET_CLOSED_'+String(code)
+        scheduleReconnect()
+      })
+    } catch(error) {
+      lastErrorCode=String(error.code||'EXNESS_EVENT_CONNECT_FAILED').slice(0,80)
+      updateStreamState(db,connection.id,'exness','error',{lastEventAt,lastSnapshotAt,lastErrorCode})
+      scheduleReconnect()
+    }
+  }
+
+  void connect()
+  return {
+    stop(){
+      active=false
+      if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}
+      if(socket){const current=socket;socket=null;current.close(1000,'Worker stopped')}
+      updateStreamState(db,connection.id,'exness','stopped',{lastEventAt,lastSnapshotAt,lastErrorCode})
+    },
+    getState(){return {active,attempt,lastEventAt,lastSnapshotAt,lastErrorCode,readyState:socket?.readyState??null}},
+  }
+}
