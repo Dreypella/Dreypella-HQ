@@ -22,7 +22,7 @@ const COOKIE_NAME = 'dreypella_hq_session'
 const SESSION_SECONDS = 8 * 60 * 60
 const MAX_BODY_BYTES = 8 * 1024
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
-const configuredLoginLimit = Number(process.env.DREYPELLA_RATE_LIMIT_MAX ?? 10)
+const configuredLoginLimit = Number(process.env.DREYPELLA_LOGIN_RATE_LIMIT_MAX ?? 10)
 const LOGIN_MAX_ATTEMPTS = Number.isSafeInteger(configuredLoginLimit) && configuredLoginLimit >= 1 && configuredLoginLimit <= 1000 ? configuredLoginLimit : 10
 const loginAttempts = new Map()
 
