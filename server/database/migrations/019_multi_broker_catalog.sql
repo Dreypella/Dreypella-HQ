@@ -9,7 +9,7 @@ CREATE TABLE trading_broker_connections_new (
  display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 120),
  external_account_id TEXT NOT NULL,
  account_currency TEXT NOT NULL CHECK(length(account_currency)=3),
- account_type TEXT NOT NULL DEFAULT 'standard' CHECK(account_type IN ('standard','cent','cash','margin','paper','pro','raw','zero','standard_cent','demo')),
+ account_type TEXT NOT NULL DEFAULT 'standard' CHECK(account_type IN ('standard','cent','cash','margin','paper','practice','pro','raw','zero','standard_cent','demo','leverage_plus','raw_spread','broker_defined')),
  credentials_ciphertext TEXT NOT NULL,
  credentials_iv TEXT NOT NULL,
  credentials_tag TEXT NOT NULL,
