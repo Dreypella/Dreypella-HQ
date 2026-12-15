@@ -23,8 +23,8 @@ test('finance statements reconcile to posted double-entry activity by currency a
       .run(userId, userId+'@finance.test', 'Finance Report Test', now, now)
     const identity = { user: { id: userId } }
 
-    const post = (description, key, lines) => {
-      return finance.createFinanceJournalEntry({description,currency:'NGN',idempotencyKey:key,lines},identity)
+    const post = (description, key, lines, currency='NGN') => {
+      return finance.createFinanceJournalEntry({description,currency,idempotencyKey:key,lines},identity)
     }
 
     post('Opening owner capital','finance-report-capital-01',[
@@ -39,6 +39,15 @@ test('finance statements reconcile to posted double-entry activity by currency a
       {accountCode:'5000-EXPENSE-NGN',currency:'NGN',amount:100,side:'debit'},
       {accountCode:'1000-CASH-NGN',currency:'NGN',amount:100,side:'credit'},
     ])
+
+    post('USD opening capital','finance-report-usd-capital-01',[
+      {accountCode:'1000-CASH-USD',currency:'USD',amount:200,side:'debit'},
+      {accountCode:'3000-CAPITAL-USD',currency:'USD',amount:200,side:'credit'},
+    ],'USD')
+    post('USD operating expense','finance-report-usd-expense-01',[
+      {accountCode:'5000-EXPENSE-USD',currency:'USD',amount:25,side:'debit'},
+      {accountCode:'1000-CASH-USD',currency:'USD',amount:25,side:'credit'},
+    ],'USD')
 
     const cashBalance = finance.getFinanceAccountBalances().find(account=>account.code==='1000-CASH-NGN')
     assert.equal(cashBalance.netBalance,1400)
@@ -69,6 +78,15 @@ test('finance statements reconcile to posted double-entry activity by currency a
     assert.equal(cashFlow.statements[0].classificationComplete,true)
     assert.equal(cashFlow.statements[0].reconciled,true)
     assert.equal(cashFlow.statements[0].reconciliationDifference,0)
+    const usdCashFlow=cashFlow.statements.find(statement=>statement.currency==='USD')
+    assert.ok(usdCashFlow)
+    assert.equal(usdCashFlow.openingCash,0)
+    assert.equal(usdCashFlow.endingCash,175)
+    assert.equal(usdCashFlow.netCashChange,175)
+    assert.equal(usdCashFlow.financing,200)
+    assert.equal(usdCashFlow.operating,-25)
+    assert.equal(usdCashFlow.reconciled,true)
+    assert.equal(usdCashFlow.balanceMovementDifference,0)
 
     post('Customer receivable collected','finance-report-receivable-01',[
       {accountCode:'1000-CASH-NGN',currency:'NGN',amount:50,side:'debit'},
