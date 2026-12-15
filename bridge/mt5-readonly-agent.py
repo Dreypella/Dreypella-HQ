@@ -12,7 +12,7 @@ import secrets
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import MetaTrader5 as mt5
 
@@ -150,6 +150,59 @@ class Handler(BaseHTTPRequestHandler):
                 if rows is None:
                     raise RuntimeError("MT5 orders_get failed: " + str(mt5.last_error()))
                 self.send_json(200, {"orders": [mt5_value(row) for row in rows]})
+            elif path == "/v1/history/deals":
+                query = parse_qs(urlparse(self.path).query)
+                if "from" not in query or "to" not in query:
+                    self.send_json(400, {"error": "DATE_RANGE_REQUIRED"})
+                    return
+                start = datetime.fromisoformat(query["from"][0].replace("Z", "+00:00")).astimezone(timezone.utc)
+                end = datetime.fromisoformat(query["to"][0].replace("Z", "+00:00")).astimezone(timezone.utc)
+                if end <= start or (end - start).total_seconds() > 86400:
+                    self.send_json(400, {"error": "INVALID_DATE_RANGE"})
+                    return
+                rows = mt5.history_deals_get(start, end)
+                if rows is None:
+                    raise RuntimeError("MT5 history_deals_get failed: " + str(mt5.last_error()))
+                if len(rows) > 100000:
+                    self.send_json(200, {"complete": False, "deals": []})
+                    return
+                type_names = {
+                    getattr(mt5, name): label for name, label in [
+                        ("DEAL_TYPE_BUY", "buy"), ("DEAL_TYPE_SELL", "sell"),
+                        ("DEAL_TYPE_BALANCE", "balance"), ("DEAL_TYPE_CREDIT", "credit"),
+                        ("DEAL_TYPE_CHARGE", "charge"), ("DEAL_TYPE_CORRECTION", "correction"),
+                        ("DEAL_TYPE_BONUS", "bonus"), ("DEAL_TYPE_COMMISSION", "commission"),
+                        ("DEAL_TYPE_COMMISSION_DAILY", "commission_daily"),
+                        ("DEAL_TYPE_COMMISSION_MONTHLY", "commission_monthly"),
+                        ("DEAL_TYPE_COMMISSION_AGENT_DAILY", "commission_agent_daily"),
+                        ("DEAL_TYPE_COMMISSION_AGENT_MONTHLY", "commission_agent_monthly"),
+                        ("DEAL_TYPE_INTEREST", "interest"), ("DEAL_TYPE_BUY_CANCELED", "buy_canceled"),
+                        ("DEAL_TYPE_SELL_CANCELED", "sell_canceled"), ("DEAL_TYPE_DIVIDEND", "dividend"),
+                        ("DEAL_TYPE_DIVIDEND_FRANKED", "dividend_franked"), ("DEAL_TYPE_TAX", "tax"),
+                    ] if hasattr(mt5, name)
+                }
+                entry_names = {
+                    getattr(mt5, name): label for name, label in [
+                        ("DEAL_ENTRY_IN", "in"), ("DEAL_ENTRY_OUT", "out"),
+                        ("DEAL_ENTRY_INOUT", "inout"), ("DEAL_ENTRY_OUT_BY", "out_by"),
+                    ] if hasattr(mt5, name)
+                }
+                deals = []
+                for row in rows:
+                    deals.append({
+                        "ticket": str(row.ticket),
+                        "time": datetime.fromtimestamp(row.time, timezone.utc).isoformat(),
+                        "type": type_names.get(row.type, "unknown"),
+                        "entry": entry_names.get(row.entry, "unknown"),
+                        "symbol": row.symbol,
+                        "volume": row.volume,
+                        "price": row.price,
+                        "profit": row.profit,
+                        "commission": row.commission,
+                        "swap": row.swap,
+                        "fee": getattr(row, "fee", 0.0),
+                    })
+                self.send_json(200, {"complete": True, "deals": deals})
             elif path.startswith("/v1/instruments/"):
                 symbol = path.split("/", 3)[-1]
                 self.send_json(200, symbol_metadata(symbol))
