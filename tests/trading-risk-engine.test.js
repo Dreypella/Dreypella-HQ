@@ -6,7 +6,7 @@ const now = Date.parse('2026-12-08T00:00:00.000Z')
 const policy = { enabled: true, maxDailyLoss: 100, maxOpenPositions: 3, maxOrderNotional: 500 }
 const account = {
   equity: 1000, marginAvailable: 500, realisedDayPnl: -20, unrealisedDayPnl: -5,
-  feesDay: 0, swapsDay: 0, dailyPnlComplete: true,
+  feesDay: 0, swapsDay: 0, dailyPnlComplete: true, marginReconciliationStatus: 'matched',
   brokerTimestamp: new Date(now - 1000).toISOString(), reconciliationStatus: 'matched',
 }
 const positions = []
@@ -54,4 +54,9 @@ test('includes fees and swaps in daily loss and fails closed on incomplete daily
   assert.ok(evaluateTradingRisk({ policy, account: feeBreach, positions, proposedOrder: order, now }).reasons.includes('DAILY_LOSS_LIMIT_REACHED'))
   const incomplete = evaluateTradingRisk({ policy, account: { ...account, dailyPnlComplete: false }, positions, proposedOrder: order, now })
   assert.ok(incomplete.reasons.includes('DAILY_PNL_INCOMPLETE'))
+})
+
+test('fails closed when broker margin and equity evidence does not reconcile', () => {
+  const result = evaluateTradingRisk({ policy, account: { ...account, marginReconciliationStatus: 'mismatch' }, positions, proposedOrder: order, now })
+  assert.ok(result.reasons.includes('MARGIN_RECONCILIATION_MISMATCH'))
 })
