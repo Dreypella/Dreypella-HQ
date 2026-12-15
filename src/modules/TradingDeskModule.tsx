@@ -81,7 +81,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 const blankConnection = {
   provider: 'oanda', environment: 'paper', displayName: '', externalAccountId: '',
-  accountCurrency: 'USD', accountType: 'standard', accessToken: '', apiKey: '', apiSecret: '',
+  accountCurrency: 'USD', accountType: 'standard', accessToken: '', apiKey: '', apiSecret: '', privateKeyPem: '', discoveryBaseUrl: '', terminalServer: '',
 }
 const blankPolicy = {
   connectionId: '', mode: 'paper', riskPerTradePercent: '0.5', maxOrderNotional: '2000',
@@ -148,8 +148,9 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
   )
   const activePolicies = data.policies.filter((item) => item.enabled)
   const connectableProviders = brokers.filter((item) =>
-    item.integration_status === 'available' && ['alpaca', 'oanda'].includes(item.provider_id),
+    ['available', 'bridge_required'].includes(item.integration_status) && ['alpaca', 'oanda', 'exness', 'headway', 'assex_markets'].includes(item.provider_id),
   )
+  const selectedBroker = brokers.find((item) => item.provider_id === connection.provider)
 
   async function run(key: string, action: () => Promise<unknown>, successMessage: string) {
     setBusy(key)
@@ -343,7 +344,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
             {!brokers.length && <p className="td-muted">Broker directory is unavailable.</p>}
           </div>
 
-          <div className="td-panel-head"><div><h2>Connect a supported broker</h2><p>Credential entry is currently available for the native Alpaca and OANDA adapters only. Never enter a broker password into an unsupported connector.</p></div></div>
+          <div className="td-panel-head"><div><h2>Connect a supported broker</h2><p>Alpaca and OANDA use native APIs, Exness uses its signed Trader API, and Headway/Assex use the secured read-only MT5 terminal bridge. Broker passwords for MT5 stay on the terminal host.</p></div></div>
           {canConnect && (
             <form className="td-form" onSubmit={saveConnection}>
               <label>Broker
@@ -362,19 +363,30 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
               <label>Account currency<input required maxLength={3} value={connection.accountCurrency} onChange={(event) => updateConnection('accountCurrency', event.target.value.toUpperCase())} /></label>
               <label>Account type
                 <select value={connection.accountType} onChange={(event) => updateConnection('accountType', event.target.value)}>
-                  <option value="standard">Standard</option><option value="cent">Cent (if supported)</option>
-                  <option value="cash">Cash</option><option value="margin">Margin</option><option value="paper">Paper</option>
+                  {(selectedBroker?.accountTypes?.length ? selectedBroker.accountTypes : ['standard']).map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}
                 </select>
               </label>
               {connection.provider === 'oanda' ? (
                 <label className="td-wide">OANDA access token<input type="password" autoComplete="off" required value={connection.accessToken} onChange={(event) => updateConnection('accessToken', event.target.value)} /></label>
-              ) : (
+              ) : connection.provider === 'alpaca' ? (
                 <>
                   <label>Alpaca API key<input type="password" autoComplete="off" required value={connection.apiKey} onChange={(event) => updateConnection('apiKey', event.target.value)} /></label>
                   <label>Alpaca API secret<input type="password" autoComplete="off" required value={connection.apiSecret} onChange={(event) => updateConnection('apiSecret', event.target.value)} /></label>
                 </>
+              ) : connection.provider === 'exness' ? (
+                <>
+                  <label>Exness public API key<input type="password" autoComplete="off" required value={connection.apiKey} onChange={(event) => updateConnection('apiKey', event.target.value)} /></label>
+                  <label className="td-wide">Exness DNS gateway HTTPS URL<input type="url" required value={connection.discoveryBaseUrl} onChange={(event) => updateConnection('discoveryBaseUrl', event.target.value)} placeholder="https://your-gateway.exness.com" /></label>
+                  <label className="td-wide">Exness Ed25519 private signing key<textarea required autoComplete="off" spellCheck={false} value={connection.privateKeyPem} onChange={(event) => updateConnection('privateKeyPem', event.target.value)} placeholder="-----BEGIN PRIVATE KEY-----" /></label>
+                  <p className="td-wide td-hint">Use an eligible Exness API account and a restricted key. Verification checks the account ID and confirms the broker's demo/live flag. The private key is encrypted server-side and is never shown again after saving.</p>
+                </>
+              ) : (
+                <>
+                  <label className="td-wide">Exact MetaTrader server name<input required value={connection.terminalServer} onChange={(event) => updateConnection('terminalServer', event.target.value)} placeholder="Broker-Demo or broker live server" /></label>
+                  <p className="td-wide td-hint">The Windows MT5 terminal bridge must already be installed and connected to this exact login/server. Enter the numeric MT5 login above. Keep the broker password on the terminal host; do not enter it here.</p>
+                </>
               )}
-              <p className="td-wide td-hint">Credentials are encrypted server-side. Use broker-issued trading credentials with no withdrawal permissions. Account eligibility, supported instruments, currency and minimum order sizes vary by provider.</p>
+              <p className="td-wide td-hint">Credentials are encrypted server-side. Use broker-issued restricted API credentials without withdrawal permissions. Supported instruments, currency, leverage, minimum order sizes and account eligibility vary by broker.</p>
               <button disabled={busy === 'connection' || !connectableProviders.length}>{busy === 'connection' ? 'Saving…' : 'Save broker connection'}</button>
             </form>
           )}
@@ -386,7 +398,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                 <span className={'td-pill ' + item.status}>{item.status.replaceAll('_', ' ')}</span>
                 {canConnect && <button className="td-secondary" disabled={busy === 'verify:' + item.id} onClick={() => verifyConnection(item.id)}>Verify account</button>}
                 {(canReconcile||isFounderAuthority) && item.status==='verified' && <button className="td-secondary" disabled={busy==='snapshot:'+item.id} onClick={()=>refreshSnapshot(item.id)}>Refresh equity &amp; positions</button>}
-                {(canReconcile||isFounderAuthority) && item.status==='verified' && item.provider==='oanda' && <button className="td-secondary" disabled={busy==='instrument:'+item.id} onClick={()=>refreshInstrument(item.id)}>Refresh instrument rules</button>}
+                {(canReconcile||isFounderAuthority) && item.status==='verified' && ['oanda','exness','headway','assex_markets'].includes(item.provider) && <button className="td-secondary" disabled={busy==='instrument:'+item.id} onClick={()=>refreshInstrument(item.id)}>Refresh instrument rules</button>}
                 {canPolicy && item.status==='verified' && <button className="td-danger" disabled={busy==='halt:'+item.id} onClick={()=>emergencyStop(item.id)}>Emergency stop</button>}
                 {isFounderAuthority && riskEvidence[item.id]?.account?.marginReconciliationStatus==='matched' && riskEvidence[item.id]?.account?.reconciliationStatus!=='matched' && <button className="td-secondary" disabled={busy==='baseline:'+item.id} onClick={()=>approvePositionBaseline(item.id)}>Approve positions baseline (Founder)</button>}
                 {isFounderAuthority && riskEvidence[item.id]?.activeHalt && <button className="td-secondary" disabled={busy==='clear-halt:'+item.id} onClick={()=>clearEmergencyStop(item.id)}>Clear stop (Founder)</button>}
