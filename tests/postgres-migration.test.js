@@ -23,7 +23,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0005_ai_governance_workspaces\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0006_trading_safety\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0007_ai_ceo_coordination\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 7)
+  assert.match(result.stdout, /^0008_trading_evidence_and_instruments\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 8)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -87,6 +88,14 @@ test('PostgreSQL AI CEO migration includes dependencies, delegation and immutabl
   for(const table of ['ai_coordination_plans','ai_coordination_items','task_dependencies','ai_coordination_events','ai_coordination_reviews']) assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
   assert.match(migration,/dreypella_reject_ai_coordination_audit_mutation/)
   assert.match(migration,/ai\.coordination\.approve/)
+})
+
+test('PostgreSQL trading evidence migration stores P&L completeness and instrument constraints',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0008_trading_evidence_and_instruments.sql'),'utf8')
+  assert.match(migration,/daily_pnl_complete BOOLEAN NOT NULL DEFAULT FALSE/)
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS trading_instruments/)
+  assert.match(migration,/quantity_step NUMERIC/)
+  assert.match(migration,/price_tick NUMERIC/)
 })
 
 test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
