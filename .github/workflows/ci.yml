@@ -47,6 +47,8 @@ jobs:
         run: npm run lint
       - name: Build frontend
         run: npm run build
+      - name: Run frontend navigation contract tests
+        run: npm run test:frontend
       - name: Build production container
         run: docker build --tag dreypella-hq:ci .
       - name: Smoke test production container
