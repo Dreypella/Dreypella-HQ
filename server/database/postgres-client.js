@@ -9,7 +9,7 @@ function validateDatabaseUrl(value) {
   if (!['require','verify-ca','verify-full'].includes(sslMode) && !(process.env.CI === 'true' && sslMode === 'disable')) {
     throw new Error('PostgreSQL connections require sslmode=require (or stricter). sslmode=disable is permitted only for isolated CI.')
   }
-  return value
+  return { connectionString:value, sslMode:sslMode || 'require' }
 }
 function wrapClient(client) {
   return {
@@ -34,8 +34,11 @@ function wrapClient(client) {
   }
 }
 export function createPostgresDatabase(options = {}) {
-  const connectionString = validateDatabaseUrl(options.connectionString ?? process.env.DREYPELLA_HQ_DATABASE_URL)
-  const client = postgres(connectionString, {
+  const validated = validateDatabaseUrl(options.connectionString ?? process.env.DREYPELLA_HQ_DATABASE_URL)
+  const connectionUrl = new URL(validated.connectionString)
+  connectionUrl.searchParams.delete('sslmode')
+  const client = postgres(connectionUrl.toString(), {
+    ssl: validated.sslMode === 'disable' ? false : true,
     max: options.maxConnections ?? 10,
     idle_timeout: options.idleTimeoutSeconds ?? 20,
     connect_timeout: options.connectTimeoutSeconds ?? 10,
