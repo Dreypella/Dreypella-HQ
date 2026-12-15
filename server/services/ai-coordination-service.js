@@ -225,7 +225,7 @@ export function reviewAiCoordinationPlan(planId, decision, reason, identity) {
   } catch (error) { db.exec('ROLLBACK'); throw error }
   return readPlan(plan.id)
 }
-export async function runAiCoordinationPlan(planId, identity) {
+export async function runAiCoordinationPlan(planId, identity, runner = runAssignedAiTaskDraft) {
   requirePermission(identity, 'ai.coordination.run')
   const db = getDatabase(), plan = db.prepare('SELECT * FROM ai_coordination_plans WHERE id=?').get(requiredText(planId, 'Plan ID', 120))
   if (!plan) throw new Error('Plan not found.')
@@ -239,7 +239,7 @@ export async function runAiCoordinationPlan(planId, identity) {
   const ready = items.filter(item => item.employeeId && ['assigned','running'].includes(item.status) &&
     db.prepare(`SELECT COUNT(*) AS count FROM task_dependencies d JOIN tasks dependency ON dependency.id=d.depends_on_task_id
       WHERE d.task_id=? AND dependency.status<>'completed'`).get(item.taskId).count === 0)
-  const results = await Promise.allSettled(ready.map(item => runAssignedAiTaskDraft(item.taskId, identity)))
+  const results = await Promise.allSettled(ready.map(item => runner(item.taskId, identity)))
   const launched = results.map((result, index) => ({ taskId: ready[index].taskId, status: result.status === 'fulfilled' ? result.value.status : 'failed', error: result.status === 'rejected' ? String(result.reason?.message || 'AI specialist run failed.').slice(0, 500) : null }))
   for (const result of launched) recordEvent(db, plan.id, 'system', 'ai-coordination', 'specialist_run_finished', result)
   const refreshed = db.prepare(`SELECT t.status FROM ai_coordination_items i JOIN tasks t ON t.id=i.task_id WHERE i.plan_id=?`).all(plan.id)
