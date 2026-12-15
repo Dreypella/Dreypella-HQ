@@ -125,6 +125,31 @@ export function listFinanceAccounts() {
   return getDatabase().prepare("SELECT code,name,account_type AS accountType,currency,is_active AS isActive,is_cash_account AS isCashAccount,cash_flow_category AS cashFlowCategory FROM finance_accounts ORDER BY code").all()
 }
 
+export function createFinanceAccount(input,identity) {
+  const code=requiredText(input.code,'Account code',40).toUpperCase()
+  const name=requiredText(input.name,'Account name',120)
+  const accountType=String(input.accountType||'')
+  const currency=String(input.currency||'').trim().toUpperCase()
+  const isCashAccount=input.isCashAccount===true
+  const allowedTypes=new Set(['asset','liability','equity','income','expense'])
+  const allowedCategories=new Set(['operating','investing','financing','unclassified'])
+  if(!/^[A-Z0-9][A-Z0-9._-]{0,39}$/.test(code))throw new TypeError('Account code must use 1-40 letters, numbers, dots, underscores or hyphens.')
+  if(!allowedTypes.has(accountType))throw new TypeError('Select a valid account type.')
+  if(!/^[A-Z]{3}$/.test(currency))throw new TypeError('Currency must be a three-letter code such as NGN, USD or EUR.')
+  if(isCashAccount&&accountType!=='asset')throw new TypeError('Cash and bank accounts must use the asset account type.')
+  const defaultCategory=['income','expense'].includes(accountType)?'operating':accountType==='equity'?'financing':'unclassified'
+  const cashFlowCategory=isCashAccount?'unclassified':String(input.cashFlowCategory||defaultCategory)
+  if(!allowedCategories.has(cashFlowCategory))throw new TypeError('Select a valid cash-flow category.')
+  const db=getDatabase(),actor=actorId(identity),now=new Date().toISOString()
+  return transaction(db,()=>{
+    if(db.prepare('SELECT code FROM finance_accounts WHERE code=?').get(code))throw Object.assign(new Error('An account with this code already exists.'),{status:409})
+    db.prepare('INSERT INTO finance_accounts(code,name,account_type,currency,is_active,is_cash_account,cash_flow_category,created_at) VALUES(?,?,?,?,1,?,?,?)')
+      .run(code,name,accountType,currency,isCashAccount?1:0,cashFlowCategory,now)
+    recordGovernanceEvent(db,'finance_account',code,actor,'finance_account_created',{code,name,accountType,currency,isCashAccount,cashFlowCategory},now)
+    return db.prepare('SELECT code,name,account_type AS accountType,currency,is_active AS isActive,is_cash_account AS isCashAccount,cash_flow_category AS cashFlowCategory FROM finance_accounts WHERE code=?').get(code)
+  })
+}
+
 export function listFinanceJournalEntries(limit=100) {
   const safeLimit=Number.isInteger(limit)?Math.max(1,Math.min(limit,200)):100
   const db=getDatabase()
