@@ -83,3 +83,42 @@ test('OANDA broker snapshots persist account NAV, margin and separate long/short
     assert.equal(f.service.getTradingRiskEvidence(f.connectionId).account.marginReconciliationStatus,'matched')
   } finally { await cleanup(f) }
 })
+
+test('Founder-approved position baselines reconcile subsequent broker positions against persisted fills',async()=>{
+  const f=await fixture('alpaca')
+  try {
+    const request=async(_connection,method,path)=>{
+      if(path==='/v2/account')return {currency:'USD',cash:'900',equity:'1120',last_equity:'1100',initial_margin:'100',buying_power:'500'}
+      if(path==='/v2/positions')return [{asset_class:'us_equity',asset_id:'asset-aapl',symbol:'AAPL',qty:'2',side:'long',avg_entry_price:'100',current_price:'110',unrealized_pl:'20'}]
+      throw new Error('Unexpected endpoint: '+path)
+    }
+    const snapshot=await f.service.refreshTradingAccountSnapshot(f.connectionId,f.identity,request)
+    assert.equal(snapshot.marginReconciliationStatus,'matched')
+    assert.equal(snapshot.reconciliationStatus,'pending')
+    const founder={user:{...f.identity.user,roles:['Founder Authority'],permissions:['trading.risk.manage','trading.reconcile','trading.read']}}
+    assert.throws(()=>f.service.approveTradingPositionBaseline(f.connectionId,'CEO cannot approve baseline.',f.identity),/Only Founder Authority/)
+    const baseline=f.service.approveTradingPositionBaseline(f.connectionId,'Founder verified the broker position snapshot.',founder)
+    assert.equal(baseline.status,'matched')
+    assert.equal(baseline.positionCount,1)
+    assert.equal(f.db.prepare('SELECT reconciliation_status FROM trading_account_snapshots WHERE id=?').get(snapshot.id).reconciliation_status,'matched')
+
+    f.db.prepare("UPDATE trading_positions SET quantity=3 WHERE broker_connection_id=? AND symbol='AAPL'").run(f.connectionId)
+    const mismatch=f.service.reconcilePositionsFromBaseline(f.db,f.connectionId,snapshot.id)
+    assert.equal(mismatch.status,'mismatch')
+    assert.equal(mismatch.differences[0].expectedNetQuantity,2)
+    assert.equal(mismatch.differences[0].brokerNetQuantity,3)
+
+    const orderId=randomUUID(),now=new Date(Date.now()+1000).toISOString()
+    f.db.prepare(`INSERT INTO trading_orders(
+      id,broker_connection_id,risk_policy_id,requested_by,actor_type,actor_id,market,symbol,side,
+      quantity,order_type,limit_price,stop_loss,take_profit,estimated_entry,estimated_notional,
+      currency,mode,status,idempotency_key,requested_reason,created_at,updated_at
+    ) VALUES(?,?,NULL,?,'human',?,'stocks','AAPL','buy',1,'market',NULL,90,NULL,110,110,'USD','paper','filled','baseline-fill-key','Test baseline reconciliation',?,?)`)
+      .run(orderId,f.connectionId,f.userId,f.userId,now,now)
+    f.db.prepare('INSERT INTO trading_fills(id,order_id,broker_connection_id,external_fill_id,quantity,price,fee,currency,filled_at,received_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(randomUUID(),orderId,f.connectionId,'baseline-fill-1',1,110,0,'USD',now,now)
+    const matched=f.service.reconcilePositionsFromBaseline(f.db,f.connectionId,snapshot.id)
+    assert.equal(matched.status,'matched')
+    assert.equal(f.db.prepare('SELECT reconciliation_status FROM trading_account_snapshots WHERE id=?').get(snapshot.id).reconciliation_status,'matched')
+  } finally { await cleanup(f) }
+})
