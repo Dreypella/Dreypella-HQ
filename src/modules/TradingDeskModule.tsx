@@ -248,6 +248,14 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
     await refreshEvidence(id)
   }
 
+  async function approvePositionBaseline(id:string) {
+    if(!isFounderAuthority)return
+    const reason=window.prompt('Founder Authority approval reason for accepting the current broker positions as the reconciliation baseline:')
+    if(!reason?.trim())return
+    await run('baseline:'+id,()=>api('/api/trading/connections/'+encodeURIComponent(id)+'/position-baseline',{method:'POST',body:JSON.stringify({reason})}),'Position baseline recorded. Subsequent fills and broker snapshots will be reconciled against it.')
+    await refreshEvidence(id)
+  }
+
   async function clearEmergencyStop(id:string) {
     if(!isFounderAuthority)return
     const reason=window.prompt('Founder Authority reason for clearing this emergency stop:')
@@ -380,6 +388,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                 {canReconcile && item.status==='verified' && <button className="td-secondary" disabled={busy==='snapshot:'+item.id} onClick={()=>refreshSnapshot(item.id)}>Refresh equity &amp; positions</button>}
                 {canReconcile && item.status==='verified' && item.provider==='oanda' && <button className="td-secondary" disabled={busy==='instrument:'+item.id} onClick={()=>refreshInstrument(item.id)}>Refresh instrument rules</button>}
                 {canPolicy && item.status==='verified' && <button className="td-danger" disabled={busy==='halt:'+item.id} onClick={()=>emergencyStop(item.id)}>Emergency stop</button>}
+                {isFounderAuthority && riskEvidence[item.id]?.account?.marginReconciliationStatus==='matched' && riskEvidence[item.id]?.account?.reconciliationStatus!=='matched' && <button className="td-secondary" disabled={busy==='baseline:'+item.id} onClick={()=>approvePositionBaseline(item.id)}>Approve positions baseline (Founder)</button>}
                 {isFounderAuthority && riskEvidence[item.id]?.activeHalt && <button className="td-secondary" disabled={busy==='clear-halt:'+item.id} onClick={()=>clearEmergencyStop(item.id)}>Clear stop (Founder)</button>}
                 {riskEvidence[item.id] && <small className="td-wide">Balance: {riskEvidence[item.id].account?.balance ?? 'Unavailable'} · Equity: {riskEvidence[item.id].account?.equity ?? 'Unavailable'} · Margin used: {riskEvidence[item.id].account?.marginUsed ?? 'Unavailable'} · Margin available: {riskEvidence[item.id].account?.marginAvailable ?? 'Unavailable'} · P&amp;L estimate: {(riskEvidence[item.id].account?.realisedDayPnl??0)+(riskEvidence[item.id].account?.unrealisedDayPnl??0)-(riskEvidence[item.id].account?.feesDay??0)-(riskEvidence[item.id].account?.swapsDay??0)} · P&amp;L source: {riskEvidence[item.id].account?.pnlSource||'Unknown'} · Complete: {riskEvidence[item.id].account?.dailyPnlComplete?'Yes':'No'} · Position reconciliation: {riskEvidence[item.id].account?.reconciliationStatus||'Missing'} · Margin reconciliation: {riskEvidence[item.id].account?.marginReconciliationStatus||'Missing'} · Open positions: {riskEvidence[item.id].positions.length} · Emergency stop: {riskEvidence[item.id].activeHalt?'ACTIVE':'Clear'}</small>}
                 {!riskEvidence[item.id] && canRead && <button className="td-secondary" onClick={()=>refreshEvidence(item.id)}>View risk evidence</button>}
