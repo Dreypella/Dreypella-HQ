@@ -100,6 +100,21 @@ test('AI employee draft runs require assignment and human approval, then return 
     assert.match(tasks.listAiTaskRuns(reassignedTask.id,identity)[0].errorText,/assignment.*changed/i)
     assert.ok(tasks.getTask(reassignedTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
 
+    const suspendedEmployeeTask=tasks.createTask({title:'Reject stale AI output after employee suspension',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
+    tasks.assignTaskToAiEmployee(suspendedEmployeeTask.id,{aiEmployeeId:employee.id,reason:'Verify output is bound to an active employee'},identity)
+    await assert.rejects(
+      ()=>tasks.runAssignedAiTaskDraft(suspendedEmployeeTask.id,identity,async()=>{
+        db.prepare("UPDATE ai_employees SET status='suspended' WHERE id=?").run(employee.id)
+        return {outputText:'This output must not be accepted after employee suspension.',model:'test-model'}
+      }),
+      error=>error.status===502&&/employee activation/i.test(error.message),
+    )
+    assert.equal(tasks.getTask(suspendedEmployeeTask.id,identity).status,'failed')
+    assert.equal(tasks.listAiTaskRuns(suspendedEmployeeTask.id,identity)[0].status,'failed')
+    assert.match(tasks.listAiTaskRuns(suspendedEmployeeTask.id,identity)[0].errorText,/employee activation/i)
+    assert.ok(tasks.getTask(suspendedEmployeeTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
+    db.prepare("UPDATE ai_employees SET status='active' WHERE id=?").run(employee.id)
+
     const suspendedPolicyTask=tasks.createTask({title:'Reject stale AI output after policy suspension',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
     tasks.assignTaskToAiEmployee(suspendedPolicyTask.id,{aiEmployeeId:employee.id,reason:'Verify output is bound to an active approved policy'},identity)
     await assert.rejects(
