@@ -103,6 +103,18 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
   },[query,today])
   useEffect(()=>{void load()},[load])
 
+  async function updateCashFlowCategory(accountCode:string,category:string){
+    setSaving(true);setError('');setNotice('')
+    try{
+      await request('/api/finance/accounts/cash-flow-classification',{
+        method:'PATCH',body:JSON.stringify({accountCode,category}),
+      })
+      setNotice('Cash-flow classification updated. The report has been refreshed.')
+      await load()
+    }catch(e){setError(e instanceof Error?e.message:'Cash-flow classification could not be updated.')}
+    finally{setSaving(false)}
+  }
+
   async function selectCsv(event:ChangeEvent<HTMLInputElement>){
     const input=event.currentTarget
     const file=input.files?.[0]
@@ -173,6 +185,7 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
         <article><h3>Cash flow · YTD</h3>{cashFlow.length?cashFlow.map(item=><div key={item.currency}><strong>{item.currency}</strong><p>Operating {money(item.operating,item.currency)}</p><p>Investing {money(item.investing,item.currency)}</p><p>Financing {money(item.financing,item.currency)}</p>{item.unclassified!==0&&<p>Unclassified {money(item.unclassified,item.currency)}</p>}<b>Net cash change {money(item.netCashChange,item.currency)}</b><small>{item.reconciled?'Cash movement reconciles.':'Cash movement does not reconcile.'}</small>{!item.reconciled&&<small className="hq-finance-warning">Difference {money(item.reconciliationDifference,item.currency)} — investigate before relying on this report.</small>}{!item.classificationComplete&&<small className="hq-finance-warning">Some movements are unclassified. Assign cash-flow categories before final reporting.</small>}</div>):<small>No posted cash movement in this period.</small>}</article>
       </div>
       <details className="hq-finance-accounts"><summary>View account-level trial balance</summary><div className="hq-finance-table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Currency</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{trial?.accounts.map(account=><tr key={account.code}><td>{account.code} · {account.name}</td><td>{account.accountType}</td><td>{account.currency}</td><td>{money(account.debit,account.currency)}</td><td>{money(account.credit,account.currency)}</td></tr>)}</tbody></table></div></details>
+      {canManage&&<section className="hq-finance-period-close"><div><h3>Cash-flow account classification</h3><p>Classify non-cash accounts so cash movements are reported correctly. Changes are blocked when a related accounting period has been closed.</p></div><div className="hq-finance-table-wrap"><table><thead><tr><th>Account</th><th>Currency</th><th>Cash-flow category</th></tr></thead><tbody>{accounts.filter(account=>!account.isCashAccount).map(account=><tr key={account.code}><td>{account.code} · {account.name}</td><td>{account.currency}</td><td><select aria-label={'Cash-flow category for '+account.code} value={account.cashFlowCategory} disabled={saving} onChange={event=>void updateCashFlowCategory(account.code,event.target.value)}><option value="unclassified">Unclassified</option><option value="operating">Operating</option><option value="investing">Investing</option><option value="financing">Financing</option></select></td></tr>)}</tbody></table></div></section>}
       <section className="hq-finance-period-close"><div><h3>Accounting period controls</h3><p>Closed periods cannot receive new postings. Imported bank transactions must be reconciled before closure.</p></div>
         {canManage&&<form onSubmit={closePeriod}><label>Period to close<input type="month" value={periodKey} max={latestClosablePeriod()} onChange={event=>setPeriodKey(event.target.value)} required/></label><label>Close reason<input value={periodReason} onChange={event=>setPeriodReason(event.target.value)} maxLength={1000} placeholder="Confirm review and close rationale" required/></label><button type="submit" disabled={saving||!periodReason.trim()}>Close accounting period</button></form>}
         <div className="hq-finance-period-list">{periodCloses.length?periodCloses.map(period=><article key={period.periodKey}><strong>{period.periodKey}</strong><span>{period.periodStart} to {period.periodEnd}</span><small>{period.closeReason}</small><small>Closed {new Date(period.closedAt).toLocaleString()}</small></article>):<p className="hq-empty">No accounting periods have been closed.</p>}</div>
