@@ -97,6 +97,11 @@ jobs:
           applied="$(psql "$DREYPELLA_HQ_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command "SELECT COUNT(*) FROM hq_postgres_schema_migrations")"
           test "$applied" = "8"
           echo "Verified $applied PostgreSQL migrations and idempotent re-application."
+      - name: Run PostgreSQL data access integration tests
+        env:
+          DREYPELLA_HQ_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dreypella_hq_test?sslmode=disable
+          CI: 'true'
+        run: npm run test:postgres-data-access
       - name: Verify private SQLite to PostgreSQL export
         run: |
           set -e
