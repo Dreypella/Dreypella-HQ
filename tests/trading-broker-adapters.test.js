@@ -1,3 +1,4 @@
+import './trading-exness-signing.test.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createTradingBrokerAdapter } from '../server/services/trading-broker-adapters.js'
