@@ -36,7 +36,7 @@ export function createTradingBrokerAdapter(connection, request = brokerRequest) 
         return request(connection,'GET','/v1/configuration/accounts/'+accountId+'/instruments/'+encodeURIComponent(symbol)+'/conditions')
       },
       getOperationStatus:(operationId) => {
-        if(!/^\\d{1,20}$/.test(String(operationId||''))) throw new TypeError('Invalid Exness operation ID.')
+        if(!/^\d{1,20}$/.test(String(operationId||''))) throw new TypeError('Invalid Exness operation ID.')
         return request(connection,'GET','/v1/trading/accounts/'+accountId+'/operations/'+encodeURIComponent(operationId))
       },
       getOrdersHistory:(query='') => request(connection,'GET','/v1/history/accounts/'+accountId+'/orders'+query),
