@@ -38,6 +38,12 @@ Headway and Assex Markets currently document MetaTrader platform access, not a p
 No browser should receive broker credentials, terminal passwords, API private keys or bridge secrets.
 
 
+## Broker-specific deployment and due diligence
+
+- **Headway:** its support documentation lists separate MT5 demo and real servers. The current HQ bridge is MT5-only; the generic MT4 bridge remains planned. Use the exact server displayed by the user's Headway terminal rather than assuming a server hostname.
+- **Assex Markets:** its own Terms page identifies AssexMarkets Global Limited and publishes St Lucia and Mwali registration/licence claims; its MT5 page advertises MT5 and CFD instruments. These are broker-published statements, not independent confirmation of regulatory authorisation or the entity that will contract with a particular Nigerian customer. The HQ catalogue therefore keeps Assex automated execution disabled pending independent regulator-register checks, confirmation of the contracting entity and written confirmation that automation is permitted for the customer's jurisdiction/account.
+- Sources to verify at deployment: [Headway MT5 server support](https://help.headway-online.care/hc/en-us/articles/11876815463837-Can-t-find-the-Broker-or-Server-on-Meta-Trader), [Assex Markets terms](https://www.assexmarkets.com/terms-and-conditions), and [Assex MT5 platform](https://www.assexmarkets.com/metatrader5).
+
 ## Implemented adapter foundations
 
 - `server/services/trading-exness-client.js` performs signed DNS-gateway Access Point discovery, caches the account Access Point, and exposes account, snapshot, instrument-list and instrument-condition reads. Exness verification checks the exact account ID and requires the broker's `is_demo` flag to agree with the configured paper/live environment.
