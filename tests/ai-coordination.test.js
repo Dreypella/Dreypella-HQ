@@ -45,7 +45,7 @@ test('AI CEO creates, delegates, dependency-gates, consolidates and audits a mul
       async () => ({ model: 'test-planner', text: JSON.stringify({
         summary: 'Operations first, followed by independent research evidence.',
         tasks: [
-          { title: 'Prepare operations baseline', description: 'Create a verifiable operations baseline.', department: 'Operations', specialistRole: 'Operations Analyst', priority: 'normal', dueAt: null, dependencies: [] },
+          { title: 'Prepare operations baseline', description: 'Create a verifiable operations baseline.', department: 'Operations', specialistRole: 'Operations Analyst', priority: 'normal', dueAt: new Date(Date.now() - 60_000).toISOString(), dependencies: [] },
           { title: 'Prepare research evidence brief', description: 'Compile a research evidence brief after the baseline.', department: 'Research & Intelligence', specialistRole: 'Research Analyst', priority: 'normal', dueAt: null, dependencies: [0] },
         ],
       }) }))
@@ -54,6 +54,9 @@ test('AI CEO creates, delegates, dependency-gates, consolidates and audits a mul
     assert.equal(plan.items[0].assignedAiEmployeeId, operations.id)
     assert.equal(plan.items[1].assignedAiEmployeeId, research.id)
     assert.equal(plan.dependencies.length, 1)
+    assert.equal(coordination.sweepAiCoordinationEscalations().scanned,1)
+    assert.ok(coordination.getAiCoordinationPlan(plan.id,identity).events.some(event=>event.eventType==='deadline_escalated'))
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM hq_notifications WHERE category='ai_coordination_escalation' AND target_id=?").get(plan.id).count,1)
 
     await assert.rejects(() => coordination.runAiCoordinationPlan(plan.id, identity), error => error.status === 409)
     const approved = coordination.reviewAiCoordinationPlan(plan.id, 'approved', 'Approved the scoped two-specialist plan.', identity)
