@@ -27,7 +27,7 @@ test('multi-broker catalog includes native APIs, terminal bridges and gated prov
     assert.equal(byId.get('assex_markets').automationAllowed,false)
     assert.equal(trading.assertBrokerAutomationAllowed('exness'),true)
     assert.equal(trading.assertBrokerAutomationAllowed('headway'),true)
-    assert.equal(trading.assertBrokerAutomationAllowed('mt5_bridge'),true)
+    assert.throws(()=>trading.assertBrokerAutomationAllowed('mt5_bridge'),/remain read-only/)
     assert.throws(()=>trading.assertBrokerAutomationAllowed('assex_markets'),/remain read-only/)
     assert.throws(()=>trading.assertBrokerAutomationAllowed('custom'),/remain read-only/)
     assert.ok(byId.get('exness').capabilities.includes('transaction_history'))
