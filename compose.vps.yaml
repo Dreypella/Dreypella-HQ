@@ -63,7 +63,7 @@ services:
           sleep 86400
         done
     volumes:
-      - hq_data:/data:ro
+      - hq_data:/data
       - hq_backups:/backups
     read_only: true
     tmpfs:
