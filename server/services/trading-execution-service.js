@@ -83,7 +83,7 @@ export async function executeTradingOrder(orderId, identity, adapterFactory = cr
       } else {
         db.prepare(`UPDATE trading_execution_attempts SET external_order_id=?,status=?,last_error_code=?,
           submitted_at=COALESCE(submitted_at,?),reconciled_at=?,updated_at=? WHERE id=?`).run(
-          attempt.externalOrderId || null,attempt.status,attempt.lastErrorCode || null,
+          attempt.externalOrderId || null,persistedStatus,persistedError,
           attempt.status === 'prepared' ? null : now,
           ['acknowledged','partially_filled','filled','rejected'].includes(attempt.status) ? now : null,
           now,attemptId,
