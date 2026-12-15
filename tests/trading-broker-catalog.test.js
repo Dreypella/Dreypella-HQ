@@ -23,7 +23,7 @@ test('multi-broker catalog includes native APIs, terminal bridges and gated prov
     assert.equal(byId.get('exness').integration_status,'planned')
     assert.equal(byId.get('headway').integration_status,'bridge_required')
     assert.equal(byId.get('assex_markets').integration_status,'bridge_required')
-    assert.equal(byId.get('assex_markets').automation_allowed,false)
+    assert.equal(byId.get('assex_markets').automationAllowed,false)
     assert.ok(byId.get('exness').capabilities.includes('transaction_history'))
     assert.ok(byId.get('headway').capabilities.includes('mt5_terminal_bridge'))
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='020_multi_broker_catalog_seed.sql'").get().count,1)
