@@ -58,11 +58,11 @@ export function startExnessEventStream({
   let active=true,socket=null,reconnectTimer=null,attempt=0,lastEventAt=null,lastSnapshotAt=null,lastErrorCode=null
   const subscriptionIds=new Set()
 
-  function sendSubscription(event) {
+  function sendSubscription(event, options={}) {
     if(!socket||socket.readyState!==WebSocketImpl.OPEN) return
     const id=randomUUID()
     subscriptionIds.add(id)
-    socket.send(JSON.stringify({id,subscribe:{event}}))
+    socket.send(JSON.stringify({id,subscribe:{event,...options}}))
   }
 
   function scheduleReconnect() {
@@ -116,7 +116,7 @@ export function startExnessEventStream({
         updateStreamState(db,connection.id,'exness','connected',{lastConnectedAt:nowIso(),lastEventAt,lastSnapshotAt})
         sendSubscription('transactions')
         sendSubscription('account_state')
-        sendSubscription('instruments')
+        sendSubscription('instruments',{instruments:['all']})
       })
       socket.on('message',(data)=>{
         try {
