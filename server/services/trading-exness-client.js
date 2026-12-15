@@ -91,7 +91,7 @@ export function createExnessClient(connection, credentials, fetchImpl = fetch) {
     },
     getOperationStatus:(operationId) => {
       const id=String(operationId||'')
-      if(!/^\\d{1,20}$/.test(id)) throw new TypeError('Invalid Exness operation ID.')
+      if(!/^\d{1,20}$/.test(id)) throw new TypeError('Invalid Exness operation ID.')
       return request('GET','/v1/trading/accounts/'+accountId+'/operations/'+encodeURIComponent(id))
     },
     getOrdersHistory:(query='') => request('GET','/v1/history/accounts/'+accountId+'/orders'+query),
