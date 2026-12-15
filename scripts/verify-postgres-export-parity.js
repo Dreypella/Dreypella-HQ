@@ -34,23 +34,17 @@ export async function verifyPostgresExportParity(snapshot, database) {
         throw new TypeError('SQLite export table row-count metadata is inconsistent.')
       }
       const expectedHashes = []
-      const expectedRowsByHash = new Map()
       for (const row of table.rows) {
         const rowHash = digest(row)
         expectedHashes.push(rowHash)
-        expectedRowsByHash.set(rowHash,row)
         await tx.execute('INSERT INTO hq_export_parity_staging(table_name,row_hash,row_data) VALUES($1,$2,$3::jsonb)',
-          [table.name,rowHash,JSON.stringify(row)])
+          [table.name,rowHash,row])
       }
       const actual = await tx.many('SELECT row_hash,row_data::text AS row_json FROM hq_export_parity_staging WHERE table_name=$1 ORDER BY row_hash,row_data::text',[table.name])
       if (actual.length !== table.rowCount) throw new Error('PostgreSQL staging row count differs for table ' + table.name + '.')
       const actualHashes = actual.map(row => {
         const computed = digest(JSON.parse(row.row_json))
-        if (computed !== row.row_hash.trim()) {
-          const expectedRow=expectedRowsByHash.get(row.row_hash.trim())
-          const detail=table.name==='departments'?' expected='+JSON.stringify(canonical(expectedRow))+' actual='+JSON.stringify(canonical(JSON.parse(row.row_json))):''
-          throw new Error('PostgreSQL JSONB round-trip checksum failed for table ' + table.name + ' (stored='+row.row_hash.trim()+', computed='+computed+').' + detail)
-        }
+        if (computed !== row.row_hash.trim()) throw new Error('PostgreSQL JSONB round-trip checksum failed for table ' + table.name + '.')
         return computed
       })
       if (tableDigest(actualHashes) !== tableDigest(expectedHashes)) throw new Error('SQLite-to-PostgreSQL data parity failed for table ' + table.name + '.')
