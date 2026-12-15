@@ -52,6 +52,16 @@ test('AI employee draft runs require assignment and human approval, then return 
     const financeRun=await tasks.runAssignedAiTaskDraft(financeTask.id,identity,async()=>({outputText:'Draft finance commentary for human review.',model:'test-model'}))
     assert.equal(financeRun.status,'awaiting_human_review')
     assert.equal(tasks.getTask(financeTask.id,identity).status,'verifying')
+
+    const failedTask=tasks.createTask({title:'Retry-safe provider failure handling',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
+    tasks.assignTaskToAiEmployee(failedTask.id,{aiEmployeeId:employee.id,reason:'Verify provider failure is recorded safely'},identity)
+    await assert.rejects(
+      ()=>tasks.runAssignedAiTaskDraft(failedTask.id,identity,async()=>{throw new Error('Simulated provider outage.')}),
+      error=>error.status===502&&/Simulated provider outage/.test(error.message),
+    )
+    assert.equal(tasks.getTask(failedTask.id,identity).status,'failed')
+    assert.equal(tasks.listAiTaskRuns(failedTask.id,identity)[0].status,'failed')
+    assert.ok(tasks.getTask(failedTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
   }finally{
     try{const database=await import('../server/database/connection.js');database.closeDatabase()}catch{}
     if(previousDataDir===undefined)delete process.env.DREYPELLA_DATA_DIR
