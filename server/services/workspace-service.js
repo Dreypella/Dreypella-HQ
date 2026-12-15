@@ -466,8 +466,9 @@ export function reconcileFinanceBankStatementLine(statementLineId,journalEntryId
       FROM finance_bank_statement_lines WHERE id=?`).get(lineId)
     if(!line)throw new TypeError('Bank statement line not found.')
     if(line.status==='reconciled')throw Object.assign(new Error('This bank statement line is already reconciled.'),{status:409})
-    const entry=db.prepare(`SELECT id,currency,status FROM finance_journal_entries WHERE id=?`).get(entryId)
-    if(!entry||entry.status!=='posted')throw new TypeError('Select an existing posted journal entry.')
+    const entry=db.prepare(`SELECT e.id,e.currency,e.status FROM finance_journal_entries e
+      WHERE e.id=? AND NOT EXISTS (SELECT 1 FROM finance_journal_reversals r WHERE r.original_journal_entry_id=e.id)`).get(entryId)
+    if(!entry||entry.status!=='posted')throw new TypeError('Select an existing posted journal entry that has not been reversed.')
     if(entry.currency!==line.currency)throw new TypeError('Journal entry currency does not match the bank statement line.')
     const priorMatch=db.prepare('SELECT id FROM finance_bank_statement_lines WHERE account_code=? AND matched_journal_entry_id=?').get(line.accountCode,entryId)
     if(priorMatch)throw Object.assign(new Error('This journal entry has already been matched to a statement line for this account.'),{status:409})
