@@ -62,6 +62,7 @@ function money(value:number,currency:string){
 
 export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
   const [accounts,setAccounts]=useState<Account[]>([])
+  const [newAccount,setNewAccount]=useState({code:'',name:'',accountType:'asset',currency:'NGN',isCashAccount:false,cashFlowCategory:'unclassified'})
   const [trial,setTrial]=useState<TrialBalance|null>(null)
   const [profit,setProfit]=useState<Statement[]>([])
   const [cashFlow,setCashFlow]=useState<CashFlow[]>([])
@@ -102,6 +103,18 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
     finally{setLoading(false)}
   },[query,today])
   useEffect(()=>{void load()},[load])
+
+  async function createAccount(event:FormEvent){
+    event.preventDefault();if(saving)return
+    setSaving(true);setError('');setNotice('')
+    try{
+      const result=await request<{account:Account}>('/api/finance/accounts',{method:'POST',body:JSON.stringify(newAccount)})
+      setNotice(result.account.code+' · '+result.account.name+' ('+result.account.currency+') account created.')
+      setNewAccount({code:'',name:'',accountType:'asset',currency:'NGN',isCashAccount:false,cashFlowCategory:'unclassified'})
+      await load()
+    }catch(e){setError(e instanceof Error?e.message:'Finance account could not be created.')}
+    finally{setSaving(false)}
+  }
 
   async function updateCashFlowCategory(accountCode:string,category:string){
     setSaving(true);setError('');setNotice('')
@@ -185,6 +198,15 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
         <article><h3>Cash flow · YTD</h3>{cashFlow.length?cashFlow.map(item=><div key={item.currency}><strong>{item.currency}</strong><p>Operating {money(item.operating,item.currency)}</p><p>Investing {money(item.investing,item.currency)}</p><p>Financing {money(item.financing,item.currency)}</p>{item.unclassified!==0&&<p>Unclassified {money(item.unclassified,item.currency)}</p>}<p>Opening cash {money(item.openingCash,item.currency)}</p><b>Net cash change {money(item.netCashChange,item.currency)}</b><p>Closing cash {money(item.endingCash,item.currency)}</p><small>{item.reconciled?'Cash movement reconciles to ledger balances.':'Cash movement does not reconcile to ledger balances.'}</small>{!item.reconciled&&<small className="hq-finance-warning">Difference {money(item.reconciliationDifference,item.currency)} — investigate before relying on this report.</small>}{!item.classificationComplete&&<small className="hq-finance-warning">Some movements are unclassified. Assign cash-flow categories before final reporting.</small>}</div>):<small>No posted cash movement in this period.</small>}</article>
       </div>
       <details className="hq-finance-accounts"><summary>View account-level trial balance</summary><div className="hq-finance-table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Currency</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{trial?.accounts.map(account=><tr key={account.code}><td>{account.code} · {account.name}</td><td>{account.accountType}</td><td>{account.currency}</td><td>{money(account.debit,account.currency)}</td><td>{money(account.credit,account.currency)}</td></tr>)}</tbody></table></div></details>
+      {canManage&&<section className="hq-finance-account-create"><div><h3>Multi-currency chart of accounts</h3><p>Create separate ledger accounts for NGN, USD, EUR or another three-letter currency. Reports and balances remain separated by currency; no exchange-rate conversion is implied.</p></div><form onSubmit={createAccount}>
+        <label>Account code<input value={newAccount.code} onChange={event=>setNewAccount(current=>({...current,code:event.target.value.toUpperCase()}))} maxLength={40} placeholder="1000-CASH-EUR" required /></label>
+        <label>Account name<input value={newAccount.name} onChange={event=>setNewAccount(current=>({...current,name:event.target.value}))} maxLength={120} placeholder="Cash and bank — EUR" required /></label>
+        <label>Account type<select value={newAccount.accountType} onChange={event=>setNewAccount(current=>({...current,accountType:event.target.value,isCashAccount:event.target.value==='asset'?current.isCashAccount:false}))}><option value="asset">Asset</option><option value="liability">Liability</option><option value="equity">Equity</option><option value="income">Income</option><option value="expense">Expense</option></select></label>
+        <label>Currency code<input value={newAccount.currency} onChange={event=>setNewAccount(current=>({...current,currency:event.target.value.toUpperCase()}))} minLength={3} maxLength={3} pattern="[A-Z]{3}" placeholder="NGN" required /></label>
+        <label className="hq-finance-cash-toggle"><input type="checkbox" checked={newAccount.isCashAccount} disabled={newAccount.accountType!=='asset'} onChange={event=>setNewAccount(current=>({...current,isCashAccount:event.target.checked}))}/> Cash / bank account</label>
+        {!newAccount.isCashAccount&&<label>Cash-flow category<select value={newAccount.cashFlowCategory} onChange={event=>setNewAccount(current=>({...current,cashFlowCategory:event.target.value}))}><option value="unclassified">Unclassified</option><option value="operating">Operating</option><option value="investing">Investing</option><option value="financing">Financing</option></select></label>}
+        <button type="submit" disabled={saving}>{saving?'Creating…':'Create ledger account'}</button>
+      </form></section>}
       {canManage&&<section className="hq-finance-period-close"><div><h3>Cash-flow account classification</h3><p>Classify non-cash accounts so cash movements are reported correctly. Changes are blocked when a related accounting period has been closed.</p></div><div className="hq-finance-table-wrap"><table><thead><tr><th>Account</th><th>Currency</th><th>Cash-flow category</th></tr></thead><tbody>{accounts.filter(account=>!account.isCashAccount).map(account=><tr key={account.code}><td>{account.code} · {account.name}</td><td>{account.currency}</td><td><select aria-label={'Cash-flow category for '+account.code} value={account.cashFlowCategory} disabled={saving} onChange={event=>void updateCashFlowCategory(account.code,event.target.value)}><option value="unclassified">Unclassified</option><option value="operating">Operating</option><option value="investing">Investing</option><option value="financing">Financing</option></select></td></tr>)}</tbody></table></div></section>}
       <section className="hq-finance-period-close"><div><h3>Accounting period controls</h3><p>Closed periods cannot receive new postings. Imported bank transactions must be reconciled before closure.</p></div>
         {canManage&&<form onSubmit={closePeriod}><label>Period to close<input type="month" value={periodKey} max={latestClosablePeriod()} onChange={event=>setPeriodKey(event.target.value)} required/></label><label>Close reason<input value={periodReason} onChange={event=>setPeriodReason(event.target.value)} maxLength={1000} placeholder="Confirm review and close rationale" required/></label><button type="submit" disabled={saving||!periodReason.trim()}>Close accounting period</button></form>}
