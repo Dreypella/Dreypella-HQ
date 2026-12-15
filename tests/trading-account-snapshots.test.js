@@ -100,6 +100,9 @@ test('Founder-approved position baselines reconcile subsequent broker positions 
     const baseline=f.service.approveTradingPositionBaseline(f.connectionId,'Founder verified the broker position snapshot.',founder)
     assert.equal(baseline.status,'matched')
     assert.equal(baseline.positionCount,1)
+    assert.throws(()=>f.db.prepare('UPDATE trading_position_baseline_sets SET approval_reason=? WHERE id=?').run('tampered',baseline.baselineSetId),/immutable/)
+    assert.throws(()=>f.db.prepare('DELETE FROM trading_position_baseline_sets WHERE id=?').run(baseline.baselineSetId),/immutable/)
+    assert.throws(()=>f.db.prepare('UPDATE trading_position_baseline_positions SET quantity=99 WHERE baseline_set_id=?').run(baseline.baselineSetId),/immutable/)
     assert.equal(f.db.prepare('SELECT reconciliation_status FROM trading_account_snapshots WHERE id=?').get(snapshot.id).reconciliation_status,'matched')
 
     f.db.prepare("UPDATE trading_positions SET quantity=3 WHERE broker_connection_id=? AND symbol='AAPL'").run(f.connectionId)
