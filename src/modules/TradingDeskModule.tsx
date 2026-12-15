@@ -151,6 +151,7 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
     ['available', 'bridge_required'].includes(item.integration_status) && ['alpaca', 'oanda', 'exness', 'headway', 'assex_markets', 'mt5_bridge'].includes(item.provider_id),
   )
   const selectedBroker = brokers.find((item) => item.provider_id === connection.provider)
+  const selectedPolicyBroker = brokers.find((item) => item.provider_id === selectedConnection?.provider)
 
   async function run(key: string, action: () => Promise<unknown>, successMessage: string) {
     setBusy(key)
@@ -442,8 +443,9 @@ export default function TradingDeskModule({ user }: { user: AuthenticatedUser })
                   Authorise autonomous AI trading under this live risk mandate
                 </label>
               )}
+              {selectedPolicyBroker?.automationAllowed === false && <p className="td-wide td-hint">This broker is read-only while provider due diligence is pending. Account synchronisation and reconciliation remain available; trading mandates are blocked.</p>}
               {policy.mode === 'live' && <p className="td-wide td-hint">Live mandates require Group CEO authority. The autonomous execution switch only records the mandate; the independent broker execution safety lock remains active.</p>}
-              <button disabled={busy === 'policy' || !selectedConnection || selectedConnection.environment !== policy.mode}>{busy === 'policy' ? 'Saving…' : 'Save disabled mandate'}</button>
+              <button disabled={busy === 'policy' || !selectedConnection || selectedConnection.environment !== policy.mode || selectedPolicyBroker?.automationAllowed === false || !['available','bridge_required'].includes(selectedPolicyBroker?.integration_status || '')}>{busy === 'policy' ? 'Saving…' : 'Save disabled mandate'}</button>
             </form>
           )}
           <div className="td-list">
