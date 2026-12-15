@@ -212,7 +212,7 @@ export function reviewAiCoordinationPlan(planId, decision, reason, identity) {
   if (!['approved','rejected'].includes(decision)) throw new TypeError('Decision must be approved or rejected.')
   const note = requiredText(reason, 'Review reason', 2000), db = getDatabase(), plan = db.prepare('SELECT * FROM ai_coordination_plans WHERE id=?').get(requiredText(planId, 'Plan ID', 120))
   if (!plan) throw new Error('Plan not found.')
-  if (['high','critical'].includes(plan.risk_level) && !identity.user.roles?.includes('Founder Authority')) throw Object.assign(new Error('High-risk coordination plans and final reports require Founder Authority approval.'),{status:403})
+  if (decision === 'approved' && ['high','critical'].includes(plan.risk_level) && !identity.user.roles?.includes('Founder Authority')) throw Object.assign(new Error('High-risk coordination plans and final reports require Founder Authority approval.'),{status:403})
   const stage = plan.status === 'awaiting_approval' ? 'plan' : plan.status === 'awaiting_final_review' ? 'final_output' : null
   if (!stage) throw Object.assign(new Error('This coordination plan is not awaiting human review.'), { status: 409 })
   const now = new Date().toISOString()
