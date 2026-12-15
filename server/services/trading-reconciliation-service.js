@@ -225,7 +225,7 @@ export async function fetchExnessDailyPnl(request, connection, now = new Date(),
       }else if(type==='dividend'||type==='null_compensation'){
         if(amount===null)complete=false
         else realisedDayPnl+=amount
-      }else if(type==='open'||type==='balance'){
+      }else if(type==='open'||type==='balance'||type==='exness_dollar'){
         // Opening deals and balance operations are not realized trading P&L.
       }else{
         complete=false
