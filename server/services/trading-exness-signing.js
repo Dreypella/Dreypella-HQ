@@ -1,9 +1,22 @@
-import { createHash, sign as cryptoSign, createPrivateKey } from 'node:crypto'
+import { createHash, sign as cryptoSign, createPrivateKey, createPublicKey, timingSafeEqual } from 'node:crypto'
 
 const EMPTY_BODY_HASH = createHash('sha256').update(Buffer.alloc(0)).digest('base64url')
 
 function base64urlJson(value) {
   return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url')
+}
+
+function loadExnessPrivateKey(value) {
+  const input=String(value||'').trim()
+  if(/^[a-f0-9]{128}$/i.test(input)){
+    const raw=Buffer.from(input,'hex')
+    const pkcs8Prefix=Buffer.from('302e020100300506032b657004220420','hex')
+    const key=createPrivateKey({key:Buffer.concat([pkcs8Prefix,raw.subarray(0,32)]),format:'der',type:'pkcs8'})
+    const derivedPublic=createPublicKey(key).export({type:'spki',format:'der'}).subarray(-32)
+    if(!timingSafeEqual(derivedPublic,raw.subarray(32))) throw new TypeError('Exness 128-character private key has a mismatched public-key suffix.')
+    return key
+  }
+  return createPrivateKey(input)
 }
 
 /**
@@ -57,7 +70,7 @@ export function createExnessSignedHeaders({
   }
   const encodedData = base64urlJson(payload)
   const decodedData = Buffer.from(encodedData, 'base64url')
-  const privateKey = createPrivateKey(privateKeyPem)
+  const privateKey = loadExnessPrivateKey(privateKeyPem)
   if (privateKey.asymmetricKeyType !== 'ed25519') {
     throw new TypeError('Exness API signing requires an Ed25519 private key.')
   }
