@@ -1,11 +1,35 @@
 import { createHash, createHmac } from 'node:crypto'
 
-function bridgeConfig() {
-  const raw=String(process.env.DREYPELLA_MT5_BRIDGE_URL||'')
-  const secret=String(process.env.DREYPELLA_MT5_BRIDGE_SECRET||'')
+function selectedBridgeConfig(connection, credentials) {
+  const registryRaw=String(process.env.DREYPELLA_MT5_BRIDGE_REGISTRY_JSON||'')
+  if(registryRaw){
+    let registry
+    try{registry=JSON.parse(registryRaw)}catch{throw new Error('DREYPELLA_MT5_BRIDGE_REGISTRY_JSON is invalid JSON.')}
+    const server=String(credentials.terminalServer||'')
+    const login=String(connection.external_account_id||'')
+    const keys=[connection.provider+'|'+server+'|'+login,connection.provider+'|'+server,connection.provider+'|'+login,'default']
+    for(const key of keys)if(registry[key]?.url&&registry[key]?.secret)return {raw:String(registry[key].url),secret:String(registry[key].secret)}
+    throw new Error('No MT5 bridge registry entry matches this provider, server and account login.')
+  }
+  return {raw:String(process.env.DREYPELLA_MT5_BRIDGE_URL||''),secret:String(process.env.DREYPELLA_MT5_BRIDGE_SECRET||'')}
+}
+
+export function hasMetaTraderBridgeConfiguration(provider, terminalServer, accountLogin) {
+  try{
+    const registryRaw=String(process.env.DREYPELLA_MT5_BRIDGE_REGISTRY_JSON||'')
+    if(registryRaw){
+      const registry=JSON.parse(registryRaw),server=String(terminalServer||''),login=String(accountLogin||'')
+      return [provider+'|'+server+'|'+login,provider+'|'+server,provider+'|'+login,'default'].some(key=>registry[key]?.url&&String(registry[key]?.secret||'').length>=32)
+    }
+    return Boolean(process.env.DREYPELLA_MT5_BRIDGE_URL&&String(process.env.DREYPELLA_MT5_BRIDGE_SECRET||'').length>=32)
+  }catch{return false}
+}
+
+function bridgeConfig(connection, credentials) {
+  const {raw,secret}=selectedBridgeConfig(connection,credentials)
   if(secret.length<32) throw new Error('MT5 bridge authentication is not configured.')
   let url
-  try{url=new URL(raw)}catch{throw new Error('DREYPELLA_MT5_BRIDGE_URL must be configured.')}
+  try{url=new URL(raw)}catch{throw new Error('A matching MT5 bridge HTTPS URL must be configured.')}
   const local=['127.0.0.1','localhost','::1'].includes(url.hostname)
   if(url.username||url.password||url.search||url.hash||url.pathname!=='/'||!(url.protocol==='https:'||(local&&url.protocol==='http:'))) {
     throw new Error('MT5 bridge URL must use HTTPS, except for a local development bridge.')
@@ -18,7 +42,7 @@ export function createMetaTraderBridgeClient(connection, credentials, fetchImpl=
   if(!/^\d{1,20}$/.test(String(connection.external_account_id||''))||!credentials?.terminalServer) {
     throw new TypeError('MetaTrader account login and broker server are required.')
   }
-  const {base,secret}=bridgeConfig()
+  const {base,secret}=bridgeConfig(connection,credentials)
   async function request(method,path) {
     if(method!=='GET'||typeof path!=='string'||!path.startsWith('/v1/')||path.includes('#')||path.includes('..')) {
       throw new TypeError('The MetaTrader bridge currently permits safe read-only GET requests only.')
