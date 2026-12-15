@@ -11,7 +11,7 @@ import {
 } from '../services/organization-service.js'
 import { assignTask, assignTaskToAiEmployee, createTask, getTask, listEligibleTaskAssignees, listEligibleAiTaskAssignees, listTasks, transitionTask, runAssignedAiTaskDraft, listAiTaskRuns } from '../services/task-service.js'
 import { assignIntervention, cancelIntervention, createIntervention, listEligibleInterventionAssignees, listInterventions, resolveIntervention } from '../services/human-intervention-service.js'
-import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, setAiEmployeeStatus, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification, listFinanceBankStatementLines, importFinanceBankStatementLines, reconcileFinanceBankStatementLine, reverseFinanceJournalEntry, listFinancePeriodCloses, closeFinancePeriod } from '../services/workspace-service.js'
+import { createWorkspaceRecord, getWorkspaceRecord, listWorkspaceRecordEvents, listWorkspaceRecords, updateWorkspaceRecord, createHqApproval, listHqApprovals, decideHqApproval, listHqNotifications, markHqNotificationRead, listHqAuditEvents, listAiEmployees, createAiEmployee, setAiEmployeeStatus, listAiAgentPolicies, saveAiAgentPolicy, reviewAiAgentPolicy, listAssistantMessages, submitAssistantInstruction, getAssistantProviderStatus, listFinanceAccounts, createFinanceAccount, listFinanceJournalEntries, createFinanceJournalEntry, getFinanceAccountBalances, getFinanceTrialBalance, getFinanceProfitAndLoss, getFinanceBalanceSheet, getFinanceCashFlow, updateFinanceCashFlowClassification, listFinanceBankStatementLines, importFinanceBankStatementLines, reconcileFinanceBankStatementLine, reverseFinanceJournalEntry, listFinancePeriodCloses, closeFinancePeriod } from '../services/workspace-service.js'
 import { listTradingBrokerCatalog, listTradingConnections, createTradingConnection, verifyTradingConnection, saveTradingRiskPolicy, activateTradingPolicy, listTradingPolicies, listTradingOrders, createTradingOrder, reviewTradingOrder, listTradingEvents } from '../services/trading-service.js'
 import { executeTradingOrder } from '../services/trading-execution-service.js'
 import { refreshTradingAccountSnapshot, getTradingRiskEvidence, recordTradingBrokerUpdate, activateTradingEmergencyStop, clearTradingEmergencyStop, refreshTradingInstrumentMetadata, approveTradingPositionBaseline } from '../services/trading-reconciliation-service.js'
@@ -481,8 +481,10 @@ export async function handleApiRequest(req, res, url) {
     return handleProtectedRead(req,res,'trading.read',()=>({events:listTradingEvents()}))
   }
 
-  if(url.pathname==='/api/finance/accounts'&&req.method==='GET') {
-    return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({accounts:listFinanceAccounts()}))
+  if(url.pathname==='/api/finance/accounts') {
+    if(req.method==='GET')return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({accounts:listFinanceAccounts()}))
+    if(req.method==='POST')return handleProtectedWrite(req,res,'workspace.finance.manage',(body,identity)=>({account:createFinanceAccount(body,identity)}),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
   if(url.pathname==='/api/finance/balances'&&req.method==='GET') {
     return handleProtectedRead(req,res,['workspace.finance.read','workspace.finance.manage'],()=>({balances:getFinanceAccountBalances()}))
