@@ -11,7 +11,7 @@ function requirePermission(identity) {
   return identity.user.id
 }
 function event(db, order, actorId, type, details) {
-  db.prepare('INSERT INTO trading_events(id,order_id,broker_connection_id,actor_type,actor_id,event_type,details_json,occurred_at) VALUES(?,?,? ,\'human\',?,?,?,?)')
+  db.prepare('INSERT INTO trading_events(id,order_id,broker_connection_id,actor_type,actor_id,event_type,details_json,occurred_at) VALUES(?,?,?,?,?,?,?,?)')
     .run(randomUUID(),order.id,order.broker_connection_id,actorId ? 'human' : 'system',actorId || 'trading-execution',type,JSON.stringify(details),new Date().toISOString())
 }
 export async function executeTradingOrder(orderId, identity, adapterFactory = createTradingBrokerAdapter) {
