@@ -49,6 +49,11 @@ jobs:
         run: npm run build
       - name: Run frontend navigation contract tests
         run: npm run test:frontend
+      - name: Validate hardened VPS Compose profile
+        run: |
+          cp .env.production.example .env.production
+          docker compose -f compose.vps.yaml config --quiet
+          rm .env.production
       - name: Build production container
         run: docker build --tag dreypella-hq:ci .
       - name: Smoke test production container
