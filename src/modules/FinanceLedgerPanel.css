@@ -59,3 +59,16 @@
 .hq-finance-period-list article strong{font-size:.9rem}
 .hq-finance-period-list article span,.hq-finance-period-list article small{font-size:.76rem;color:var(--muted,#64748b);overflow-wrap:anywhere}
 @media(max-width:760px){.hq-finance-period-close form{grid-template-columns:1fr}.hq-finance-period-close form button{width:100%}}
+
+
+.hq-finance-account-create{display:grid;gap:12px;padding:15px;border:1px solid var(--border,#dbe2ee);border-radius:12px;background:var(--surface-muted,#f8fafc)}
+.hq-finance-account-create h3{margin:0 0 5px;font-size:.96rem}
+.hq-finance-account-create p{margin:0;color:var(--muted,#64748b);font-size:.82rem}
+.hq-finance-account-create form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hq-finance-account-create label{display:grid;gap:5px;font-size:.82rem;font-weight:600;min-width:0}
+.hq-finance-account-create input,.hq-finance-account-create select{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;background:var(--surface,#fff);color:inherit}
+.hq-finance-account-create .hq-finance-cash-toggle{display:flex;align-items:center;gap:8px}
+.hq-finance-account-create .hq-finance-cash-toggle input{width:auto}
+.hq-finance-account-create button{justify-self:start;padding:9px 13px;border:0;border-radius:8px;background:#081b5a;color:white;font-weight:650;cursor:pointer}
+.hq-finance-account-create button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:600px){.hq-finance-account-create form{grid-template-columns:1fr}.hq-finance-account-create button{width:100%}}
