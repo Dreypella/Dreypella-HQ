@@ -183,6 +183,13 @@ export function recordTradingBrokerUpdate(orderId, update, identity) {
   if (order.external_order_id && order.external_order_id !== externalOrderId) throw new TypeError('Broker order ID does not match the existing execution attempt.')
   const normalized = normalizeBrokerOrderState(update.status)
   const orderStatus = normalized === 'acknowledged' ? 'submitted' : normalized
+  const allowedOrderTransitions = {
+    approved:['submitted','partially_filled','filled','rejected','cancelled'],
+    submitted:['submitted','partially_filled','filled','rejected','cancelled'],
+    partially_filled:['partially_filled','filled','rejected','cancelled'],
+    filled:['filled'], rejected:['rejected'], cancelled:['cancelled'],
+  }
+  if (!allowedOrderTransitions[order.status]?.includes(orderStatus)) throw new TypeError('Broker order update would cause an invalid or regressive order-state transition.')
   const attemptStatus = normalized === 'cancelled' ? 'rejected' : normalized
   const fills = Array.isArray(update.fills) ? update.fills : []
   const now = new Date().toISOString()
