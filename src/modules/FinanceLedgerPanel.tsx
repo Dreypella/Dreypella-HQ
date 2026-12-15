@@ -159,7 +159,7 @@ export default function FinanceLedgerPanel({canManage}:{canManage:boolean}){
 
   function eligibleJournals(line:BankLine){
     const amountMinor=Math.round(line.amount*100)
-    return journals.filter(entry=>entry.currency===line.currency&&entry.lines.reduce((sum,item)=>sum+(item.accountCode===line.accountCode?(item.side==='debit'?1:-1)*Math.round(item.amount*100):0),0)===amountMinor)
+    return journals.filter(entry=>!entry.reversedByJournalEntryId&&entry.currency===line.currency&&entry.lines.reduce((sum,item)=>sum+(item.accountCode===line.accountCode?(item.side==='debit'?1:-1)*Math.round(item.amount*100):0),0)===amountMinor)
   }
 
   return <section className="hq-finance-ledger" aria-label="Finance ledger and bank reconciliation">
