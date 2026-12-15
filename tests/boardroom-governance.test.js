@@ -164,3 +164,25 @@ test('formal board voting and finalization re-check quorum after an attendee lea
     assert.equal(stillOpen.resolutions[0].status,'proposed')
   }finally{await ctx.close()}
 })
+
+test('inactive human accounts cannot cast board votes after being invited',async()=>{
+  const ctx=await setup()
+  try{
+    const {db,boardroom,users}=ctx
+    const meeting=boardroom.createBoardroomMeeting({
+      roomType:'formal_board',title:'Inactive voter regression',meetingAt:new Date(Date.now()+86400000).toISOString(),
+      timezone:'Africa/Lagos',quorumRequired:1,
+      attendees:[{attendeeType:'human',userId:users[0].id,displayName:'Director 1',isVotingMember:true}],
+      agendaItems:[{title:'Review governance controls'}],
+    },users[0].identity)
+    boardroom.setBoardroomMeetingStatus(meeting.id,'in_session',users[0].identity)
+    const attendee=meeting.attendees[0]
+    boardroom.updateBoardroomAttendance(meeting.id,attendee.id,'present',users[0].identity)
+    const resolution=boardroom.createBoardroomResolution(meeting.id,{
+      title:'Governance controls',motion:'Approve the updated governance controls.',
+    },users[0].identity)
+    db.prepare("UPDATE users SET status='suspended' WHERE id=?").run(users[0].id)
+    assert.throws(()=>boardroom.castBoardroomVote(resolution.id,'for',users[0].identity),error=>error.status===403)
+    assert.equal(boardroom.getBoardroomMeeting(meeting.id).resolutions[0].totalVotes,0)
+  }finally{await ctx.close()}
+})
