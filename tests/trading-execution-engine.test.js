@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hashExecutionRequest, isTerminalOrderState, normalizeBrokerOrderState, submitIdempotently, validateExecutionTransition, validateFillSet } from '../server/services/trading-execution-engine.js'
+import { hashExecutionRequest, isTerminalOrderState, normalizeBrokerOrderState, submitIdempotently, validateExecutionTransition, validateFillSet, validateInstrumentConstraints } from '../server/services/trading-execution-engine.js'
 
 const order = { brokerConnectionId:'acct-1', symbol:'EURUSD', side:'buy', quantity:2, orderType:'market', stopLoss:1.05, idempotencyKey:'stable-client-key' }
 
@@ -50,4 +50,19 @@ test('recovers an ambiguous submission by broker client order ID', async () => {
   assert.equal(result.status,'acknowledged')
   assert.equal(result.externalOrderId,'broker-1')
   assert.equal(result.recovered,true)
+})
+
+test('validates broker instrument quantity, price precision, tick size, trading status and order type', () => {
+  const instrument = {
+    symbol: 'EURUSD', tradingStatus: 'open', minQuantity: 0.01, maxQuantity: 100,
+    quantityStep: 0.01, priceTick: 0.0001, quantityPrecision: 2, pricePrecision: 4,
+    supportedOrderTypes: ['market','limit'],
+  }
+  const valid = { symbol: 'EURUSD', orderType: 'limit', quantity: 0.1, limitPrice: 1.0823, stopLoss: 1.0800, takeProfit: 1.0900 }
+  assert.equal(validateInstrumentConstraints({ instrument, order: valid }), true)
+  assert.throws(() => validateInstrumentConstraints({ instrument, order: { ...valid, quantity: 0.105 } }), /precision or quantity step/)
+  assert.throws(() => validateInstrumentConstraints({ instrument, order: { ...valid, limitPrice: 1.08235 } }), /price precision or tick size/)
+  assert.throws(() => validateInstrumentConstraints({ instrument: { ...instrument, tradingStatus: 'halted' }, order: valid }), /not currently open/)
+  assert.throws(() => validateInstrumentConstraints({ instrument: { ...instrument, supportedOrderTypes: ['market'] }, order: valid }), /not supported/)
+  assert.throws(() => validateInstrumentConstraints({ instrument, order: { ...valid, quantity: 101 } }), /minimum or maximum/)
 })
