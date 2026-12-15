@@ -271,7 +271,7 @@ export async function refreshTradingAccountSnapshot(connectionId, identity, requ
     const snapshot = await request(connection,'GET','/v1/trading/accounts/'+encodeURIComponent(connection.external_account_id)+'/snapshot')
     const state=snapshot.account_state
     if(!state||!Array.isArray(snapshot.positions)) throw new TypeError('Exness returned an incomplete trading-state snapshot.')
-    currency=String(accountInfo.currency||connection.account_currency).toUpperCase()
+    currency=String(accountInfo.settings?.currency||accountInfo.currency||connection.account_currency).toUpperCase()
     positions=exnessPositions(snapshot.positions,currency)
     const balance=finite(state.balance,'account balance')
     const equity=finite(state.equity,'account equity')
