@@ -77,6 +77,13 @@ test('finance statements reconcile to posted double-entry activity by currency a
     assert.equal(partiallyClassifiedCashFlow.statements[0].reconciled,true)
     assert.equal(partiallyClassifiedCashFlow.statements[0].reconciliationDifference,0)
 
+    const classification=finance.updateFinanceCashFlowClassification('1100-RECEIVABLES-NGN','operating',identity)
+    assert.equal(classification.cashFlowCategory,'operating')
+    const classifiedCashFlow=finance.getFinanceCashFlow({fromDate:today,toDate:today})
+    assert.equal(classifiedCashFlow.statements[0].unclassified,0)
+    assert.equal(classifiedCashFlow.statements[0].classificationComplete,true)
+    assert.ok(db.prepare("SELECT id FROM hq_governance_events WHERE subject_type='finance_account' AND subject_id='1100-RECEIVABLES-NGN' AND event_type='cash_flow_classification_changed'").get())
+
     const emptyPeriod = finance.getFinanceProfitAndLoss({fromDate:yesterday,toDate:yesterday})
     assert.equal(emptyPeriod.statements.length,0)
   } finally {
