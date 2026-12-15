@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { getDatabase } from '../database/connection.js'
 import { createTask, listEligibleAiTaskAssignees, assignTaskToAiEmployee, runAssignedAiTaskDraft } from './task-service.js'
 
-const MODULES = new Set(['executive-office','finance','sales-crm','marketing','hr','projects','research','reports','company-memory','investment','legal-compliance','business-divisions','operations','customer-relations'])
 const HIGH_RISK_CODES = new Set(['FIN','HR','LEGAL','INVEST','TRADING'])
 const CRITICAL_TERMS = /\b(live trading|broker execution|transfer funds|payment release|production cutover|legal filing)\b/i
 
