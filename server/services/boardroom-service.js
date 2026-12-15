@@ -233,8 +233,10 @@ export function castBoardroomVote(resolutionId,voteChoice,identity){
     if(!resolution)throw new TypeError('Boardroom resolution not found.')
     if(resolution.roomType!=='formal_board')throw Object.assign(new Error('AI executive management recommendations are not formal board votes.'),{status:409})
     if(resolution.meetingStatus!=='in_session')throw Object.assign(new Error('Formal board voting requires an active meeting.'),{status:409})
-    const attendee=db.prepare(`SELECT id FROM boardroom_attendees WHERE meeting_id=? AND user_id=? AND attendee_type='human'
-      AND is_voting_member=1 AND attendance_status='present'`).get(resolution.meetingId,actor)
+    const attendee=db.prepare(`SELECT a.id FROM boardroom_attendees a
+      JOIN users u ON u.id=a.user_id AND u.status='active'
+      WHERE a.meeting_id=? AND a.user_id=? AND a.attendee_type='human'
+      AND a.is_voting_member=1 AND a.attendance_status='present'`).get(resolution.meetingId,actor)
     if(!attendee)throw Object.assign(new Error('Only an attending human voting member may vote on this resolution.'),{status:403})
     const counts=meetingCounts(db,resolution.meetingId)
     if((counts.presentVotingCount||0)<resolution.quorumRequired)
