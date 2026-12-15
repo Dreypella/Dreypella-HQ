@@ -83,6 +83,7 @@ export function createExnessClient(connection, credentials, fetchImpl = fetch) {
     resolveAccessPoint,
     getAccount:() => request('GET','/v1/configuration/accounts/'+accountId+'/account'),
     getSnapshot:() => request('GET','/v1/trading/accounts/'+accountId+'/snapshot'),
+    getLimits:() => request('GET','/v1/configuration/accounts/'+accountId+'/limits'),
     getInstruments:(tradableOnly = false) => request('GET','/v1/configuration/accounts/'+accountId+'/instruments'+(tradableOnly?'?tradable_only=true':'')),
     getInstrumentConditions:(instrument) => {
       const symbol = String(instrument || '')
