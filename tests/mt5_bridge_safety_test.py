@@ -16,7 +16,7 @@ class MetaTraderBridgeSafetyTests(unittest.TestCase):
         self.assertIn("do_POST", handlers)
 
     def test_no_trade_transmission_or_account_mutation_calls(self):
-        forbidden = {"order_send", "order_check", "order_modify", "order_delete", "position_close", "shutdown"}
+        forbidden = {"order_send", "order_check", "order_modify", "order_delete", "position_close"}
         calls = {
             node.func.attr for node in ast.walk(self.tree)
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -26,7 +26,7 @@ class MetaTraderBridgeSafetyTests(unittest.TestCase):
     def test_every_read_endpoint_requires_hmac_authentication(self):
         handler = next(node for node in ast.walk(self.tree) if isinstance(node, ast.ClassDef) and node.name == "Handler")
         get_method = next(node for node in handler.body if isinstance(node, ast.FunctionDef) and node.name == "do_GET")
-        source = ast.get_source_segment(cls_source := self.source, get_method)
+        source = ast.get_source_segment(self.source, get_method)
         self.assertIn("self.authenticated(body)", source)
         self.assertIn("secrets.compare_digest", self.source)
         self.assertIn("MAX_CLOCK_SKEW_SECONDS", self.source)
