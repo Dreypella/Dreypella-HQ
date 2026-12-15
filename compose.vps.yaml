@@ -38,6 +38,49 @@ services:
         max-size: 10m
         max-file: "5"
 
+  backup:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      DREYPELLA_DATA_DIR: /data
+      DREYPELLA_BACKUP_DIR: /backups
+    command:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          if npm run backup:db; then
+            find /backups -type f -name 'dreypella-hq-*.sqlite' -mtime +30 -delete
+          else
+            echo "Scheduled database backup failed; inspect this container's logs."
+          fi
+          sleep 86400
+        done
+    volumes:
+      - hq_data:/data:ro
+      - hq_backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
 volumes:
   hq_data:
   hq_backups:
