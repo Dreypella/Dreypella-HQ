@@ -25,7 +25,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0007_ai_ceo_coordination\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0008_trading_evidence_and_instruments\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0009_trading_margin_reconciliation\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 9)
+  assert.match(result.stdout, /^0010_trading_position_baselines\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 10)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -106,6 +107,13 @@ test('PostgreSQL trading margin reconciliation migration records matched, pendin
 })
 
 test('PostgreSQL trading migration keeps execution disabled by default and reserves live controls',()=>{
+
+test('PostgreSQL position baseline migration protects Founder-approved snapshots from mutation',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0010_trading_position_baselines.sql'),'utf8')
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS trading_position_baseline_sets/)
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS trading_position_baseline_positions/)
+  assert.match(migration,/dreypella_reject_trading_position_baseline_mutation/)
+})
   const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0006_trading_safety.sql'),'utf8')
   for(const table of ['trading_broker_connections','trading_risk_policies','trading_orders','trading_events','trading_account_snapshots','trading_positions','trading_execution_attempts','trading_fills','trading_risk_halts']){
     assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' migration is missing')
