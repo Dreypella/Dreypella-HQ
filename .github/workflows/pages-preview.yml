@@ -1,4 +1,5 @@
 name: Dreypella HQ public design preview
+# Keep the preview workflow path-triggered so each website update can publish a Pages preview.
 
 on:
   push:
