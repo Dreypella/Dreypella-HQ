@@ -64,6 +64,8 @@ export async function executeTradingOrder(orderId, identity, adapterFactory = cr
   const attemptId = existingRow?.id || randomUUID()
   const persistAttempt = async attempt => {
     const now = new Date().toISOString()
+    const persistedStatus = attempt.status === 'cancelled' ? 'rejected' : attempt.status
+    const persistedError = attempt.status === 'cancelled' ? 'BROKER_CANCELLED' : (attempt.lastErrorCode || null)
     db.exec('BEGIN IMMEDIATE')
     try {
       const current = db.prepare('SELECT id FROM trading_execution_attempts WHERE id=?').get(attemptId)
@@ -73,7 +75,7 @@ export async function executeTradingOrder(orderId, identity, adapterFactory = cr
           submitted_at,reconciled_at,created_at,updated_at
         ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(
           attemptId,order.id,connection.id,attempt.idempotencyKey,attempt.requestHash,
-          attempt.externalOrderId || null,attempt.status,attempt.lastErrorCode || null,
+          attempt.externalOrderId || null,persistedStatus,persistedError,
           attempt.status === 'prepared' ? null : now,
           ['acknowledged','partially_filled','filled','rejected'].includes(attempt.status) ? now : null,
           now,now,
@@ -96,7 +98,7 @@ export async function executeTradingOrder(orderId, identity, adapterFactory = cr
   }
   const adapter = adapterFactory(connection)
   const result = await submitIdempotently({order:brokerOrder,existingAttempt,adapter,persistAttempt})
-  const nextOrderStatus = result.status === 'rejected' ? 'rejected' : 'submitted'
+  const nextOrderStatus = result.status === 'rejected' ? 'rejected' : result.status === 'cancelled' ? 'cancelled' : 'submitted'
   db.prepare('UPDATE trading_orders SET status=?,external_order_id=COALESCE(?,external_order_id),submitted_at=COALESCE(submitted_at,?),updated_at=? WHERE id=?')
     .run(nextOrderStatus,result.externalOrderId || null,new Date().toISOString(),new Date().toISOString(),order.id)
   event(db,order,actorId,result.reconciliationRequired?'broker_submission_requires_reconciliation':'broker_submission_acknowledged',{
