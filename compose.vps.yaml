@@ -1,0 +1,42 @@
+services:
+  hq:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      DREYPELLA_HOST: 0.0.0.0
+      DREYPELLA_DATA_DIR: /data
+      DREYPELLA_BACKUP_DIR: /backups
+    # Keep the application private to the host. Terminate HTTPS at a reverse
+    # proxy on the VPS; do not expose this port directly to the internet.
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - hq_data:/data
+      - hq_backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 256
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
+volumes:
+  hq_data:
+  hq_backups:
