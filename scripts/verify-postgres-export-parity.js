@@ -40,10 +40,10 @@ export async function verifyPostgresExportParity(snapshot, database) {
         await tx.execute('INSERT INTO hq_export_parity_staging(table_name,row_hash,row_data) VALUES($1,$2,$3::jsonb)',
           [table.name,rowHash,JSON.stringify(row)])
       }
-      const actual = await tx.many('SELECT row_hash,row_data FROM hq_export_parity_staging WHERE table_name=$1 ORDER BY row_hash,row_data::text',[table.name])
+      const actual = await tx.many('SELECT row_hash,row_data::text AS row_json FROM hq_export_parity_staging WHERE table_name=$1 ORDER BY row_hash,row_data::text',[table.name])
       if (actual.length !== table.rowCount) throw new Error('PostgreSQL staging row count differs for table ' + table.name + '.')
       const actualHashes = actual.map(row => {
-        const computed = digest(row.row_data)
+        const computed = digest(JSON.parse(row.row_json))
         if (computed !== row.row_hash.trim()) throw new Error('PostgreSQL JSONB round-trip checksum failed for table ' + table.name + '.')
         return computed
       })
