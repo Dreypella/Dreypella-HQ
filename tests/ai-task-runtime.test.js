@@ -100,6 +100,23 @@ test('AI employee draft runs require assignment and human approval, then return 
     assert.match(tasks.listAiTaskRuns(reassignedTask.id,identity)[0].errorText,/assignment.*changed/i)
     assert.ok(tasks.getTask(reassignedTask.id,identity).events.some(event=>event.action==='ai_task_run_failed'))
 
+    const cancelledTask=tasks.createTask({title:'Preserve cancellation during an AI draft',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
+    tasks.assignTaskToAiEmployee(cancelledTask.id,{aiEmployeeId:employee.id,reason:'Verify cancellation wins over a late AI response'},identity)
+    await assert.rejects(
+      ()=>tasks.runAssignedAiTaskDraft(cancelledTask.id,identity,async()=>{
+        tasks.transitionTask(cancelledTask.id,'cancelled',{type:'human',id:userId},identity,{reason:'Cancel this work while the provider request is still running.'})
+        return {outputText:'Late output must not reopen or fail the cancelled task.',model:'test-model'}
+      }),
+      error=>error.status===502&&/assignment.*changed/i.test(error.message),
+    )
+    assert.equal(tasks.getTask(cancelledTask.id,identity).status,'cancelled')
+    assert.equal(tasks.listAiTaskRuns(cancelledTask.id,identity)[0].status,'failed')
+    const rejectedEvent=tasks.getTask(cancelledTask.id,identity).events.find(event=>event.action==='ai_task_output_rejected')
+    assert.ok(rejectedEvent)
+    assert.equal(rejectedEvent.previousStatus,'cancelled')
+    assert.equal(rejectedEvent.newStatus,'cancelled')
+    assert.equal(rejectedEvent.details.taskStatePreserved,true)
+
     const suspendedEmployeeTask=tasks.createTask({title:'Reject stale AI output after employee suspension',department:'Operations',createdBy:userId,actor:{type:'human',id:userId},priority:'normal',identity})
     tasks.assignTaskToAiEmployee(suspendedEmployeeTask.id,{aiEmployeeId:employee.id,reason:'Verify output is bound to an active employee'},identity)
     await assert.rejects(
