@@ -37,6 +37,8 @@ jobs:
         run: node scripts/migrate-postgres.js
       - name: Verify PostgreSQL adapter and migration contracts
         run: node --test tests/postgres-data-access.test.js tests/postgres-auth-service.test.js tests/postgres-founder-bootstrap.test.js tests/postgres-ceo-bootstrap.test.js tests/postgres-organization-service.test.js tests/postgres-approval-service.test.js tests/postgres-exness-event-stream.test.js tests/dpn-gateway-agent.test.js tests/postgres-migration.test.js
+      - name: Run authenticated PostgreSQL HTTP end-to-end tests
+        run: npm run test:postgres-http-e2e
       - name: Verify SQLite export round-trip through PostgreSQL JSONB staging
         run: |
           set -e
