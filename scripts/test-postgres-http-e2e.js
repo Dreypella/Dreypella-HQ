@@ -80,7 +80,7 @@ function startServer() {
 
 async function waitForServer(child) {
   for(let attempt=0;attempt<40;attempt++) {
-    if(child.exitCode!==null)throw new Error('PostgreSQL server exited before readiness. '+serverOutput)
+    if(child.exitCode!==null||child.signalCode!==null)throw new Error('PostgreSQL server exited before readiness. '+serverOutput)
     try {
       const response=await fetch(baseUrl+'/api/health')
       if(response.status===200) {
@@ -97,9 +97,10 @@ async function stopServer() {
   if(!serverProcess)return
   const child=serverProcess
   serverProcess=null
-  if(child.exitCode!==null)return
+  if(child.exitCode!==null||child.signalCode!==null)return
+  const exited=new Promise(resolve=>child.once('exit',resolve))
   child.kill('SIGTERM')
-  await new Promise(resolve=>child.once('exit',resolve))
+  await exited
 }
 
 async function login(email,password) {
