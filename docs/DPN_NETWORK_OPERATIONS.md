@@ -58,4 +58,4 @@ A carrier-sponsored or zero-rated mobile programme requires a written agreement 
 
 ## Current scope boundary
 
-The peer reconciler is an operational gateway component, not full DPN production certification. Still required: administrator UI/API for gateway/device/policy/uplink lifecycle, client provisioning UX, actual host installation, firewall/NAT/DNS configuration, automated multi-WAN health and failover, remote monitoring/alerting, security review, recovery drills and coverage measurements.
+The peer reconciler is an operational gateway component, not full DPN production certification. The PostgreSQL API and HQ interface now support gateway registration, employee device enrollment, human approval/revocation, policy creation/activation, lawful uplink registration and device/uplink inventory. Still required: client configuration provisioning UX, actual host installation, firewall/NAT/DNS configuration, automated multi-WAN route failover, remote alerting, security review, recovery drills and coverage measurements. The new API/UI path must pass the authenticated PostgreSQL E2E workflow before it is considered certified.
