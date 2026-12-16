@@ -38,7 +38,7 @@ async function createFixtures() {
     )
     await db.execute(
       `INSERT INTO role_permissions(role_id,permission_id,granted_at)
-       VALUES($1,'departments.read',$2),($1,'workforce.read',$2)`,
+       VALUES($1,'departments.read',$2),($1,'workforce.read',$2),($1,'dpn.read',$2),($1,'dpn.manage',$2)`,
       [ownerRoleId,now],
     )
     await db.execute(
@@ -148,9 +148,59 @@ try {
   assert.equal(positions.status,200,'The authorized test owner must access the PostgreSQL workforce module.')
   assert.ok(Array.isArray((await positions.json()).positions))
 
+  const jsonPost=async(path,cookie,body)=>fetch(baseUrl+path,{
+    method:'POST',headers:{Origin:baseUrl,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body),
+  })
+  const serverPublicKey=Buffer.alloc(32,7).toString('base64')
+  const gatewayResponse=await jsonPost('/api/dpn/gateways',ownerCookie,{
+    gatewayCode:'e2e-'+suffix.slice(0,12),displayName:'E2E DPN Gateway',regionCode:'NG-LAG',
+    endpointHost:'gateway.example.invalid',wireguardInterface:'dpn0',wireguardListenPort:51820,
+    serverPublicKey,tunnelNetworkCidr:'10.88.0.0/24',
+  })
+  assert.equal(gatewayResponse.status,201,await gatewayResponse.text())
+  const gateway=await gatewayResponse.json()
+  const policyResponse=await jsonPost('/api/dpn/policies',ownerCookie,{
+    policyCode:'e2e-policy-'+suffix.slice(0,12),name:'E2E Employee Access',
+    allowedServices:['hq'],allowedRoutes:['10.88.0.0/24'],splitTunnel:true,
+  })
+  assert.equal(policyResponse.status,201,await policyResponse.text())
+  const policy=await policyResponse.json()
+  const activatePolicy=await jsonPost('/api/dpn/policies/'+policy.id+'/activate',ownerCookie,{})
+  assert.equal(activatePolicy.status,200,await activatePolicy.text())
+  const devicePublicKey=Buffer.alloc(32,9).toString('base64')
+  const enroll=await jsonPost('/api/dpn/devices',ownerCookie,{
+    deviceName:'E2E Android Device',platform:'android',publicKey:devicePublicKey,
+  })
+  assert.equal(enroll.status,201,await enroll.text())
+  const device=await enroll.json()
+  assert.equal(device.status,'pending')
+  const approve=await jsonPost('/api/dpn/devices/'+device.id+'/approve',ownerCookie,{
+    gatewayId:gateway.id,policyId:policy.id,tunnelAddress:'10.88.0.2/32',reason:'CI device provisioning test',
+  })
+  assert.equal(approve.status,200,await approve.text())
+  assert.equal((await approve.json()).status,'approved')
+  const uplink=await jsonPost('/api/dpn/gateways/'+gateway.id+'/uplinks',ownerCookie,{
+    uplinkCode:'free-wifi-'+suffix.slice(0,8),displayName:'Permitted Free Wi-Fi Test',
+    sourceType:'free_public_wifi',interfaceName:'wlan0',costClass:'free',termsAccepted:true,metered:false,
+  })
+  assert.equal(uplink.status,201,await uplink.text())
+  const dpnOverview=await fetch(baseUrl+'/api/dpn',{headers:{Cookie:ownerCookie}})
+  assert.equal(dpnOverview.status,200)
+  const dpnData=await dpnOverview.json()
+  assert.ok(dpnData.gateways.some(item=>item.id===gateway.id))
+  assert.ok(dpnData.devices.some(item=>item.id===device.id&&item.status==='approved'))
+  assert.ok(dpnData.uplinks.some(item=>item.gatewayId===gateway.id&&item.costClass==='free'))
+  const revoke=await jsonPost('/api/dpn/devices/'+device.id+'/revoke',ownerCookie,{reason:'CI revoke test'})
+  assert.equal(revoke.status,200,await revoke.text())
+  assert.equal((await revoke.json()).status,'revoked')
+
   const staffCookie=await login(staffEmail,staffPassword)
   const denied=await fetch(baseUrl+'/api/departments',{headers:{Cookie:staffCookie}})
   assert.equal(denied.status,403,'Authenticated users without the module permission must be rejected.')
+  const dpnDenied=await fetch(baseUrl+'/api/dpn',{headers:{Cookie:staffCookie}})
+  assert.equal(dpnDenied.status,403,'DPN inventory must require the DPN read permission.')
+  const dpnManageDenied=await jsonPost('/api/dpn/gateways',staffCookie,{gatewayCode:'denied-'+suffix.slice(0,8)})
+  assert.equal(dpnManageDenied.status,403,'DPN gateway creation must require DPN management permission.')
 
   await stopServer()
   const restarted=startServer()
