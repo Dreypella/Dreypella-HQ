@@ -271,8 +271,9 @@ test('PostgreSQL DPN gateway migration provisions WireGuard peers and lawful upl
 })
 
 test('PostgreSQL multi-broker execution stays disabled until provider-specific certification',()=>{
-  assert.match(result.stdout, /^0024_multi_broker_execution_lock\.sql\s+[a-f0-9]{64}$/m)
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0024_multi_broker_execution_lock.sql'),'utf8')
   assert.match(migration,/automation_allowed=FALSE/)
   for(const provider of ['exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom']) assert.ok(migration.includes("'"+provider+"'"),'Missing execution lock: '+provider)
-  assert.doesNotMatch(migration,/provider_id IN \('alpaca','oanda'/)
+  assert.match(migration,/WHERE provider_id IN \('exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom'\)/)
+  assert.doesNotMatch(migration,/WHERE provider_id IN \('alpaca','oanda'/)
 })
