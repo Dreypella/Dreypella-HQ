@@ -1,6 +1,6 @@
 # Dreypella HQ
 
-Dreypella HQ is the headquarters operating platform for the Dreypella Group. The application uses a React, TypeScript and Vite frontend, a Node.js HTTP API and SQLite persistence.
+Dreypella HQ is the headquarters operating platform for the Dreypella Group. The application uses a React, TypeScript and Vite frontend and a Node.js HTTP API. The current production runtime still uses SQLite for multiple services; the PostgreSQL migration is in progress and the app must not be treated as PostgreSQL-cutover-ready yet.
 
 ## Current implementation
 
@@ -25,11 +25,15 @@ Dreypella HQ is the headquarters operating platform for the Dreypella Group. The
 - Workspace access is module-scoped: Finance access does not grant HR, Legal, Investment or other workspace access. The CEO receives full workspace authority; Founder Authority receives explicit read-only access to each workspace; Staff receive only the module permissions granted to their individual account.
 - Department and workforce position catalogue with responsibilities, capabilities, authority boundaries and reasoned one-time human position reviews. Position approval does not appoint an employee; authorised posts and appointments remain separate controlled steps. The Business Divisions workspace also exposes the organisation-unit hierarchy and controlled creation of subsidiaries, divisions and business units, with parent-level validation. The Departments workspace also manages approved workforce posts and reasoned human appointments, using a minimal active-employee directory that excludes the protected Founder Authority identity. Appointment termination is reasoned and audited, and restores the post to vacant status.
 
+- PostgreSQL migration foundation: 23 ordered schema migrations, PostgreSQL authentication/bootstrap/organisation/approval service ports, PostgreSQL-native backup tooling, and an opt-in DPN WireGuard peer-reconciliation agent with lawful free-Wi-Fi uplink inventory. These foundations do not mean the whole API has migrated or a DPN gateway is deployed.
+
 ## Important operational boundaries
 
 This is now a deployable application foundation with a single-server and Docker deployment path, but it is not yet a complete production corporate operating system. The operating workspaces currently provide structured records and workflow governance; they are not yet complete domain systems for accounting, payroll, banking, sales automation, customer support, legal filing or investment execution.
 
 AI identities and policy drafts do not connect to a model or execute tools. The CEO command centre persists instructions and offers transparent keyword-based department suggestions only; it is not an AI model and does not route or execute tasks. New AI employees remain inactive. There is no live AI orchestration, provider credential vault, voice interface, external messaging integration or autonomous task execution.
+
+The optional DPN gateway agent manages approved/revoked WireGuard peers on a dedicated interface already configured by a host administrator. It does not create the gateway interface, change host routes, provide automatic multi-WAN failover, or bypass captive portals or carrier billing. Public/community/institution Wi-Fi can be used where its terms and owner permissions allow; zero-rated mobile data still requires carrier-side sponsorship.
 
 The CEO remains the final executive decision-maker. Staff accounts receive only explicitly granted individual permissions; new accounts must change their temporary password before entering HQ. Permission changes revoke existing sessions so users must sign in again. Founder Authority is a separate protected oversight identity and does not inherit CEO execution permissions. Neither AI employees nor staff may use the Founder Authority or CEO role as an impersonation path. Human approval remains required for spending, fund transfers, contracts, legal commitments, sensitive external communications, production/security changes and sensitive employment actions.
 
