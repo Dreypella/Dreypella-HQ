@@ -116,13 +116,7 @@ async function login(email,password) {
 }
 
 async function cleanupFixtures() {
-  await initializePostgresDatabase({applicationName:'dreypella-hq-postgres-http-e2e-cleanup',maxConnections:2})
-  const db=getPostgresDatabase()
-  try {
-    // Keep the owner and DPN audit-linked fixtures in this disposable CI database.
-    await db.execute('DELETE FROM users WHERE id=$1',[staffId])
-    await db.execute('DELETE FROM roles WHERE id=$1',[staffRoleId])
-  } finally { await closePostgresDatabase() }
+  // PostgreSQL E2E fixtures are intentionally retained in the disposable CI database because immutable audit records and conversation/device references are append-only.
 }
 
 try {
@@ -200,12 +194,41 @@ try {
   assert.equal(revokedDevice.status,'revoked')
 
   const staffCookie=await login(staffEmail,staffPassword)
+  const conversationResponse=await jsonPost('/api/connect/conversations',ownerCookie,{
+    conversationType:'group',name:'E2E Team Channel',description:'Disposable PostgreSQL messaging test',memberIds:[staffId],
+  })
+  const conversation=await conversationResponse.json()
+  assert.equal(conversationResponse.status,201,JSON.stringify(conversation))
+  const messageResponse=await jsonPost('/api/connect/conversations/'+conversation.id+'/messages',ownerCookie,{body:'PostgreSQL-backed Connect message'})
+  const message=await messageResponse.json()
+  assert.equal(messageResponse.status,201,JSON.stringify(message))
+  const messageList=await fetch(baseUrl+'/api/connect/conversations/'+conversation.id+'/messages',{headers:{Cookie:staffCookie}})
+  assert.equal(messageList.status,200)
+  assert.ok((await messageList.json()).messages.some(item=>item.id===message.id))
+  const meetingStart=new Date(Date.now()+60*60*1000).toISOString()
+  const meetingEnd=new Date(Date.now()+2*60*60*1000).toISOString()
+  const meetingResponse=await jsonPost('/api/connect/meetings',ownerCookie,{
+    title:'E2E Team Meeting',description:'Scheduled-only test; no media provider is enabled.',
+    scheduledStart:meetingStart,scheduledEnd:meetingEnd,participantIds:[staffId],conversationId:conversation.id,
+  })
+  const meeting=await meetingResponse.json()
+  assert.equal(meetingResponse.status,201,JSON.stringify(meeting))
+  assert.equal(meeting.provider,'unconfigured')
+  assert.equal(meeting.recordingStatus,'disabled')
+  const meetingList=await fetch(baseUrl+'/api/connect/my-meetings',{headers:{Cookie:staffCookie}})
+  assert.equal(meetingList.status,200)
+  assert.ok((await meetingList.json()).meetings.some(item=>item.id===meeting.id))
+  const meetingResponseAction=await jsonPost('/api/connect/meetings/'+meeting.id+'/respond',staffCookie,{attendanceStatus:'accepted'})
+  assert.equal(meetingResponseAction.status,200,await meetingResponseAction.text())
+
   const denied=await fetch(baseUrl+'/api/departments',{headers:{Cookie:staffCookie}})
   assert.equal(denied.status,403,'Authenticated users without the module permission must be rejected.')
   const dpnDenied=await fetch(baseUrl+'/api/dpn',{headers:{Cookie:staffCookie}})
   assert.equal(dpnDenied.status,403,'DPN inventory must require the DPN read permission.')
   const dpnManageDenied=await jsonPost('/api/dpn/gateways',staffCookie,{gatewayCode:'denied-'+suffix.slice(0,8)})
   assert.equal(dpnManageDenied.status,403,'DPN gateway creation must require DPN management permission.')
+  const connectManageDenied=await jsonPost('/api/connect/conversations',staffCookie,{conversationType:'group',name:'Unauthorized'})
+  assert.equal(connectManageDenied.status,403,'Conversation creation must require Connect management permission.')
 
   await stopServer()
   const restarted=startServer()
