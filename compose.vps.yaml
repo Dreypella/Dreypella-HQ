@@ -80,8 +80,6 @@ services:
       - .env.production
     environment:
       NODE_ENV: production
-      DPN_GATEWAY_CODE: ${DPN_GATEWAY_CODE:-}
-      DPN_POLL_INTERVAL_MS: ${DPN_POLL_INTERVAL_MS:-15000}
     command:
       - node
       - scripts/run-dpn-gateway-agent.js
