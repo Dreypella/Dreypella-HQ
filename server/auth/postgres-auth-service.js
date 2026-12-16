@@ -76,9 +76,13 @@ export async function loginWithPostgres(emailInput, password) {
   }
 
   return db.transaction(async tx => {
-    const current = await tx.one('SELECT status,locked_until FROM users WHERE id=$1 FOR UPDATE', [user.id])
+    const current = await tx.one('SELECT * FROM users WHERE id=$1 FOR UPDATE', [user.id])
     if (!current || current.status === 'disabled' || (current.status === 'locked' && current.locked_until && new Date(current.locked_until).getTime() > now.getTime())) {
       await recordSecurityEvent(tx, 'anonymous', null, 'login_blocked', 'blocked', { reason: 'account_unavailable' }, nowIso)
+      return { success: false, error: 'Invalid email or password.' }
+    }
+    if (!verifyPassword(password, current)) {
+      await recordSecurityEvent(tx, 'anonymous', null, 'login_failed', 'failure', { reason: 'credentials_changed_during_login' }, nowIso)
       return { success: false, error: 'Invalid email or password.' }
     }
     await tx.execute(
