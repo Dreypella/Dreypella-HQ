@@ -96,6 +96,7 @@ services:
       - ALL
     cap_add:
       - NET_ADMIN
+      - NET_RAW
     mem_limit: 256m
     cpus: 0.25
     pids_limit: 32
