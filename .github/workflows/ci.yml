@@ -106,7 +106,7 @@ jobs:
           npm run postgres:migrate
           npm run postgres:migrate
           applied="$(psql "$DREYPELLA_HQ_DATABASE_URL" --no-psqlrc --tuples-only --no-align --command "SELECT COUNT(*) FROM hq_postgres_schema_migrations")"
-          test "$applied" = "23"
+          test "$applied" = "24"
           echo "Verified $applied PostgreSQL migrations and idempotent re-application."
       - name: Run PostgreSQL data access integration tests
         env:
