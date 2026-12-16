@@ -1,6 +1,6 @@
 # Dreypella HQ
 
-Dreypella HQ is the headquarters operating platform for the Dreypella Group. The application uses a React, TypeScript and Vite frontend and a Node.js HTTP API. The current production runtime still uses SQLite for multiple services; the PostgreSQL migration is in progress and the app must not be treated as PostgreSQL-cutover-ready yet.
+Dreypella HQ is the headquarters operating platform for the Dreypella Group. The application uses a React, TypeScript and Vite frontend and a Node.js HTTP API. The default legacy runtime still uses SQLite. An explicit PostgreSQL runtime mode now serves health, authentication/session, departments and workforce-position reads without loading SQLite, while unported routes return HTTP 501 and PostgreSQL scheduled jobs remain disabled. The full application is not yet cut over.
 
 ## Current implementation
 
