@@ -86,50 +86,29 @@ A durable zero-cost public deployment requires a separate persistent database an
 
 The Blueprint does not deploy by itself. Keep automatic deployments disabled. Do not approve a paid plan, persistent disk, database upgrade, paid AI provider, or any other charge.
 
-### Docker deployment
+### Deployment and backup status
 
-Build the production image and run it with a persistent named data volume:
+The VPS Compose profile is a deployment candidate, not a production-ready release. The application runtime still uses SQLite for many services, while PostgreSQL service migration is incomplete. The PostgreSQL startup guard prevents the server from silently opening SQLite when `DREYPELLA_HQ_DATABASE_URL` is configured.
 
-```sh
-docker build -t dreypella-hq .
-docker volume create dreypella-hq-data
-docker volume create dreypella-hq-backups
-docker run -d --name dreypella-hq --restart unless-stopped -p 8787:8787 -v dreypella-hq-data:/data -v dreypella-hq-backups:/backups --env-file /etc/dreypella-hq/production.env dreypella-hq
-```
+The protected CEO and Founder Authority bootstrap commands now create accounts in PostgreSQL. Do not run either bootstrap while the application is still using SQLite: the application and bootstrap must use the same database after the full cutover.
 
-The container runs as an unprivileged user and includes an HTTP health check. Put HTTPS termination in front of the published port before making the service publicly accessible. Use a trusted reverse proxy configuration before enabling `DREYPELLA_TRUST_PROXY=true`.
+The backup command now creates PostgreSQL custom-format dumps. It requires `DREYPELLA_HQ_DATABASE_URL` and `pg_dump`; it does not create a SQLite snapshot and does not protect the current SQLite runtime. Do not rely on this backup command for real company records until the application runtime has completed the PostgreSQL cutover.
 
-After the container is running, create the protected accounts through an interactive session:
+For a PostgreSQL backup after cutover:
 
 ```sh
-docker exec -it dreypella-hq npm run bootstrap:ceo
-docker exec -it dreypella-hq npm run bootstrap:founder-authority
+npm run backup:db
+sha256sum -c /var/backups/dreypella-hq/<backup-file>.dump.sha256
+pg_restore --list /var/backups/dreypella-hq/<backup-file>.dump
 ```
 
-Run each bootstrap only once. Use separate email addresses and unique strong passwords, and keep the credentials private.
+For recovery, restore into a new empty PostgreSQL database first. Never overwrite the live database during a restore drill. Configure encrypted off-host copies separately; a backup stored only on the same VPS is not disaster recovery.
 
-Create a consistent, permission-restricted SQLite snapshot at any time with:
-
-```sh
-docker exec dreypella-hq npm run backup:db
-```
-
-Backups are written to the mounted `/backups` volume. Copy them to a separate protected off-host location on a regular schedule; a second volume on the same machine is not an off-site backup.
-
-For a restore, stop the application first so SQLite has no active writer. Replace `<backup-file>.sqlite` with the exact snapshot filename:
-
-```sh
-docker stop dreypella-hq
-docker run --rm -v dreypella-hq-data:/data -v dreypella-hq-backups:/backups alpine sh -c 'test -f "/backups/<backup-file>.sqlite" && rm -f /data/dreypella-hq.sqlite-wal /data/dreypella-hq.sqlite-shm && cp "/backups/<backup-file>.sqlite" /data/dreypella-hq.sqlite && chown 10001:10001 /data/dreypella-hq.sqlite && chmod 600 /data/dreypella-hq.sqlite'
-docker start dreypella-hq
-```
-
-Keep off-host copies encrypted and access-restricted. Test restore procedures against a separate environment before relying on them for a live incident.
-
+Do not deploy this branch for production operations until the PostgreSQL runtime, bootstrap, scheduled jobs, backups, authenticated HTTP tests and restore procedures all use the same database and pass their release gates.
 
 ## Protected account bootstrap
 
-Create the CEO account once:
+After the application has completed its PostgreSQL runtime cutover, create the CEO account once:
 
 ```sh
 npm run bootstrap:ceo
@@ -141,19 +120,21 @@ Create the separate Founder Authority account once:
 npm run bootstrap:founder-authority
 ```
 
-Both commands require an interactive terminal and prompt for credentials without echoing the password. Use different email addresses and unique strong passwords. Keep credentials private. Founder Authority bootstrap is independent of CEO bootstrap and cannot be repeated after successful completion.
+Both commands require an interactive terminal and a private PostgreSQL database URL. They prompt for credentials without echoing the password, create no login session and cannot be repeated after successful completion. Use different email addresses and unique strong passwords. Do not run these commands against a different database from the application.
 
 ## Verification
 
 - `npm run lint`
 - `npm run build`
 - `npm run test:api`
+- `npm run test:postgres-migration`
+- `npm run test:postgres-data-access`
 
-A GitHub Actions workflow is configured to install dependencies, audit package vulnerabilities, lint, build the frontend, build and smoke-test the production Docker container, and run API integration tests on pushes and pull requests. A workflow run must complete successfully before treating the branch as verified.
+A GitHub Actions workflow is configured to install dependencies, audit package vulnerabilities, lint, build the frontend, build and smoke-test the container, run API integration tests and verify PostgreSQL migrations and data access. These checks do not yet certify a complete PostgreSQL application runtime.
 
 ## PostgreSQL migration preparation
 
-The SQLite database remains the local source of truth until a PostgreSQL-compatible adapter and full regression suite are complete. To create a private, offline migration snapshot:
+The legacy SQLite database remains the local development source until the complete PostgreSQL application-service cutover is finished. To create a private, offline migration export:
 
 ```sh
 npm run export:postgres
@@ -161,9 +142,11 @@ npm run export:postgres
 
 The exporter runs SQLite integrity and foreign-key checks before writing a versioned JSON snapshot. It includes table rows, column metadata, foreign-key metadata, indexes, triggers, views and the applied migration count. By default the file is written under `$DREYPELLA_DATA_DIR/postgres-migration-exports` (or the default private HQ data directory). Set `DREYPELLA_EXPORT_DIR` to choose another private destination.
 
-The snapshot contains sensitive company information, including account and authentication records. Keep it outside Git, restrict file permissions, encrypt copies transferred off-device, and never paste it into chat or commit it. The export preserves SQLite DDL as reference metadata; it is not itself a PostgreSQL-ready schema or a completed import. PostgreSQL DDL conversion, data-type mapping, import verification, service-layer adaptation and end-to-end parity tests remain required.
+The snapshot contains sensitive company information, including account and authentication records. Keep it outside Git, restrict file permissions, encrypt copies transferred off-device, and never paste it into chat or commit it. The export preserves SQLite DDL as reference metadata; it is not itself a PostgreSQL-ready schema or a completed import.
 
-Do not connect production traffic to Supabase or stop using SQLite until the PostgreSQL implementation passes the complete API suite and a verified data reconciliation. The Supabase project URL and server-side database credential must be configured only as private deployment secrets when the database is ready. Never use a Supabase publishable/anon key as a database password.
+The PostgreSQL migration chain currently contains 22 ordered migrations. It includes identity, organisation, workforce, finance, Boardroom, AI governance, trading safety, DPN device and carrier programme records, Dreypella Connect messaging and meeting records, AI voice identity, investment intelligence, Technology and Innovation governance, departmental operating records and treasury/FX records. Initial PostgreSQL authentication, Founder Authority/CEO bootstrap, organisation registry and task approval service ports have separate integration tests. **These services and schemas are not yet all wired into the live application runtime.**
+
+Do not connect production traffic to Supabase or stop using SQLite until all application services use the same PostgreSQL database, the actual server passes authenticated HTTP end-to-end tests, and verified data reconciliation and restore drills pass. Never use a Supabase publishable/anon key as a database password.
 
 ## GPT-Live voice configuration
 
@@ -183,4 +166,4 @@ Backend permissions enforce access; frontend visibility is not a substitute for 
 
 This branch has not been merged into the default branch or deployed. Review and verify the complete changes before production use. Never commit passwords, session secrets, API keys or access tokens.
 
-- PostgreSQL schema migrations `0001`–`0006` cover identity, workforce, finance, Boardroom, AI governance and trading safety. CI applies the chain twice to a disposable PostgreSQL 16 database; the application itself remains on SQLite until a separately approved runtime and data cutover is completed.
+- PostgreSQL schema migrations `0001`–`0022` are applied twice to a disposable PostgreSQL 16 database in CI. The application itself still uses SQLite for many services; PostgreSQL runtime cutover and authenticated HTTP end-to-end certification remain incomplete.
