@@ -61,7 +61,7 @@ export async function loginWithPostgres(emailInput, password) {
         `UPDATE users
          SET failed_login_count=failed_login_count+1,
              status=CASE WHEN failed_login_count+1 >= $1 THEN 'locked' ELSE 'active' END,
-             locked_until=CASE WHEN failed_login_count+1 >= $1 THEN $2 ELSE NULL END,
+             locked_until=CASE WHEN failed_login_count+1 >= $1 THEN $2::timestamptz ELSE NULL END,
              updated_at=$3
          WHERE id=$4
          RETURNING failed_login_count`,
