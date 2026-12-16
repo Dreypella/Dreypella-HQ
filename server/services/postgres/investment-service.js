@@ -180,3 +180,36 @@ export async function createInvestmentObservation(input,identity){
   )
   return {id,assetId,sourceCode,sourceReference,price,quoteCurrency,observedAt:observedAt.toISOString(),staleAfter:staleAfter.toISOString(),recordedAt,recordedBy:actor}
 }
+
+
+export async function createInvestmentWatchlist(input,identity){
+  const owner=requirePermission(identity,'investment.intelligence.manage')
+  const name=text(input?.name,'Watchlist name',120)
+  const description=typeof input?.description==='string'?input.description.trim().slice(0,2000):''
+  const visibility=String(input?.visibility||'private')
+  if(visibility!=='private')throw new TypeError('Only private watchlists are enabled until department/group membership scopes are certified.')
+  const db=getPostgresDatabase(),id=randomUUID(),now=new Date().toISOString()
+  await db.execute(
+    `INSERT INTO investment_watchlists(id,name,description,owner_id,visibility,status,created_at,updated_at)
+     VALUES($1,$2,$3,$4,'private','active',$5,$5)`,
+    [id,name,description,owner,now],
+  )
+  return {id,name,description,ownerId:owner,visibility:'private',status:'active',createdAt:now}
+}
+
+export async function addInvestmentWatchlistItem(input,identity){
+  const userId=requirePermission(identity,'investment.intelligence.manage')
+  const watchlistId=text(input?.watchlistId,'Watchlist ID',120),assetId=text(input?.assetId,'Asset ID',120)
+  const notes=typeof input?.notes==='string'?input.notes.trim().slice(0,2000):''
+  const db=getPostgresDatabase(),now=new Date().toISOString()
+  const watchlist=await db.one('SELECT id,owner_id FROM investment_watchlists WHERE id=$1 AND status=\'active\'',[watchlistId])
+  if(!watchlist)throw new TypeError('Active investment watchlist not found.')
+  if(watchlist.owner_id!==userId)throw Object.assign(new Error('Only the watchlist owner may add assets.'),{status:403})
+  await ensureAsset(db,assetId)
+  await db.execute(
+    `INSERT INTO investment_watchlist_items(watchlist_id,asset_id,added_by,added_at,notes)
+     VALUES($1,$2,$3,$4,$5) ON CONFLICT(watchlist_id,asset_id) DO UPDATE SET notes=EXCLUDED.notes`,
+    [watchlistId,assetId,userId,now,notes],
+  )
+  return {watchlistId,assetId,addedBy:userId,addedAt:now,notes}
+}
