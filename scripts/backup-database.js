@@ -39,7 +39,7 @@ async function hashFile(filename) {
 
 function runPgDump(binary,filename,env) {
   return new Promise((resolve,reject)=>{
-    const child=spawn(binary,['--format=custom','--no-owner','--no-acl','--file',filename,'--dbname',env.PGDATABASE],{
+    const child=spawn(binary,['--format=custom','--no-owner','--no-acl','--no-password','--file',filename,'--dbname',env.PGDATABASE],{
       env,stdio:['ignore','ignore','pipe'],
     })
     let stderr=''
