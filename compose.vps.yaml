@@ -68,6 +68,45 @@ services:
         max-size: 10m
         max-file: "3"
 
+  dpn-gateway:
+    profiles:
+      - dpn
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      DPN_GATEWAY_CODE: ${DPN_GATEWAY_CODE:-}
+      DPN_POLL_INTERVAL_MS: ${DPN_POLL_INTERVAL_MS:-15000}
+    command:
+      - node
+      - scripts/run-dpn-gateway-agent.js
+    # This agent manages an already configured, dedicated host WireGuard interface.
+    # It does not create the interface, hold private keys, or modify host routes.
+    network_mode: host
+    user: "0:0"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
   backup:
     healthcheck:
       disable: true
