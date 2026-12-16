@@ -27,7 +27,10 @@ function validateLogin(emailInput, password) {
     throw new TypeError('A valid email and password are required.')
   }
   const email = emailInput.trim().toLowerCase()
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  const at = email.indexOf('@')
+  const dot = email.lastIndexOf('.')
+  const hasControlWhitespace = Array.from(email).some(character => character.charCodeAt(0) <= 32)
+  if (at <= 0 || dot <= at + 1 || dot === email.length - 1 || hasControlWhitespace) {
     throw new TypeError('A valid email and password are required.')
   }
   return email
