@@ -6,6 +6,7 @@ import { sendJson } from '../services/http-response.js'
 import { listDepartmentsFromPostgres, listWorkforcePositionsFromPostgres } from '../services/postgres/organization-service.js'
 import { activateDpnAccessPolicy, approveDpnDevice, createDpnAccessPolicy, createDpnGateway, enrollDpnDevice, getDpnOverview, listMyDpnDevices, registerDpnUplink, revokeDpnDevice } from '../services/postgres/dpn-service.js'
 import { createConnectConversation, createConnectMeeting, editConnectMessage, listConnectMessages, listMyConnectConversations, listMyConnectMeetings, respondToConnectMeeting, sendConnectMessage } from '../services/postgres/connect-service.js'
+import { addInvestmentWatchlistItem, createInvestmentAsset, createInvestmentDecision, createInvestmentObservation, createInvestmentResearchNote, createInvestmentValuation, createInvestmentWatchlist, getInvestmentOverview, reviewInvestmentDecision } from '../services/postgres/investment-service.js'
 
 const COOKIE_NAME='dreypella_hq_session'
 const SESSION_SECONDS=8*60*60
@@ -165,6 +166,48 @@ export async function handlePostgresApiRequest(req,res,url) {
     return protectedRead(req,res,'workforce.read',async()=>({positions:await listWorkforcePositionsFromPostgres()}))
   }
 
+
+
+  if(url.pathname==='/api/investment-intelligence') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return protectedRead(req,res,'investment.intelligence.read',async identity=>getInvestmentOverview(identity))
+  }
+  if(url.pathname==='/api/investment-intelligence/assets') {
+    if(req.method==='POST')return protectedWrite(req,res,'investment.intelligence.manage',(body,identity)=>createInvestmentAsset(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/investment-intelligence/research') {
+    if(req.method==='POST')return protectedWrite(req,res,'investment.intelligence.manage',(body,identity)=>createInvestmentResearchNote(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/investment-intelligence/decisions') {
+    if(req.method==='POST')return protectedWrite(req,res,'investment.intelligence.manage',(body,identity)=>createInvestmentDecision(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const investmentReviewRoute=url.pathname.match(/^\/api\/investment-intelligence\/decisions\/([^/]+)\/review$/)
+  if(investmentReviewRoute) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(investmentReviewRoute[1])}catch{return sendJson(res,400,{error:'Invalid investment decision ID.'})}
+    return protectedWrite(req,res,'investment.intelligence.approve',(body,identity)=>reviewInvestmentDecision({...body,decisionId:id},identity))
+  }
+  if(url.pathname==='/api/investment-intelligence/valuations') {
+    if(req.method==='POST')return protectedWrite(req,res,'investment.intelligence.manage',(body,identity)=>createInvestmentValuation(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/investment-intelligence/observations') {
+    if(req.method==='POST')return protectedWrite(req,res,'investment.intelligence.manage',(body,identity)=>createInvestmentObservation(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/investment-intelligence/watchlists') {
+    if(req.method==='POST')return protectedWrite(req,res,'investment.intelligence.manage',(body,identity)=>createInvestmentWatchlist(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const investmentWatchlistItemRoute=url.pathname.match(/^\/api\/investment-intelligence\/watchlists\/([^/]+)\/items$/)
+  if(investmentWatchlistItemRoute) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(investmentWatchlistItemRoute[1])}catch{return sendJson(res,400,{error:'Invalid watchlist ID.'})}
+    return protectedWrite(req,res,'investment.intelligence.manage',(body,identity)=>addInvestmentWatchlistItem({...body,watchlistId:id},identity),201)
+  }
 
   if(url.pathname==='/api/connect/my-conversations') {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
