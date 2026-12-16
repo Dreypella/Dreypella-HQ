@@ -53,7 +53,7 @@ The PostgreSQL startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_
 - [ ] Certify each broker separately in demo environments; Exness, Headway, Assex Markets and bridge/custom providers remain execution-locked until provider-specific order, fill, P&L, position and recovery tests pass. Keep live transmission locked until separately approved.
 - [ ] Certify Technology and Innovation release approvals, incidents and rollback.
 - [ ] Certify all departmental operating workflows.
-- [ ] Certify Dreypella Connect messaging, files, meetings, access controls and recording consent.
+- [ ] Certify Dreypella Connect membership-controlled text messaging, group conversations, meeting scheduling and attendance responses. PostgreSQL APIs and the HQ interface are implemented; real-time delivery, private attachment storage/malware scanning, voice/video provider integration and recording-consent workflows remain outstanding.
 - [ ] Certify AI voice/avatar consent and policy-scoped tools.
 - [ ] Certify DPN device enrolment, revocation, gateway recovery and carrier sponsorship status.
 
