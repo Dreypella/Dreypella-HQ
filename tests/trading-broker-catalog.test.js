@@ -24,9 +24,11 @@ test('multi-broker catalog includes native APIs, terminal bridges and gated prov
     assert.equal(byId.get('headway').integration_status,'bridge_required')
     assert.equal(byId.get('assex_markets').integration_status,'bridge_required')
     assert.equal(byId.get('mt5_bridge').integration_status,'bridge_required')
+    assert.equal(byId.get('exness').automationAllowed,false)
+    assert.equal(byId.get('headway').automationAllowed,false)
     assert.equal(byId.get('assex_markets').automationAllowed,false)
-    assert.equal(trading.assertBrokerAutomationAllowed('exness'),true)
-    assert.equal(trading.assertBrokerAutomationAllowed('headway'),true)
+    assert.throws(()=>trading.assertBrokerAutomationAllowed('exness'),/remain read-only/)
+    assert.throws(()=>trading.assertBrokerAutomationAllowed('headway'),/remain read-only/)
     assert.throws(()=>trading.assertBrokerAutomationAllowed('mt5_bridge'),/remain read-only/)
     assert.throws(()=>trading.assertBrokerAutomationAllowed('assex_markets'),/remain read-only/)
     assert.throws(()=>trading.assertBrokerAutomationAllowed('custom'),/remain read-only/)
@@ -36,6 +38,7 @@ test('multi-broker catalog includes native APIs, terminal bridges and gated prov
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='036_broker_account_type_catalog.sql'").get().count,1)
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='037_generic_mt5_bridge_status.sql'").get().count,1)
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='038_exness_event_stream_audit.sql'").get().count,1)
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE filename='039_multi_broker_execution_lock.sql'").get().count,1)
     const connectionSchema=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='trading_broker_connections'").get().sql
     for(const accountType of ['practice','broker_defined','leverage_plus','raw_spread'])assert.ok(connectionSchema.includes(accountType),'Missing broker account type: '+accountType)
   }finally{
