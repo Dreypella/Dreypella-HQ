@@ -13,6 +13,7 @@ function validateDatabaseUrl(value) {
 }
 function wrapClient(client) {
   return {
+    json(value) { return client.json(value) },
     async query(statement, parameters = []) {
       if (typeof statement !== 'string' || !statement.trim()) throw new TypeError('A parameterized SQL statement is required.')
       if (!Array.isArray(parameters)) throw new TypeError('SQL parameters must be an array.')
