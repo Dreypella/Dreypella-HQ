@@ -36,7 +36,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0017_dreypella_connect_foundation\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0018_ai_voice_identity\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0019_investment_intelligence\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 19)
+  assert.match(result.stdout, /^0020_technology_innovation\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 20)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -210,4 +211,18 @@ test('PostgreSQL investment migration stores sourced market evidence and approva
   assert.match(migration,/investment\.intelligence\.approve/)
   assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
   assert.doesNotMatch(migration,/INSERT INTO trading_orders/)
+})
+
+
+test('PostgreSQL Technology and Innovation migration governs engineering changes and releases',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0020_technology_innovation.sql'),'utf8')
+  for(const table of ['engineering_projects','engineering_work_items','engineering_architecture_decisions','engineering_change_requests','engineering_releases','engineering_incidents','engineering_service_inventory','engineering_events']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
+  }
+  assert.match(migration,/rollback_plan TEXT NOT NULL/)
+  assert.match(migration,/source_commit_sha CHAR\(40\) NOT NULL/)
+  assert.match(migration,/status<>'deployed' OR deployed_at IS NOT NULL/)
+  assert.match(migration,/technology\.release\.approve/)
+  assert.match(migration,/Technology and Innovation audit events are immutable/)
+  assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
 })
