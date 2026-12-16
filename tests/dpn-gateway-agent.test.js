@@ -6,7 +6,7 @@ import { reconcileDpnGatewayPeers } from '../server/services/dpn-gateway-agent.j
 function device(id,fill,status,address) {
   const publicKey=Buffer.alloc(32,fill).toString('base64')
   const fingerprint='sha256:'+createHash('sha256').update(Buffer.from(publicKey,'base64')).digest('hex')
-  return {id,public_key:publicKey,public_key_fingerprint:fingerprint,status,tunnel_address:address}
+  return {id,public_key:publicKey,public_key_fingerprint:fingerprint,status,tunnel_address:address,has_active_policy:status==='approved',address_in_gateway_network:status==='approved'}
 }
 
 test('DPN gateway adds approved peers, removes revoked peers and leaves unrelated peers untouched',async()=>{
