@@ -18,11 +18,11 @@ function validateActor(actor, humanOnly = false) {
   return { type: actor.type, id: requiredText(actor.id,'Actor ID',120) }
 }
 
-async function recordEvent(db,taskId,actor,action,previousStatus,newStatus,tx.json(details),occurredAt) {
+async function recordEvent(db,taskId,actor,action,previousStatus,newStatus,details,occurredAt) {
   await db.execute(
     `INSERT INTO task_events(id,task_id,actor_type,actor_id,action,previous_status,new_status,details_json,occurred_at)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
-    [randomUUID(),taskId,actor.type,actor.id,action,previousStatus,newStatus,details,occurredAt],
+    [randomUUID(),taskId,actor.type,actor.id,action,previousStatus,newStatus,db.json(details),occurredAt],
   )
 }
 
