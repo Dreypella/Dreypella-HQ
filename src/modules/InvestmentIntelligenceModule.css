@@ -1,0 +1,33 @@
+.investment-module{display:flex;flex-direction:column;gap:15px;color:var(--text-primary,#172033)}
+.investment-heading,.investment-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.investment-heading h1{font-size:26px;margin:4px 0;letter-spacing:-.03em}.investment-heading p,.investment-panel-head p{margin:4px 0;color:var(--text-muted,#667085);font-size:13px}
+.investment-eyebrow{font-size:10px;letter-spacing:.14em;font-weight:800;color:var(--accent,#3457a4)}
+.investment-heading button,.investment-form button,.investment-review button{border:0;border-radius:8px;padding:9px 12px;background:var(--accent,#243f83);color:#fff;font-size:11px;font-weight:800;cursor:pointer}
+.investment-heading button{border:1px solid var(--border,#d9deea);background:var(--surface,#fff);color:inherit}
+.investment-boundary{border:1px solid #cbd7ed;border-radius:11px;background:#f3f6fc;color:#33415f;padding:12px 14px;font-size:12px;line-height:1.5}
+.investment-alert{padding:11px 14px;border-radius:10px;font-size:13px}.investment-alert.error{background:#fff1f0;color:#a32922}.investment-alert.success{background:#edf8f0;color:#20643a}
+.investment-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.investment-stats article{display:flex;flex-direction:column;gap:7px;padding:14px;border:1px solid var(--border,#e1e5ed);border-radius:12px;background:var(--surface,#fff)}.investment-stats span{font-size:11px;color:var(--text-muted,#667085)}.investment-stats strong{font-size:23px}
+.investment-panel{background:var(--surface,#fff);border:1px solid var(--border,#e1e5ed);border-radius:13px;padding:15px;min-width:0}
+.investment-panel h2{font-size:15px;margin:0}.investment-panel-head{margin-bottom:12px}
+.investment-empty{font-size:12px;color:var(--text-muted,#667085);padding:10px 0}
+.investment-table-wrap{width:100%;overflow:auto}
+.investment-table-wrap table{width:100%;border-collapse:collapse;font-size:11px;min-width:620px}
+.investment-table-wrap th{text-align:left;color:var(--text-muted,#667085);font-size:10px;text-transform:uppercase;letter-spacing:.05em;background:var(--surface-subtle,#f7f8fa)}
+.investment-table-wrap th,.investment-table-wrap td{padding:10px;border-bottom:1px solid var(--border,#e1e5ed);vertical-align:top}
+.investment-table-wrap td small{display:block;color:var(--text-muted,#667085);margin-top:3px;font-size:10px}
+.investment-record{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-top:1px solid var(--border,#e1e5ed);padding:12px 0}
+.investment-record:first-of-type{border-top:0}.investment-record>div:first-child{min-width:0;flex:1}
+.investment-record strong{font-size:12px}.investment-record small{display:block;color:var(--text-muted,#667085);font-size:10px;margin-top:4px}
+.investment-record p{font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0}
+.investment-review{display:grid;grid-template-columns:minmax(130px,1fr) auto auto;gap:6px;min-width:300px}
+.investment-review input,.investment-form input,.investment-form select,.investment-form textarea{width:100%;min-width:0;border:1px solid var(--border,#d9deea);border-radius:8px;padding:8px 9px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:11px}
+.investment-review button.secondary{background:#edf0f5;color:#344054}
+.investment-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.investment-form{display:flex;flex-direction:column;gap:9px;align-items:stretch}
+.investment-form>p{font-size:10px;color:var(--text-muted,#667085);margin:0}
+.investment-form label{display:flex;flex-direction:column;gap:4px;font-size:10px;font-weight:700;color:var(--text-muted,#667085)}
+.investment-form textarea{min-height:76px;resize:vertical}
+.investment-form .wide{grid-column:1/-1}
+.investment-form button:disabled,.investment-review button:disabled,.investment-heading button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:900px){.investment-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.investment-form-grid{grid-template-columns:1fr}}
+@media(max-width:650px){.investment-heading h1{font-size:22px}.investment-record{flex-direction:column}.investment-review{width:100%;min-width:0;grid-template-columns:1fr}.investment-form .wide{grid-column:auto}}
