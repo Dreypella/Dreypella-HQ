@@ -34,7 +34,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0015_exness_event_stream_audit\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0016_dpn_network_foundation\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0017_dreypella_connect_foundation\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 17)
+  assert.match(result.stdout, /^0018_ai_voice_identity\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 18)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -180,4 +181,18 @@ test('PostgreSQL Dreypella Connect migration provides scoped messaging, private 
   assert.match(migration,/Dreypella Connect audit events are immutable/)
   assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
   assert.doesNotMatch(migration,/recording_status TEXT NOT NULL DEFAULT 'recording'/)
+})
+
+
+test('PostgreSQL AI voice migration keeps per-employee identity, consent and tool actions auditable',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0018_ai_voice_identity.sql'),'utf8')
+  for(const table of ['ai_employee_visual_profiles','ai_employee_voice_profiles','ai_voice_sessions','ai_voice_session_events','ai_voice_tool_invocations']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
+  }
+  assert.match(migration,/microphone_consent_at TIMESTAMPTZ NOT NULL/)
+  assert.match(migration,/audio_storage_enabled BOOLEAN NOT NULL DEFAULT FALSE CHECK\(audio_storage_enabled=FALSE\)/)
+  assert.match(migration,/ai\.voice\.read/)
+  assert.match(migration,/ai\.voice\.manage/)
+  assert.match(migration,/AI voice session audit events are immutable/)
+  assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
 })
