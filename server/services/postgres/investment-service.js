@@ -130,9 +130,10 @@ export async function reviewInvestmentDecision(input,identity){
   const reason=text(input?.reason,'Review reason',2000)
   const db=getPostgresDatabase(),now=new Date().toISOString()
   return db.transaction(async tx=>{
-    const row=await tx.one('SELECT id,status,action FROM investment_decisions WHERE id=$1 FOR UPDATE',[id])
+    const row=await tx.one('SELECT id,status,action,requested_by FROM investment_decisions WHERE id=$1 FOR UPDATE',[id])
     if(!row)throw new TypeError('Investment decision not found.')
     if(row.status!=='pending_approval')throw new TypeError('Only pending investment decisions can be reviewed.')
+    if(row.requested_by===reviewer)throw Object.assign(new Error('The decision requester cannot approve or reject their own investment decision.'),{status:403})
     const status=decision==='approve'?'approved':'rejected'
     await tx.execute('UPDATE investment_decisions SET status=$1,reviewed_by=$2,reviewed_at=$3,decision_reason=$4,updated_at=$3 WHERE id=$5',[status,reviewer,now,reason,id])
     return {id,status,reviewedBy:reviewer,reviewedAt:now,decisionReason:reason,executionReference:null}
