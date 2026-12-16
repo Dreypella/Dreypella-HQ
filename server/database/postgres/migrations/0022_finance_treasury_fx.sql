@@ -17,6 +17,33 @@ CREATE TABLE IF NOT EXISTS finance_fx_rates (
 );
 CREATE INDEX IF NOT EXISTS idx_finance_fx_pair_time ON finance_fx_rates(base_currency,quote_currency,observed_at DESC);
 
+CREATE TABLE IF NOT EXISTS finance_fx_conversions (
+  id TEXT PRIMARY KEY,
+  conversion_code TEXT NOT NULL UNIQUE,
+  source_account_code TEXT NOT NULL REFERENCES finance_accounts(code) ON DELETE RESTRICT,
+  target_account_code TEXT NOT NULL REFERENCES finance_accounts(code) ON DELETE RESTRICT,
+  fx_rate_id TEXT NOT NULL REFERENCES finance_fx_rates(id) ON DELETE RESTRICT,
+  source_currency CHAR(3) NOT NULL,
+  target_currency CHAR(3) NOT NULL,
+  source_amount_minor_units BIGINT NOT NULL CHECK(source_amount_minor_units>0),
+  target_amount_minor_units BIGINT NOT NULL CHECK(target_amount_minor_units>0),
+  exchange_rate NUMERIC(28,12) NOT NULL CHECK(exchange_rate>0),
+  fee_minor_units BIGINT NOT NULL DEFAULT 0 CHECK(fee_minor_units>=0),
+  status TEXT NOT NULL DEFAULT 'pending_approval' CHECK(status IN ('pending_approval','approved','rejected','executed','failed','reversed')),
+  requested_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  approved_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  approved_at TIMESTAMPTZ,
+  executed_at TIMESTAMPTZ,
+  external_reference TEXT,
+  decision_reason TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL,
+  CHECK(source_currency<>target_currency),
+  CHECK(source_account_code<>target_account_code),
+  CHECK(status NOT IN ('approved','executed','reversed') OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
+  CHECK(status<>'executed' OR (executed_at IS NOT NULL AND external_reference IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_finance_fx_conversions_status ON finance_fx_conversions(status,created_at DESC);
+
 CREATE TABLE IF NOT EXISTS finance_treasury_snapshots (
   id TEXT PRIMARY KEY,
   account_code TEXT NOT NULL REFERENCES finance_accounts(code) ON DELETE RESTRICT,
