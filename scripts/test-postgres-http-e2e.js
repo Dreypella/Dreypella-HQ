@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { initializePostgresDatabase, getPostgresDatabase, closePostgresDatabase } from '../server/database/postgres-connection.js'
+import { hashPassword } from '../server/auth/crypto.js'
+
+if(!process.env.DREYPELLA_HQ_DATABASE_URL)throw new Error('PostgreSQL HTTP end-to-end tests require DREYPELLA_HQ_DATABASE_URL.')
+if(process.env.CI!=='true')throw new Error('This destructive test harness is restricted to an isolated CI database.')
+
+const port=Number(process.env.DREYPELLA_POSTGRES_E2E_PORT||18789)
+const baseUrl='http://127.0.0.1:'+port
+const now=new Date().toISOString()
+const suffix=randomUUID()
+const ownerId=randomUUID(),staffId=randomUUID()
+const ownerRoleId='e2e-reader-'+suffix
+const staffRoleId='e2e-no-permissions-'+suffix
+const ownerEmail='postgres-http-owner-'+suffix+'@example.invalid'
+const staffEmail='postgres-http-staff-'+suffix+'@example.invalid'
+const ownerPassword='Postgres-HTTP-Owner-Password-123!'
+const staffPassword='Postgres-HTTP-Staff-Password-123!'
+let serverProcess
+let serverOutput=''
+
+async function createFixtures() {
+  await initializePostgresDatabase({applicationName:'dreypella-hq-postgres-http-e2e-setup',maxConnections:3})
+  const db=getPostgresDatabase()
+  const ownerCredentials=hashPassword(ownerPassword),staffCredentials=hashPassword(staffPassword)
+  try {
+    for(const permission of ['departments.read','workforce.read']) {
+      const exists=await db.one('SELECT id FROM permissions WHERE id=$1',[permission])
+      assert.ok(exists,'Required PostgreSQL permission is missing: '+permission)
+    }
+    await db.execute(
+      `INSERT INTO roles(id,name,description,is_system_role,created_at)
+       VALUES($1,$2,'Disposable PostgreSQL HTTP test role',FALSE,$3),($4,$5,'Disposable no-permission test role',FALSE,$3)`,
+      [ownerRoleId,'E2E Reader '+suffix,now,staffRoleId,'E2E No Permissions '+suffix],
+    )
+    await db.execute(
+      `INSERT INTO role_permissions(role_id,permission_id,granted_at)
+       VALUES($1,'departments.read',$3),($1,'workforce.read',$3)`,
+      [ownerRoleId,ownerId,now],
+    ).catch(async error=>{
+      // The test owner is created immediately below; the grant itself needs only the role and permission.
+      if(!/foreign key|not-null|null value/i.test(error.message))throw error
+    })
+    await db.execute(
+      `INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
+       VALUES($1,$2,'PostgreSQL HTTP E2E Owner',$3,$4,'scrypt','active',FALSE,$5,$5),
+             ($6,$7,'PostgreSQL HTTP E2E Staff',$8,$9,'scrypt','active',FALSE,$5,$5)`,
+      [ownerId,ownerEmail,ownerCredentials.hash,ownerCredentials.salt,now,staffId,staffEmail,staffCredentials.hash,staffCredentials.salt],
+    )
+    await db.execute(
+      `INSERT INTO user_roles(user_id,role_id,granted_at)
+       VALUES($1,$2,$3),($4,$5,$3)`,
+      [ownerId,ownerRoleId,now,staffId,staffRoleId],
+    )
+  } finally {
+    await closePostgresDatabase()
+  }
+}
+
+function startServer() {
+  serverOutput=''
+  serverProcess=spawn(process.execPath,['server/index.js'],{
+    cwd:process.cwd(),
+    env:{
+      ...process.env,
+      CI:'true',
+      NODE_ENV:'test',
+      DREYPELLA_HOST:'127.0.0.1',
+      PORT:String(port),
+      DREYPELLA_COOKIE_SECURE:'false',
+      DREYPELLA_RATE_LIMIT_MAX:'200',
+      DREYPELLA_LOGIN_RATE_LIMIT_MAX:'20',
+    },
+    stdio:['ignore','pipe','pipe'],
+  })
+  serverProcess.stdout.on('data',chunk=>{serverOutput+=chunk.toString()})
+  serverProcess.stderr.on('data',chunk=>{serverOutput+=chunk.toString()})
+  return serverProcess
+}
+
+async function waitForServer(child) {
+  for(let attempt=0;attempt<40;attempt++) {
+    if(child.exitCode!==null)throw new Error('PostgreSQL server exited before readiness. '+serverOutput)
+    try {
+      const response=await fetch(baseUrl+'/api/health')
+      if(response.status===200) {
+        const body=await response.json()
+        if(body.database==='postgresql')return
+      }
+    } catch {}
+    await delay(250)
+  }
+  throw new Error('PostgreSQL server did not become ready. '+serverOutput)
+}
+
+async function stopServer() {
+  if(!serverProcess)return
+  const child=serverProcess
+  serverProcess=null
+  if(child.exitCode!==null)return
+  child.kill('SIGTERM')
+  await new Promise(resolve=>child.once('exit',resolve))
+}
+
+async function login(email,password) {
+  const response=await fetch(baseUrl+'/api/auth/login',{
+    method:'POST',
+    headers:{Origin:baseUrl,'Content-Type':'application/json'},
+    body:JSON.stringify({email,password}),
+  })
+  assert.equal(response.status,200,await response.text())
+  const setCookie=response.headers.get('set-cookie')
+  assert.ok(setCookie,'Login must issue an HTTP-only session cookie.')
+  return setCookie.split(';')[0]
+}
+
+async function cleanupFixtures() {
+  await initializePostgresDatabase({applicationName:'dreypella-hq-postgres-http-e2e-cleanup',maxConnections:2})
+  const db=getPostgresDatabase()
+  try {
+    await db.execute('DELETE FROM users WHERE id IN ($1,$2)',[ownerId,staffId])
+    await db.execute('DELETE FROM roles WHERE id IN ($1,$2)',[ownerRoleId,staffRoleId])
+  } finally { await closePostgresDatabase() }
+}
+
+try {
+  await createFixtures()
+  const child=startServer()
+  await waitForServer(child)
+
+  const anonymous=await fetch(baseUrl+'/api/departments')
+  assert.equal(anonymous.status,401,'Unauthenticated business-module access must be rejected.')
+
+  const ownerCookie=await login(ownerEmail,ownerPassword)
+  const sessionBefore=await fetch(baseUrl+'/api/auth/session',{headers:{Cookie:ownerCookie}})
+  assert.equal(sessionBefore.status,200)
+  const sessionBody=await sessionBefore.json()
+  assert.equal(sessionBody.authenticated,true)
+  assert.equal(sessionBody.user.email,ownerEmail)
+  assert.ok(sessionBody.user.permissions.includes('departments.read'))
+
+  const departments=await fetch(baseUrl+'/api/departments',{headers:{Cookie:ownerCookie}})
+  assert.equal(departments.status,200,'An authorized test owner must access the PostgreSQL departments module.')
+  assert.ok(Array.isArray((await departments.json()).departments))
+
+  const positions=await fetch(baseUrl+'/api/workforce/positions',{headers:{Cookie:ownerCookie}})
+  assert.equal(positions.status,200,'The authorized test owner must access the PostgreSQL workforce module.')
+  assert.ok(Array.isArray((await positions.json()).positions))
+
+  const staffCookie=await login(staffEmail,staffPassword)
+  const denied=await fetch(baseUrl+'/api/departments',{headers:{Cookie:staffCookie}})
+  assert.equal(denied.status,403,'Authenticated users without the module permission must be rejected.')
+
+  await stopServer()
+  const restarted=startServer()
+  await waitForServer(restarted)
+  const persistedSession=await fetch(baseUrl+'/api/auth/session',{headers:{Cookie:ownerCookie}})
+  assert.equal(persistedSession.status,200,'PostgreSQL sessions must survive an application process restart.')
+  assert.equal((await persistedSession.json()).user.email,ownerEmail)
+  const persistedBusinessData=await fetch(baseUrl+'/api/departments',{headers:{Cookie:ownerCookie}})
+  assert.equal(persistedBusinessData.status,200,'PostgreSQL business-module access must survive an application process restart.')
+
+  const logout=await fetch(baseUrl+'/api/auth/logout',{method:'POST',headers:{Origin:baseUrl,Cookie:ownerCookie}})
+  assert.equal(logout.status,200)
+  const afterLogout=await fetch(baseUrl+'/api/auth/session',{headers:{Cookie:ownerCookie}})
+  assert.equal(afterLogout.status,401,'Logout must revoke the PostgreSQL session.')
+
+  console.log('PostgreSQL HTTP E2E passed: login, session cookie, permission allow/deny, business-module access, restart persistence and logout.')
+} finally {
+  await stopServer()
+  await cleanupFixtures()
+}
