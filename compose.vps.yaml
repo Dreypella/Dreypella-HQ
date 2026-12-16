@@ -19,7 +19,6 @@ services:
       - "127.0.0.1:8787:8787"
     volumes:
       - hq_data:/data
-      - hq_backups:/backups
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
