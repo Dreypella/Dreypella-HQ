@@ -22,7 +22,7 @@
     "test:trading": "node --test tests/trading-risk-engine.test.js tests/trading-execution-engine.test.js tests/trading-fundamental-engine.test.js tests/trading-order-idempotency.test.js tests/trading-reconciliation.test.js tests/trading-account-snapshots.test.js tests/trading-broker-adapters.test.js tests/trading-exness-signing.test.js tests/trading-exness-client.test.js tests/trading-exness-reconciliation.test.js tests/trading-exness-event-stream.test.js tests/trading-metatrader-bridge.test.js tests/trading-broker-catalog.test.js",
     "test": "node --test tests/*.test.js",
     "test:finance": "node --test tests/finance-journal-validation.test.js tests/finance-reporting.test.js tests/finance-bank-reconciliation.test.js tests/finance-reversals.test.js tests/finance-period-close.test.js tests/finance-account-management.test.js",
-    "test:postgres-data-access": "node --test tests/postgres-data-access.test.js tests/postgres-auth-service.test.js tests/postgres-organization-service.test.js tests/postgres-approval-service.test.js",
+    "test:postgres-data-access": "node --test tests/postgres-data-access.test.js tests/postgres-auth-service.test.js tests/postgres-founder-bootstrap.test.js tests/postgres-organization-service.test.js tests/postgres-approval-service.test.js",
     "test:frontend": "node --test tests/frontend-navigation-contract.test.js"
   },
   "dependencies": {
