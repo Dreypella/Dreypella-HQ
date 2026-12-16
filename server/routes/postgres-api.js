@@ -5,6 +5,7 @@ import { getClientAddress } from '../middleware/client-address.js'
 import { sendJson } from '../services/http-response.js'
 import { listDepartmentsFromPostgres, listWorkforcePositionsFromPostgres } from '../services/postgres/organization-service.js'
 import { activateDpnAccessPolicy, approveDpnDevice, createDpnAccessPolicy, createDpnGateway, enrollDpnDevice, getDpnOverview, listMyDpnDevices, registerDpnUplink, revokeDpnDevice } from '../services/postgres/dpn-service.js'
+import { createConnectConversation, createConnectMeeting, editConnectMessage, listConnectMessages, listMyConnectConversations, listMyConnectMeetings, respondToConnectMeeting, sendConnectMessage } from '../services/postgres/connect-service.js'
 
 const COOKIE_NAME='dreypella_hq_session'
 const SESSION_SECONDS=8*60*60
@@ -162,6 +163,51 @@ export async function handlePostgresApiRequest(req,res,url) {
   if(url.pathname==='/api/workforce/positions') {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     return protectedRead(req,res,'workforce.read',async()=>({positions:await listWorkforcePositionsFromPostgres()}))
+  }
+
+
+  if(url.pathname==='/api/connect/my-conversations') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    const identity=await identityFor(req)
+    if(!identity)return sendJson(res,401,{error:'Authentication required.'})
+    return sendJson(res,200,{conversations:await listMyConnectConversations(identity)})
+  }
+  if(url.pathname==='/api/connect/my-meetings') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    const identity=await identityFor(req)
+    if(!identity)return sendJson(res,401,{error:'Authentication required.'})
+    return sendJson(res,200,{meetings:await listMyConnectMeetings(identity)})
+  }
+  if(url.pathname==='/api/connect/conversations') {
+    if(req.method==='POST')return protectedWrite(req,res,'connect.manage',(body,identity)=>createConnectConversation(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const connectMessagesRoute=url.pathname.match(/^\/api\/connect\/conversations\/([^/]+)\/messages$/)
+  if(connectMessagesRoute) {
+    let id;try{id=decodeURIComponent(connectMessagesRoute[1])}catch{return sendJson(res,400,{error:'Invalid conversation ID.'})}
+    if(req.method==='GET') {
+      const identity=await identityFor(req)
+      if(!identity)return sendJson(res,401,{error:'Authentication required.'})
+      return sendJson(res,200,{messages:await listConnectMessages(id,identity)})
+    }
+    if(req.method==='POST')return protectedWrite(req,res,null,(body,identity)=>sendConnectMessage({...body,conversationId:id},identity),201)
+    res.setHeader('Allow','GET, POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const connectMessageEditRoute=url.pathname.match(/^\/api\/connect\/messages\/([^/]+)$/)
+  if(connectMessageEditRoute) {
+    if(req.method!=='PATCH'){res.setHeader('Allow','PATCH');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(connectMessageEditRoute[1])}catch{return sendJson(res,400,{error:'Invalid message ID.'})}
+    return protectedWrite(req,res,null,(body,identity)=>editConnectMessage({...body,messageId:id},identity))
+  }
+  if(url.pathname==='/api/connect/meetings') {
+    if(req.method==='POST')return protectedWrite(req,res,'connect.meetings.manage',(body,identity)=>createConnectMeeting(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const connectMeetingResponseRoute=url.pathname.match(/^\/api\/connect\/meetings\/([^/]+)\/respond$/)
+  if(connectMeetingResponseRoute) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(connectMeetingResponseRoute[1])}catch{return sendJson(res,400,{error:'Invalid meeting ID.'})}
+    return protectedWrite(req,res,null,(body,identity)=>respondToConnectMeeting({...body,meetingId:id},identity))
   }
 
   if(url.pathname==='/api/dpn/my-devices') {
