@@ -37,7 +37,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0018_ai_voice_identity\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0019_investment_intelligence\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0020_technology_innovation\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 20)
+  assert.match(result.stdout, /^0021_department_operating_systems\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 21)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -224,5 +225,18 @@ test('PostgreSQL Technology and Innovation migration governs engineering changes
   assert.match(migration,/status<>'deployed' OR deployed_at IS NOT NULL/)
   assert.match(migration,/technology\.release\.approve/)
   assert.match(migration,/Technology and Innovation audit events are immutable/)
+  assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
+})
+
+
+test('PostgreSQL department operating migration covers core departmental workflows with scoped permissions',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0021_department_operating_systems.sql'),'utf8')
+  for(const table of ['sales_contacts','sales_opportunities','sales_activities','marketing_campaigns','marketing_campaign_metrics','hr_employee_records','hr_leave_requests','hr_performance_reviews','hr_training_records','hr_recruitment_candidates','operations_processes','operations_incidents','operations_assets','customer_cases','customer_case_messages','legal_matters','legal_documents','legal_deadlines','research_projects','research_sources','research_findings','business_partners','business_proposals','department_operating_events']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
+  }
+  assert.match(migration,/hr\.records\.approve/)
+  assert.match(migration,/legal\.matters\.manage/)
+  assert.match(migration,/business-development\.manage/)
+  assert.match(migration,/Department operating audit events are immutable/)
   assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
 })
