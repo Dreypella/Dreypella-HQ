@@ -10,6 +10,10 @@ type Uplink={id:string;gatewayId:string;uplinkCode:string;displayName:string;sou
 type Overview={gateways:Gateway[];devices:Device[];policies:Policy[];uplinks:Uplink[]}
 type MyDevices={devices:Device[]}
 const emptyOverview:Overview={gateways:[],devices:[],policies:[],uplinks:[]}
+function readList(value:string[]|string):string[]{
+  if(Array.isArray(value))return value
+  try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[]}catch{return []}
+}
 const emptyGateway={gatewayCode:'',displayName:'',regionCode:'NG-LAG',endpointHost:'',wireguardInterface:'dpn0',wireguardListenPort:'51820',serverPublicKey:'',tunnelNetworkCidr:'10.77.0.0/24'}
 const emptyPolicy={policyCode:'employee-standard',name:'Employee Standard',description:'',allowedServices:'hq,connect',allowedRoutes:'10.77.0.0/24',splitTunnel:true}
 const emptyUplink={gatewayId:'',uplinkCode:'',displayName:'',sourceType:'free_public_wifi',interfaceName:'wlan0',costClass:'free',termsAccepted:false,ownerPermissionConfirmed:false,metered:false}
@@ -140,7 +144,7 @@ export default function DpnNetworkModule({user}:{user:AuthenticatedUser}){
 
       {canRead&&<section className="dpn-panel">
         <div className="dpn-section-head"><div><h2>Access policies</h2><p>Approved devices require an active policy grant.</p></div></div>
-        {overview.policies.length===0?<p className="dpn-empty">No access policies configured.</p>:<div className="dpn-device-list">{overview.policies.map(policy=><article key={policy.id}><div><strong>{policy.name}</strong><small>{policy.policyCode} · {policy.splitTunnel?'Split tunnel':'Full tunnel'}</small><small>{(Array.isArray(policy.allowedServices)?policy.allowedServices:[]).join(', ')||'No services'} · {(Array.isArray(policy.allowedRoutes)?policy.allowedRoutes:[]).join(', ')||'No routes'}</small></div><span className={'dpn-status '+policy.status}>{policy.status}</span>{canManage&&policy.status==='draft'&&<button className="dpn-small-button" disabled={!!saving} onClick={()=>void activatePolicy(policy.id)}>Activate</button>}</article>)}</div>}
+        {overview.policies.length===0?<p className="dpn-empty">No access policies configured.</p>:<div className="dpn-device-list">{overview.policies.map(policy=><article key={policy.id}><div><strong>{policy.name}</strong><small>{policy.policyCode} · {policy.splitTunnel?'Split tunnel':'Full tunnel'}</small><small>{readList(policy.allowedServices).join(', ')||'No services'} · {readList(policy.allowedRoutes).join(', ')||'No routes'}</small></div><span className={'dpn-status '+policy.status}>{policy.status}</span>{canManage&&policy.status==='draft'&&<button className="dpn-small-button" disabled={!!saving} onClick={()=>void activatePolicy(policy.id)}>Activate</button>}</article>)}</div>}
       </section>}
 
       {canRead&&<section className="dpn-panel">
