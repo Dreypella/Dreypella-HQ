@@ -255,3 +255,16 @@ test('PostgreSQL treasury migration tracks FX conversion proposals and payment a
   assert.match(migration,/Finance treasury audit events are immutable/)
   assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
 })
+
+
+test('PostgreSQL DPN gateway migration provisions WireGuard peers and lawful uplink inventory',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0023_dpn_gateway_operations.sql'),'utf8')
+  for(const field of ['wireguard_interface','wireguard_listen_port','server_public_key','tunnel_network_cidr','tunnel_address']) assert.ok(migration.includes(field),'Missing DPN gateway field: '+field)
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS dpn_gateway_uplinks/)
+  assert.match(migration,/free_public_wifi/)
+  assert.match(migration,/owner_permission_verified_at/)
+  assert.match(migration,/terms_accepted_at/)
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS dpn_gateway_events/)
+  assert.match(migration,/DPN gateway events are immutable/)
+  assert.doesNotMatch(migration,/private_key/i)
+})
