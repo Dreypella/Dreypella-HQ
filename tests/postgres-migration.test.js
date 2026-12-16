@@ -32,7 +32,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0013_broker_account_type_catalog\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0014_generic_mt5_bridge_status\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0015_exness_event_stream_audit\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 15)
+  assert.match(result.stdout, /^0016_dpn_network_foundation\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 16)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -147,4 +148,19 @@ test('PostgreSQL multi-broker migration registers native API and MT4/MT5 bridge 
   }
   assert.match(migration,/automation_allowed=EXCLUDED\.automation_allowed/)
   assert.ok(migration.includes("integration_status IN ('available','bridge_required','manual_only','planned')"))
+})
+
+
+test('PostgreSQL DPN migration stores device identity, least-privilege policies and carrier verification without private keys',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0016_dpn_network_foundation.sql'),'utf8')
+  for(const table of ['dpn_gateways','dpn_devices','dpn_access_policies','dpn_device_policy_grants','dpn_connection_events','dpn_carrier_programs']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
+  }
+  assert.match(migration,/public_key_fingerprint TEXT NOT NULL UNIQUE/)
+  assert.doesNotMatch(migration,/private_key|preshared_key|privatekey/i)
+  assert.match(migration,/dpn\.read/)
+  assert.match(migration,/dpn\.manage/)
+  assert.match(migration,/Founder Authority DPN access is read-only/)
+  assert.match(migration,/DPN connection audit events are immutable/)
+  assert.match(migration,/agreement_reference IS NOT NULL AND verified_at IS NOT NULL/)
 })
