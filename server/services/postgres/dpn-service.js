@@ -249,3 +249,17 @@ export async function registerDpnUplink(input,identity) {
   })
   return {id,gatewayId,uplinkCode,displayName,sourceType,interfaceName,costClass,accessStatus:'authorized',healthStatus:'unknown',createdAt:now}
 }
+
+
+export async function listMyDpnDevices(identity) {
+  const userId=requiredText(identity?.user?.id,'Authenticated user ID',120)
+  const db=getPostgresDatabase()
+  return db.many(
+    `SELECT d.id,d.device_name AS "deviceName",d.platform,d.public_key_fingerprint AS "publicKeyFingerprint",
+      d.status,d.tunnel_address::text AS "tunnelAddress",g.gateway_code AS "gatewayCode",
+      d.approved_at AS "approvedAt",d.revoked_at AS "revokedAt",d.last_seen_at AS "lastSeenAt",d.created_at AS "createdAt"
+      FROM dpn_devices d LEFT JOIN dpn_gateways g ON g.id=d.gateway_id
+      WHERE d.user_id=$1 ORDER BY d.created_at DESC`,
+    [userId],
+  )
+}
