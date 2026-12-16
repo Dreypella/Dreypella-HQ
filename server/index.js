@@ -3,11 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { HOST, PORT } from './config/server.js'
-import { closeDatabase, initializeDatabase } from './database/connection.js'
 import { applyRateLimit, cleanupExpiredClients } from './middleware/security.js'
-import { cleanupLoginAttempts, handleApiRequest } from './routes/api.js'
-import { sweepAiCoordinationEscalations } from './services/ai-coordination-service.js'
-import { sweepTradingAccountSnapshots } from './services/trading-reconciliation-service.js'
 
 const DIST_DIRECTORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
 const MIME_TYPES = {
@@ -79,9 +75,37 @@ async function serveFrontend(req,res,url) {
   res.end(req.method==='HEAD'?undefined:body)
 }
 
-await initializeDatabase()
-try { sweepAiCoordinationEscalations() } catch (error) { console.error('AI coordination escalation sweep failed:', error) }
-void sweepTradingAccountSnapshots().then(result => { if (result.failed.length) console.error('Broker snapshot sweep failures:', result.failed) }).catch(error => console.error('Broker snapshot sweep failed:', error))
+const postgresRuntime=Boolean(process.env.DREYPELLA_HQ_DATABASE_URL?.trim())
+let handleApiRequest,cleanupLoginAttempts,closeRuntimeDatabase
+let sweepAiCoordinationEscalations,sweepTradingAccountSnapshots
+
+if(postgresRuntime) {
+  const [{initializePostgresDatabase,closePostgresDatabase},{handlePostgresApiRequest,cleanupPostgresLoginAttempts}]=await Promise.all([
+    import('./database/postgres-connection.js'),
+    import('./routes/postgres-api.js'),
+  ])
+  await initializePostgresDatabase()
+  handleApiRequest=handlePostgresApiRequest
+  cleanupLoginAttempts=cleanupPostgresLoginAttempts
+  closeRuntimeDatabase=closePostgresDatabase
+  console.log('Dreypella HQ PostgreSQL runtime initialized. Only explicitly migrated API routes are enabled.')
+  console.log('SQLite services and unported scheduled jobs are not loaded in PostgreSQL mode.')
+} else {
+  const [{initializeDatabase,closeDatabase},{handleApiRequest:sqliteApi,cleanupLoginAttempts:cleanupSqliteLoginAttempts},{sweepAiCoordinationEscalations:sqliteAiSweep},{sweepTradingAccountSnapshots:sqliteTradingSweep}]=await Promise.all([
+    import('./database/connection.js'),
+    import('./routes/api.js'),
+    import('./services/ai-coordination-service.js'),
+    import('./services/trading-reconciliation-service.js'),
+  ])
+  await initializeDatabase()
+  handleApiRequest=sqliteApi
+  cleanupLoginAttempts=cleanupSqliteLoginAttempts
+  closeRuntimeDatabase=async()=>closeDatabase()
+  sweepAiCoordinationEscalations=sqliteAiSweep
+  sweepTradingAccountSnapshots=sqliteTradingSweep
+  try { sweepAiCoordinationEscalations() } catch (error) { console.error('AI coordination escalation sweep failed:', error) }
+  void sweepTradingAccountSnapshots().then(result => { if (result.failed.length) console.error('Broker snapshot sweep failures:', result.failed) }).catch(error => console.error('Broker snapshot sweep failed:', error))
+}
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -110,12 +134,19 @@ server.listen(PORT, HOST, () => {
   console.log('Serve a built frontend from dist/ and the authenticated API from /api/.')
 })
 
-const cleanup = setInterval(() => { cleanupExpiredClients(); cleanupLoginAttempts(); try { sweepAiCoordinationEscalations() } catch (error) { console.error('AI coordination escalation sweep failed:', error) }; void sweepTradingAccountSnapshots().then(result => { if (result.failed.length) console.error('Broker snapshot sweep failures:', result.failed) }).catch(error => console.error('Broker snapshot sweep failed:', error)) }, 60_000)
+const cleanup = setInterval(() => {
+  cleanupExpiredClients()
+  cleanupLoginAttempts()
+  if(!postgresRuntime) {
+    try { sweepAiCoordinationEscalations() } catch (error) { console.error('AI coordination escalation sweep failed:', error) }
+    void sweepTradingAccountSnapshots().then(result => { if (result.failed.length) console.error('Broker snapshot sweep failures:', result.failed) }).catch(error => console.error('Broker snapshot sweep failed:', error))
+  }
+}, 60_000)
 cleanup.unref()
 
 function shutdown() {
   clearInterval(cleanup)
-  server.close(() => { closeDatabase(); process.exit(0) })
+  server.close(async()=>{await closeRuntimeDatabase();process.exit(0)})
 }
 
 process.on('SIGINT', shutdown)
