@@ -49,8 +49,16 @@ export async function reconcileDpnGatewayPeers({db,gateway,runCommand,now=new Da
   if(typeof runCommand!=='function')throw new TypeError('A safe command runner is required.')
   const interfaceName=validateGateway(gateway)
   const devices=await db.many(
-    `SELECT id,public_key,public_key_fingerprint,status,tunnel_address::text AS tunnel_address
-     FROM dpn_devices WHERE gateway_id=$1 ORDER BY id`,
+    `SELECT d.id,d.public_key,d.public_key_fingerprint,d.status,d.tunnel_address::text AS tunnel_address,
+       EXISTS(
+         SELECT 1 FROM dpn_device_policy_grants grant_row
+         JOIN dpn_access_policies policy_row ON policy_row.id=grant_row.policy_id
+         WHERE grant_row.device_id=d.id AND grant_row.revoked_at IS NULL AND policy_row.status='active'
+       ) AS has_active_policy,
+       (gateway_row.tunnel_network_cidr IS NOT NULL AND d.tunnel_address <<= gateway_row.tunnel_network_cidr) AS address_in_gateway_network
+     FROM dpn_devices d
+     JOIN dpn_gateways gateway_row ON gateway_row.id=d.gateway_id
+     WHERE d.gateway_id=$1 ORDER BY d.id`,
     [gateway.id],
   )
   const desired=new Map()
@@ -60,7 +68,8 @@ export async function reconcileDpnGatewayPeers({db,gateway,runCommand,now=new Da
     const key=validatePublicKey(device.public_key)
     if(device.public_key_fingerprint!==fingerprint(key))throw new Error('DPN public-key fingerprint mismatch; gateway reconciliation stopped.')
     managed.add(key)
-    if(device.status!=='approved')continue
+    if(device.status!=='approved'||device.has_active_policy!==true)continue
+    if(device.address_in_gateway_network!==true)throw new Error('Approved DPN device address is outside the configured gateway tunnel network.')
     const address=validateTunnelAddress(device.tunnel_address)
     if(addresses.has(address))throw new Error('Duplicate DPN tunnel address; gateway reconciliation stopped.')
     addresses.add(address)
