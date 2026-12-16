@@ -118,3 +118,52 @@ export async function markDpnGatewayDegraded({db,gatewayId,error,now=new Date().
     [randomUUID(),gatewayId,safeMessage,now],
   )
 }
+
+
+/**
+ * Probe only uplinks already marked as authorized. A redirect or HTML response
+ * is treated as a captive-portal requirement; the agent never authenticates to it.
+ */
+export async function checkDpnUplinkHealth({db,gatewayId,runProbe,now=new Date().toISOString()}) {
+  if(!db||typeof db.many!=='function'||typeof db.execute!=='function')throw new TypeError('A PostgreSQL data access client is required.')
+  if(typeof runProbe!=='function')throw new TypeError('A network probe is required.')
+  const uplinks=await db.many(
+    `SELECT id,interface_name,access_status,health_status
+     FROM dpn_gateway_uplinks WHERE gateway_id=$1
+       AND access_status IN ('authorized','needs_captive_portal')
+     ORDER BY priority,id`,
+    [gatewayId],
+  )
+  const results=[]
+  for(const uplink of uplinks) {
+    if(typeof uplink.interface_name!=='string'||!/^[A-Za-z0-9_.:-]{1,32}$/.test(uplink.interface_name)) {
+      throw new TypeError('A DPN uplink contains an invalid network interface name.')
+    }
+    let statusCode=0
+    try { statusCode=Number(await runProbe(uplink.interface_name))||0 } catch {}
+    let healthStatus='offline',accessStatus='offline'
+    if(statusCode===204) {
+      healthStatus='healthy'
+      accessStatus='authorized'
+    } else if(statusCode===200||(statusCode>=300&&statusCode<400)) {
+      healthStatus='degraded'
+      accessStatus='needs_captive_portal'
+    } else if(statusCode===401||statusCode===403) {
+      healthStatus='degraded'
+      accessStatus='blocked'
+    }
+    await db.execute(
+      `UPDATE dpn_gateway_uplinks SET health_status=$1,access_status=$2,last_health_check_at=$3,updated_at=$3 WHERE id=$4`,
+      [healthStatus,accessStatus,now,uplink.id],
+    )
+    if(healthStatus!==uplink.health_status||accessStatus!==uplink.access_status) {
+      await db.execute(
+        `INSERT INTO dpn_gateway_events(id,gateway_id,event_type,outcome,details_json,occurred_at)
+         VALUES($1,$2,'uplink_health_changed',$3,jsonb_build_object('uplinkId',$4::text,'healthStatus',$5::text,'accessStatus',$6::text,'httpStatus',$7::int),$8)`,
+        [randomUUID(),gatewayId,healthStatus==='healthy'?'success':'info',uplink.id,healthStatus,accessStatus,statusCode,now],
+      )
+    }
+    results.push({uplinkId:uplink.id,interfaceName:uplink.interface_name,healthStatus,accessStatus,statusCode})
+  }
+  return results
+}
