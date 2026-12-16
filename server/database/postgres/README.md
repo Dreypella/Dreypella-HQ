@@ -33,7 +33,7 @@ The current branch contains 24 ordered PostgreSQL migrations:
 
 ## Current runtime boundary
 
-The default application runtime still uses SQLite for the legacy API and scheduled jobs. An explicit PostgreSQL runtime mode now exists in `server/index.js`; it loads no SQLite modules and currently enables only health, login/session/logout/password change, departments and workforce-position reads. All other API modules return HTTP 501 until their PostgreSQL services and routes are ported. PostgreSQL-mode scheduled sweeps are deliberately disabled rather than running SQLite jobs against a PostgreSQL deployment. Do not treat this limited mode as a production cutover.
+The default application runtime still uses SQLite for the legacy API and scheduled jobs. An explicit PostgreSQL runtime mode now exists in `server/index.js`; it loads no SQLite modules and currently enables only health, login/session/logout/password change, departments and workforce-position reads, and DPN device/gateway/policy/uplink management. All other API modules return HTTP 501 until their PostgreSQL services and routes are ported. PostgreSQL-mode scheduled sweeps are deliberately disabled rather than running SQLite jobs against a PostgreSQL deployment. Do not treat this limited mode as a production cutover.
 
 The PostgreSQL backup worker uses PostgreSQL-native `pg_dump` only. Until the full application cutover is complete, that worker does not back up the SQLite records currently used by the application. Do not treat it as production data protection yet.
 
