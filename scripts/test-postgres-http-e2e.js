@@ -42,6 +42,11 @@ async function createFixtures() {
       [ownerRoleId,now],
     )
     await db.execute(
+      `INSERT INTO role_permissions(role_id,permission_id,granted_at)
+       VALUES($1,'investment.intelligence.approve',$2)`,
+      [staffRoleId,now],
+    )
+    await db.execute(
       `INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
        VALUES($1,$2,'PostgreSQL HTTP E2E Owner',$3,$4,'scrypt','active',FALSE,$5,$5),
              ($6,$7,'PostgreSQL HTTP E2E Staff',$8,$9,'scrypt','active',FALSE,$5,$5)`,
@@ -194,6 +199,58 @@ try {
   assert.equal(revokedDevice.status,'revoked')
 
   const staffCookie=await login(staffEmail,staffPassword)
+  const investmentAssetResponse=await jsonPost('/api/investment-intelligence/assets',ownerCookie,{
+    symbol:'E2E'+suffix.slice(0,8).toUpperCase(),displayName:'E2E Investment Asset',
+    assetClass:'equity',exchangeCode:'TEST',marketRegion:'NG',quoteCurrency:'USD',
+  })
+  const investmentAsset=await investmentAssetResponse.json()
+  assert.equal(investmentAssetResponse.status,201,JSON.stringify(investmentAsset))
+  const researchResponse=await jsonPost('/api/investment-intelligence/research',ownerCookie,{
+    assetId:investmentAsset.id,title:'E2E research note',thesis:'Test-only evidence-backed research note.',
+    fundamentalAnalysis:{revenueTrend:'not supplied'},technicalAnalysis:{indicators:[]},riskAnalysis:{risk:'test only'},
+    sourceEvidence:[{source:'CI fixture'}],confidence:50,dataAsOf:new Date().toISOString(),
+  })
+  const researchNote=await researchResponse.json()
+  assert.equal(researchResponse.status,201,JSON.stringify(researchNote))
+  const decisionResponse=await jsonPost('/api/investment-intelligence/decisions',ownerCookie,{
+    assetId:investmentAsset.id,researchNoteId:researchNote.id,action:'monitor',riskLevel:'moderate',
+    rationale:'CI test decision; no trading action requested.',
+  })
+  const investmentDecision=await decisionResponse.json()
+  assert.equal(decisionResponse.status,201,JSON.stringify(investmentDecision))
+  assert.equal(investmentDecision.status,'pending_approval')
+  assert.equal(investmentDecision.executionReference,null)
+  const selfReview=await jsonPost('/api/investment-intelligence/decisions/'+investmentDecision.id+'/review',ownerCookie,{
+    decision:'approve',reason:'Self-approval must be blocked.',
+  })
+  assert.equal(selfReview.status,403,'An investment decision requester must not approve their own decision.')
+  const reviewerResponse=await jsonPost('/api/investment-intelligence/decisions/'+investmentDecision.id+'/review',staffCookie,{
+    decision:'approve',reason:'Independent CI reviewer approval.',
+  })
+  const reviewedDecision=await reviewerResponse.json()
+  assert.equal(reviewerResponse.status,200,JSON.stringify(reviewedDecision))
+  assert.equal(reviewedDecision.status,'approved')
+  assert.equal(reviewedDecision.executionReference,null)
+  const valuationResponse=await jsonPost('/api/investment-intelligence/valuations',ownerCookie,{
+    assetId:investmentAsset.id,methodology:'CI manual test',fairValue:10,valuationCurrency:'USD',
+    dataAsOf:new Date().toISOString(),assumptions:{manual:true},sourceEvidence:[{source:'CI fixture'}],
+  })
+  assert.equal(valuationResponse.status,201,await valuationResponse.text())
+  const observationResponse=await jsonPost('/api/investment-intelligence/observations',ownerCookie,{
+    assetId:investmentAsset.id,sourceCode:'ci_manual',sourceReference:'fixture:'+suffix,price:9.99,
+    quoteCurrency:'USD',observedAt:new Date().toISOString(),staleAfter:new Date(Date.now()+60*60*1000).toISOString(),
+    rawEvidence:{fixture:true},
+  })
+  assert.equal(observationResponse.status,201,await observationResponse.text())
+  const watchlistResponse=await jsonPost('/api/investment-intelligence/watchlists',ownerCookie,{name:'E2E private watchlist'})
+  const watchlist=await watchlistResponse.json()
+  assert.equal(watchlistResponse.status,201,JSON.stringify(watchlist))
+  const watchlistItemResponse=await jsonPost('/api/investment-intelligence/watchlists/'+watchlist.id+'/items',ownerCookie,{assetId:investmentAsset.id,notes:'CI only'})
+  assert.equal(watchlistItemResponse.status,201,await watchlistItemResponse.text())
+  const investmentOverview=await fetch(baseUrl+'/api/investment-intelligence',{headers:{Cookie:ownerCookie}})
+  assert.equal(investmentOverview.status,200)
+  assert.ok((await investmentOverview.json()).assets.some(item=>item.id===investmentAsset.id))
+
   const conversationResponse=await jsonPost('/api/connect/conversations',ownerCookie,{
     conversationType:'group',name:'E2E Team Channel',description:'Disposable PostgreSQL messaging test',memberIds:[staffId],
   })
@@ -229,6 +286,10 @@ try {
   assert.equal(dpnManageDenied.status,403,'DPN gateway creation must require DPN management permission.')
   const connectManageDenied=await jsonPost('/api/connect/conversations',staffCookie,{conversationType:'group',name:'Unauthorized'})
   assert.equal(connectManageDenied.status,403,'Conversation creation must require Connect management permission.')
+  const investmentReadDenied=await fetch(baseUrl+'/api/investment-intelligence',{headers:{Cookie:staffCookie}})
+  assert.equal(investmentReadDenied.status,403,'Investment intelligence reads must require the read permission.')
+  const investmentManageDenied=await jsonPost('/api/investment-intelligence/assets',staffCookie,{symbol:'DENIED',displayName:'Denied',assetClass:'equity',quoteCurrency:'USD'})
+  assert.equal(investmentManageDenied.status,403,'Investment asset creation must require management permission.')
 
   await stopServer()
   const restarted=startServer()
