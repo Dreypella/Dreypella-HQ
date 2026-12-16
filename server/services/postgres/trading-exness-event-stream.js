@@ -24,7 +24,7 @@ async function updateStreamState(db,connectionId,provider,status,fields={}) {
 
 async function persistEvent(db,connection,event) {
   const eventType=String(event.event_type||'unknown')
-  const payload=JSON.stringify(event)
+  const payload=event
   const parsedTime=event.event_time?new Date(event.event_time):null
   const eventTime=parsedTime&&!Number.isNaN(parsedTime.getTime())?parsedTime.toISOString():null
   const eventKey=createHash('sha256').update(eventType+'\n'+String(event.operation_id||'')+'\n'+String(event.client_request_id||'')+'\n'+String(eventTime||'')+'\n'+payload).digest('hex')
