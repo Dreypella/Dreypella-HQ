@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { createPostgresDatabase } from '../server/database/postgres-client.js'
 
 const connectionString = process.env.DREYPELLA_HQ_DATABASE_URL
@@ -94,4 +97,17 @@ test('Dreypella Connect PostgreSQL schema enforces conversation membership, meet
   } finally {
     await db.close()
   }
+})
+
+
+test('application SQLite initializer refuses a configured PostgreSQL URL instead of silently opening a second database',()=>{
+  const script=`import { initializeDatabase } from './server/database/connection.js'; await initializeDatabase()`
+  const result=spawnSync(process.execPath,['--input-type=module','-e',script],{
+    cwd:process.cwd(),
+    encoding:'utf8',
+    env:{...process.env,DREYPELLA_HQ_DATABASE_URL:'postgresql://postgres:postgres@127.0.0.1:5432/hq?sslmode=require',DREYPELLA_DATA_DIR:path.join(tmpdir(),'dreypella-hq-refuse-sqlite-'+randomUUID())}
+  })
+  assert.notEqual(result.status,0)
+  assert.match(result.stderr,/application runtime still uses SQLite/)
+  assert.doesNotMatch(result.stderr,/ECONNREFUSED/)
 })
