@@ -119,8 +119,9 @@ async function cleanupFixtures() {
   await initializePostgresDatabase({applicationName:'dreypella-hq-postgres-http-e2e-cleanup',maxConnections:2})
   const db=getPostgresDatabase()
   try {
-    await db.execute('DELETE FROM users WHERE id IN ($1,$2)',[ownerId,staffId])
-    await db.execute('DELETE FROM roles WHERE id IN ($1,$2)',[ownerRoleId,staffRoleId])
+    // Keep the owner and DPN audit-linked fixtures in this disposable CI database.
+    await db.execute('DELETE FROM users WHERE id=$1',[staffId])
+    await db.execute('DELETE FROM roles WHERE id=$1',[staffRoleId])
   } finally { await closePostgresDatabase() }
 }
 
