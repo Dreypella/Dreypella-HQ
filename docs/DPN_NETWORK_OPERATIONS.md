@@ -34,7 +34,7 @@ Prerequisites:
 1. An always-on Linux gateway with WireGuard installed and a dedicated interface configured and tested by an administrator.
 2. A registered, non-retired `dpn_gateways` row with `wireguard_interface` set.
 3. A valid server endpoint and key configured on the gateway and matching public metadata in PostgreSQL.
-4. Each approved device has a unique public key, its `sha256:<hex>` fingerprint, and a single-host tunnel address (`/32` IPv4 or `/128` IPv6).
+4. Each approved device has a unique public key, its `sha256:<hex>` fingerprint, a single-host tunnel address (`/32` IPv4 or `/128` IPv6) inside the gateway's configured tunnel network, and at least one unrevoked grant to an active access policy.
 5. Device approval and policy grants are made by an authorized human administrator.
 
 Set `DPN_GATEWAY_CODE` in the private deployment environment, then run:
