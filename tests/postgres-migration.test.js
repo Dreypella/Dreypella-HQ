@@ -40,7 +40,7 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0021_department_operating_systems\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0022_finance_treasury_fx\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0023_dpn_gateway_operations\.sql\s+[a-f0-9]{64}$/m)
-  assert.match(result.stdout, /^0024_multi_broker_execution_lock\\.sql\\s+[a-f0-9]{64}$/m)
+  assert.match(result.stdout, /^0024_multi_broker_execution_lock\.sql\s+[a-f0-9]{64}$/m)
   assert.equal(result.stdout.trim().split('\n').length, 24)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
@@ -271,7 +271,7 @@ test('PostgreSQL DPN gateway migration provisions WireGuard peers and lawful upl
 })
 
 test('PostgreSQL multi-broker execution stays disabled until provider-specific certification',()=>{
-  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0024_multi_broker_execution_lock.sql'),'utf8')
+  assert.match(result.stdout, /^0024_multi_broker_execution_lock\.sql\s+[a-f0-9]{64}$/m)
   assert.match(migration,/automation_allowed=FALSE/)
   for(const provider of ['exness','headway','assex_markets','mt4_bridge','mt5_bridge','custom']) assert.ok(migration.includes("'"+provider+"'"),'Missing execution lock: '+provider)
   assert.doesNotMatch(migration,/provider_id IN \('alpaca','oanda'/)
