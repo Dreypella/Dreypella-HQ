@@ -38,7 +38,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0019_investment_intelligence\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0020_technology_innovation\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0021_department_operating_systems\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 21)
+  assert.match(result.stdout, /^0022_finance_treasury_fx\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 22)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -238,5 +239,18 @@ test('PostgreSQL department operating migration covers core departmental workflo
   assert.match(migration,/legal\.matters\.manage/)
   assert.match(migration,/business-development\.manage/)
   assert.match(migration,/Department operating audit events are immutable/)
+  assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
+})
+
+
+test('PostgreSQL treasury migration tracks FX conversion proposals and payment approval without implicit execution',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0022_finance_treasury_fx.sql'),'utf8')
+  for(const table of ['finance_fx_rates','finance_fx_conversions','finance_treasury_snapshots','finance_budgets','finance_budget_lines','finance_payables','finance_receivables','finance_payment_requests','finance_treasury_events']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
+  }
+  assert.match(migration,/pending_approval/)
+  assert.match(migration,/executed_at IS NOT NULL AND external_reference IS NOT NULL/)
+  assert.match(migration,/finance\.payments\.approve/)
+  assert.match(migration,/Finance treasury audit events are immutable/)
   assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
 })
