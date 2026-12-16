@@ -73,6 +73,21 @@ Replace `hq.example.com` with the real DNS name. Ensure the proxy forwards the o
 - Keep database backup credentials server-side and restrict them to the minimum permissions needed for `pg_dump`.
 - Inspect scheduled backup logs with `docker compose -f compose.vps.yaml logs backup`.
 
+## Optional DPN WireGuard gateway agent
+
+The opt-in `dpn` profile reconciles approved and revoked device peers against a dedicated WireGuard interface that an administrator has already configured on the Linux host. It does not create the interface, hold private keys, change host routes, configure NAT/DNS, or bypass hotspot authentication.
+
+Free public, community or institution Wi-Fi may be an uplink when its terms permit the use and the owner has granted any required permission. Complete captive portals normally. The agent does not defeat quotas, access controls or carrier billing. Carrier-sponsored mobile data remains a separate agreement and carrier-side configuration.
+
+After registering a gateway, configuring its host WireGuard interface, recording its public endpoint/key and tunnel subnet, and approving devices with unique public keys/fingerprints and host tunnel addresses, set `DPN_GATEWAY_CODE` in the private environment and start:
+
+```sh
+docker compose -f compose.vps.yaml --profile dpn up -d --build dpn-gateway
+docker compose -f compose.vps.yaml logs -f dpn-gateway
+```
+
+The gateway agent uses host networking and the `NET_ADMIN` capability to manage only the configured DPN interface. It must not be enabled on a host until the interface is dedicated to DPN and the network administrator has reviewed the configuration. Multi-WAN failover and client provisioning are not yet certified.
+
 ## Optional Exness demo event worker
 
 The PostgreSQL-backed Exness event worker is disabled by default behind the Compose `trading` profile. It reads only verified Exness paper/demo connections from PostgreSQL and persists deduplicated events and connection state to that same database.
