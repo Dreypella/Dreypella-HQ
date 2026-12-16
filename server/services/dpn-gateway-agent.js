@@ -68,7 +68,7 @@ export async function reconcileDpnGatewayPeers({db,gateway,runCommand,now=new Da
   }
 
   const existingText=await command(runCommand,['show',interfaceName,'peers'])
-  const existing=new Set(existingText.split(/\\r?\\n/).map(value=>value.trim()).filter(Boolean))
+  const existing=new Set(existingText.split(/\r?\n/).map(value=>value.trim()).filter(Boolean))
   const added=[],removed=[]
   for(const [key,address] of desired) {
     if(existing.has(key))continue
