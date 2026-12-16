@@ -17,7 +17,7 @@ async function recordSecurityEvent(db, actorType, actorId, eventType, outcome, d
   await db.execute(
     `INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at)
      VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)`,
-    [randomUUID(), actorType, actorId, eventType, outcome, JSON.stringify(details), occurredAt],
+    [randomUUID(), actorType, actorId, eventType, outcome, details, occurredAt],
   )
 }
 
