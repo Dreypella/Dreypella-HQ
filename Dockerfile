@@ -12,7 +12,12 @@ ENV DREYPELLA_HOST=0.0.0.0
 ENV DREYPELLA_DATA_DIR=/data
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install --no-install-recommends --yes postgresql-client \
+    && apt-get install --no-install-recommends --yes ca-certificates curl gnupg \
+    && install -d /usr/share/keyrings \
+    && curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor --yes -o /usr/share/keyrings/postgresql.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install --no-install-recommends --yes postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home dreypella \
     && mkdir -p /data /backups \
