@@ -38,7 +38,7 @@ async function createFixtures() {
     )
     await db.execute(
       `INSERT INTO role_permissions(role_id,permission_id,granted_at)
-       VALUES($1,'departments.read',$2),($1,'workforce.read',$2),($1,'dpn.read',$2),($1,'dpn.manage',$2),($1,'connect.manage',$2),($1,'connect.meetings.manage',$2)`,
+       VALUES($1,'departments.read',$2),($1,'workforce.read',$2),($1,'dpn.read',$2),($1,'dpn.manage',$2),($1,'connect.manage',$2),($1,'connect.meetings.manage',$2),($1,'investment.intelligence.read',$2),($1,'investment.intelligence.manage',$2),($1,'investment.intelligence.approve',$2)`,
       [ownerRoleId,now],
     )
     await db.execute(
