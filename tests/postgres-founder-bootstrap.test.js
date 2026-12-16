@@ -40,13 +40,14 @@ test('Founder Authority bootstrap is atomic, one-time and persisted in PostgreSQ
     assert.equal(stored.role_id,'founder_authority')
     assert.equal(await db.one('SELECT id FROM sessions WHERE user_id=$1',[account.id]),null)
     const event=await db.one(
-      `SELECT outcome,details_json FROM security_events
+      `SELECT outcome,details_json->>'method' AS method FROM security_events
        WHERE event_type='founder_authority_bootstrap_completed' AND actor_id=$1`,
       [account.id],
     )
     assert.equal(event.outcome,'success')
-    assert.equal(event.details_json.method,'postgres_terminal_bootstrap')
+    assert.equal(event.method,'postgres_terminal_bootstrap')
   }finally{
+    // Bootstrap audit events are intentionally immutable. CI uses a disposable PostgreSQL database.
     await closePostgresDatabase()
   }
 })
