@@ -111,7 +111,7 @@ INSERT INTO permissions(id,description) VALUES
 ON CONFLICT(id) DO NOTHING;
 
 CREATE OR REPLACE FUNCTION dreypella_guard_founder_role_permissions()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $founder_guard$
 BEGIN
   IF NEW.role_id='founder_authority' AND NEW.permission_id NOT IN (
     'founder.authority.read','dashboard.read','tasks.read','departments.read','workforce.read',
@@ -127,7 +127,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$founder_guard$;
 
 INSERT INTO role_permissions(role_id,permission_id,granted_at)
 SELECT 'ceo',id,now() FROM permissions WHERE id IN ('dpn.read','dpn.manage','dpn.carriers.manage')
