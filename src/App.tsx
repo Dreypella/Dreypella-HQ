@@ -9,6 +9,7 @@ import MyAccountModule from './modules/MyAccountModule'
 import StrategicWorkspacesModule from './modules/StrategicWorkspacesModule'
 import TradingDeskModule from './modules/TradingDeskModule'
 import DpnNetworkModule from './modules/DpnNetworkModule'
+import ConnectModule from './modules/ConnectModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
@@ -48,7 +49,7 @@ const divisions = [
 
 const navigation = [
   { group: 'HEADQUARTERS', items: [{ name: 'CEO Dashboard', icon: '▦' }, { name: 'Executive Office', icon: '♙' }, { name: 'Boardroom', icon: '♜' }, { name: 'AI Voice Studio', icon: '◉' }, { name: 'AI Workforce', icon: '◉' }, { name: 'Technology Team', icon: '⌘' }, { name: 'Departments', icon: '♧' }, { name: 'Business Divisions', icon: '▣' }] },
-  { group: 'MANAGEMENT', items: [{ name: 'Tasks & Projects', icon: '☷' }, { name: 'Human Interventions', icon: '⚑' }, { name: 'Approvals', icon: '✓' }, { name: 'Finance', icon: '₦' }, { name: 'Sales & CRM', icon: '↗' }, { name: 'Marketing', icon: '◈' }, { name: 'Human Resources', icon: '♙' }, { name: 'Operations', icon: '⚙' }, { name: 'Private Network', icon: '⌁' }, { name: 'Customer Relations', icon: '♡' }, { name: 'Notifications', icon: '♧' }] },
+  { group: 'MANAGEMENT', items: [{ name: 'Tasks & Projects', icon: '☷' }, { name: 'Human Interventions', icon: '⚑' }, { name: 'Approvals', icon: '✓' }, { name: 'Finance', icon: '₦' }, { name: 'Sales & CRM', icon: '↗' }, { name: 'Marketing', icon: '◈' }, { name: 'Human Resources', icon: '♙' }, { name: 'Operations', icon: '⚙' }, { name: 'Private Network', icon: '⌁' }, { name: 'Dreypella Connect', icon: '✉' }, { name: 'Customer Relations', icon: '♡' }, { name: 'Notifications', icon: '♧' }] },
   { group: 'INTELLIGENCE', items: [{ name: 'CEO Command Centre', icon: '✳' }, { name: 'Research Centre', icon: '⌕' }, { name: 'Company Reports', icon: '▤' }, { name: 'Company Memory', icon: '◷' }, { name: 'Investment Intelligence', icon: '₦' }, { name: 'Trading Desk', icon: '⇄' }, { name: 'Legal & Compliance', icon: '⚖' }, { name: 'Audit & Governance', icon: '⌑' }] },
   { group: 'MY WORK', items: [{ name: 'Staff Dashboard', icon: '▦' }] },
   { group: 'ADMINISTRATION', items: [{ name: 'User Administration', icon: '♙' }] },
@@ -497,7 +498,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             if (['CEO Dashboard','CEO Command Centre','Executive Office','Boardroom','AI Voice Studio','Technology Team'].includes(item.name)) return false
             if (item.name === 'User Administration') return user.permissions.includes('users.manage')
             if (item.name === 'My Account') return true
-            if (item.name === 'Private Network') return true
+            if (item.name === 'Private Network' || item.name === 'Dreypella Connect') return true
             if (item.name === 'Staff Dashboard') return true
             const access:Record<string,string[]> = {
               'AI Workforce':['ai_employees.manage','ai.policies.read','ai.policies.manage','ai.coordination.read','ai.coordination.plan'],
@@ -740,6 +741,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
           {active === 'AI Workforce' && <AiWorkforceModule user={user} />}
           {active === 'Trading Desk' && <TradingDeskModule user={user} />}
           {active === 'Private Network' && <DpnNetworkModule user={user} />}
+          {active === 'Dreypella Connect' && <ConnectModule user={user} />}
           {(['Technology Team','Boardroom','AI Voice Studio'] as const).includes(active as 'Technology Team'|'Boardroom'|'AI Voice Studio') && <StrategicWorkspacesModule active={active as 'Technology Team'|'Boardroom'|'AI Voice Studio'} user={user} />}
           {active === 'User Administration' && user.permissions.includes('users.manage') && <UserAdministrationModule />}
           {active === 'Human Interventions' && <InterventionsModule user={user} />}
