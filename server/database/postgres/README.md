@@ -33,13 +33,13 @@ The current branch contains 24 ordered PostgreSQL migrations:
 
 ## Current runtime boundary
 
-The application still boots through SQLite and several runtime services and routes still use the synchronous SQLite interface. PostgreSQL migrations, the PostgreSQL client, authentication/bootstrap/organisation/approval service ports and PostgreSQL tests are groundwork; they are not yet wired into the full application runtime. Do not set `DREYPELLA_HQ_DATABASE_URL` on the current application server: the startup guard intentionally refuses to open a second SQLite database when that variable is configured.
+The default application runtime still uses SQLite for the legacy API and scheduled jobs. An explicit PostgreSQL runtime mode now exists in `server/index.js`; it loads no SQLite modules and currently enables only health, login/session/logout/password change, departments and workforce-position reads. All other API modules return HTTP 501 until their PostgreSQL services and routes are ported. PostgreSQL-mode scheduled sweeps are deliberately disabled rather than running SQLite jobs against a PostgreSQL deployment. Do not treat this limited mode as a production cutover.
 
 The PostgreSQL backup worker uses PostgreSQL-native `pg_dump` only. Until the full application cutover is complete, that worker does not back up the SQLite records currently used by the application. Do not treat it as production data protection yet.
 
 ## PostgreSQL runtime data-access foundation
 
-`server/database/postgres-client.js` provides asynchronous parameterized queries, single-row/multi-row reads, writes and transaction callbacks. Authentication/bootstrap/organisation/approval service ports and selected trading workers use this client. The main API and many business services remain SQLite-dependent. A full repository/service conversion, route rewiring, startup/scheduled-job conversion, data parity review and authenticated HTTP end-to-end tests are still required before runtime selection or production cutover.
+`server/database/postgres-client.js` provides asynchronous parameterized queries, single-row/multi-row reads, writes and transaction callbacks. Authentication/bootstrap/organisation/approval service ports and selected trading workers use this client. The main API and many business services remain SQLite-dependent. A full repository/service conversion, route rewiring, PostgreSQL scheduled-job conversion and data parity review are still required before production cutover. The PostgreSQL safety workflow now starts the actual PostgreSQL-mode HTTP server and tests login, permission allow/deny, department/workforce access, session persistence across process restart and logout.
 
 ## DPN gateway component
 
