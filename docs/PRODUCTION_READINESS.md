@@ -4,7 +4,7 @@ This checklist is an operator release gate. A successful build or a PostgreSQL m
 
 ## Current blocker
 
-The application still uses SQLite for multiple runtime services. PostgreSQL has 23 ordered migrations, a PostgreSQL client, initial authentication/bootstrap/organisation/approval service ports and integration tests, but the complete application-service migration and authenticated HTTP end-to-end tests have not passed.
+The application still uses SQLite for multiple runtime services. PostgreSQL has 24 ordered migrations, a PostgreSQL client, initial authentication/bootstrap/organisation/approval service ports and integration tests, but the complete application-service migration and authenticated HTTP end-to-end tests have not passed.
 
 The PostgreSQL startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_URL` is configured. CEO and Founder Authority bootstrap now write to PostgreSQL. The backup worker now uses PostgreSQL `pg_dump` only and does not back up SQLite. **Do not deploy or bootstrap real company accounts until the application, bootstrap, jobs and backup all use the same PostgreSQL database.**
 
@@ -50,7 +50,7 @@ The PostgreSQL startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_
 - [ ] Certify executive delegation, durable job execution, retries and escalations.
 - [ ] Certify Finance ledger, treasury, FX, bank reconciliation and period close.
 - [ ] Certify investment research provenance and human decision approvals.
-- [ ] Certify each broker separately in demo environments; keep live transmission locked until explicitly approved.
+- [ ] Certify each broker separately in demo environments; Exness, Headway, Assex Markets and bridge/custom providers remain execution-locked until provider-specific order, fill, P&L, position and recovery tests pass. Keep live transmission locked until separately approved.
 - [ ] Certify Technology and Innovation release approvals, incidents and rollback.
 - [ ] Certify all departmental operating workflows.
 - [ ] Certify Dreypella Connect messaging, files, meetings, access controls and recording consent.
