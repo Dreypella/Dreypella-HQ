@@ -83,7 +83,8 @@ test('Exness scheduled event worker loads credentials and persists deduplicated 
     assert.equal(stored.operation_id,'operation-1')
     assert.equal(stored.client_request_id,'request-1')
     assert.equal(stored.status,'filled')
-    assert.equal(stored.payload_json.amount,'100')
+    const storedPayload=typeof stored.payload_json==='string'?JSON.parse(stored.payload_json):stored.payload_json
+    assert.equal(storedPayload.amount,'100')
 
     await stream.stop()
     const state=await db.one('SELECT status FROM trading_broker_event_streams WHERE connection_id=$1',[connectionId])
