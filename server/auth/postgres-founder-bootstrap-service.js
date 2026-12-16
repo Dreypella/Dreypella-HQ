@@ -48,8 +48,8 @@ export async function bootstrapFounderAuthorityWithPostgres(input) {
     )
     await tx.execute(
       `INSERT INTO security_events(id,actor_type,actor_id,event_type,outcome,details_json,occurred_at)
-       VALUES($1,'system',$2,'founder_authority_bootstrap_completed','success',$3::jsonb,$4)`,
-      [randomUUID(),userId,JSON.stringify({email:validated.email,method:'postgres_terminal_bootstrap'}),now],
+       VALUES($1,'system',$2,'founder_authority_bootstrap_completed','success',jsonb_build_object('email',$3::text,'method','postgres_terminal_bootstrap'),$4)`,
+      [randomUUID(),userId,validated.email,now],
     )
     return {id:userId,email:validated.email,displayName:validated.displayName,roles:['Founder Authority']}
   })
