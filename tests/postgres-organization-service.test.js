@@ -52,10 +52,7 @@ test('PostgreSQL organisation registry returns departments and approved workforc
     assert.equal(position.effectiveStatus, 'approved')
     assert.equal(position.reviewerName, 'Organisation Test')
   } finally {
-    await db.execute('DELETE FROM workforce_position_reviews WHERE id=$1', [reviewId])
-    await db.execute('DELETE FROM workforce_positions WHERE id=$1', [positionId])
-    await db.execute('DELETE FROM departments WHERE id=$1', [departmentId])
-    await db.execute('DELETE FROM users WHERE id=$1', [userId])
+    // Workforce review records are immutable by design; this test runs against a disposable CI database.
     await closePostgresDatabase()
   }
 })
