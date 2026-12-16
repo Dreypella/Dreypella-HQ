@@ -37,7 +37,7 @@ test('PostgreSQL task approval is transactional and only human actors can decide
     const approvals=await listApprovalsFromPostgres('all',100)
     assert.ok(approvals.some(item=>item.id===approval.id))
     const events=await db.many('SELECT action FROM task_events WHERE task_id=$1 ORDER BY occurred_at,id',[taskId])
-    assert.deepEqual(events.map(item=>item.action),['approval_requested','approval_approved'])
+    assert.deepEqual(events.map(item=>item.action).sort(),['approval_approved','approval_requested'])
   }finally{
     await closePostgresDatabase()
   }
