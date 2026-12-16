@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { reconcileDpnGatewayPeers } from '../server/services/dpn-gateway-agent.js'
+import { checkDpnUplinkHealth, reconcileDpnGatewayPeers } from '../server/services/dpn-gateway-agent.js'
 
 function device(id,fill,status,address) {
   const publicKey=Buffer.alloc(32,fill).toString('base64')
@@ -54,4 +54,27 @@ test('DPN gateway refuses to manage an interface without an explicit valid name'
     gateway:{id:'gateway-3',wireguard_interface:'../../etc'},
     runCommand:async()=>({stdout:''}),
   }),/dedicated, valid WireGuard interface/)
+})
+
+
+test('DPN gateway probes only authorized uplinks and identifies captive portals without logging in',async()=>{
+  const writes=[],probes=[]
+  const uplinks=[
+    {id:'free-wifi',interface_name:'wlan0',access_status:'authorized',health_status:'unknown'},
+    {id:'campus-wifi',interface_name:'wlan1',access_status:'needs_captive_portal',health_status:'degraded'},
+  ]
+  const db={
+    async many(){return uplinks},
+    async execute(sql,params){writes.push({sql,params});return 1},
+  }
+  const results=await checkDpnUplinkHealth({
+    db,gatewayId:'gateway-uplink-test',now:'2026-12-16T08:00:00.000Z',
+    runProbe:async(interfaceName)=>{probes.push(interfaceName);if(interfaceName==='wlan0')return 204;return 302},
+  })
+  assert.deepEqual(probes,['wlan0','wlan1'])
+  assert.deepEqual(results.map(item=>item.accessStatus),['authorized','needs_captive_portal'])
+  assert.deepEqual(results.map(item=>item.healthStatus),['healthy','degraded'])
+  assert.equal(writes.filter(item=>/UPDATE dpn_gateway_uplinks/.test(item.sql)).length,2)
+  assert.equal(writes.filter(item=>/INSERT INTO dpn_gateway_events/.test(item.sql)).length,2)
+  assert.equal(writes.some(item=>/password|credential|login/i.test(item.sql)),false)
 })
