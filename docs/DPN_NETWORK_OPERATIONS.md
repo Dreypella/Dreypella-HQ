@@ -48,7 +48,7 @@ The agent uses host networking and only the `NET_ADMIN` capability to manage the
 
 ## Free Wi-Fi and failover
 
-Free public/community/institution Wi-Fi is a lawful uplink option when the owner permits it. DPN's inventory can record and classify these uplinks. The current gateway agent does not yet perform automatic multi-WAN route failover or captive-portal login; those require a separate, tested host network policy controller and explicit authorization for each uplink. Do not advertise automatic failover until those tests pass.
+Free public/community/institution Wi-Fi is a lawful uplink option when the owner permits it. DPN's inventory can record and classify these uplinks. The current gateway agent probes authorized uplinks and records healthy, degraded, offline and captive-portal-required states. It does not yet perform automatic multi-WAN route failover or captive-portal login; those require a separate, tested host network policy controller and explicit authorization for each uplink. Do not advertise automatic failover until those tests pass.
 
 A single free hotspot does not provide nationwide coverage or 24/7 availability. Coverage depends on actual hotspot locations, power, upstream internet, congestion, terms and availability. For reliable remote access, combine multiple authorized uplinks and retain an approved fallback.
 
