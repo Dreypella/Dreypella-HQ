@@ -1,12 +1,14 @@
 # Dreypella HQ: always-on VPS deployment
 
-This is a hardened **single-host deployment profile** for the current Node.js application. It is a deployment candidate, not evidence that production has been deployed or certified.
+This is a hardened **single-host deployment profile** for the Node.js application. It is a deployment candidate, not evidence that production has been deployed or certified.
 
 ## Current persistence limitation
 
-The application server still initializes and uses its synchronous SQLite database. The PostgreSQL client and migration/parity checks exist, but the application service layer has not completed its PostgreSQL cutover. This profile therefore persists SQLite in a dedicated Docker volume. Do not set a Supabase database URL and assume the application is using it. Do not run multiple application replicas against this SQLite volume.
+The application server still initializes and uses its synchronous SQLite runtime for many services. PostgreSQL migrations and initial PostgreSQL service ports now exist, but the complete application-service migration and HTTP end-to-end certification are not complete. The startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_URL` is configured, preventing a misleading dual-database setup.
 
-Use this profile for an isolated staging deployment or a controlled single-instance pilot only until PostgreSQL service-layer migration, production data parity, backup/restore and failover tests are certified.
+The backup worker has been moved to PostgreSQL-native `pg_dump` backups. It no longer reads or backs up the SQLite volume. **Until the application itself has completed the PostgreSQL cutover, this backup worker does not protect the SQLite application records. Do not use this profile for real company operations yet.**
+
+Do not set a PostgreSQL URL and assume all application modules are using it. Production cutover requires all modules, startup, bootstrap, scheduled jobs and backups to use the same PostgreSQL database, followed by authenticated end-to-end tests and verified data parity.
 
 ## VPS requirements
 
@@ -15,17 +17,22 @@ Use this profile for an isolated staging deployment or a controlled single-insta
 - SSH access restricted to trusted administrators.
 - A host firewall allowing SSH and HTTPS only; the application port is bound to loopback.
 - Adequate disk space and monitored backups.
+- PostgreSQL client tools are included in the runtime image for native backup and restore verification.
 
 ## Configure secrets
 
 1. Copy `.env.production.example` to `.env.production`.
-2. Generate a key with `openssl rand -base64 32`.
-3. Replace the placeholder in `.env.production`. The value must decode to exactly 32 bytes.
-4. Keep this key stable and back it up securely. If it is lost or changed, encrypted broker credentials cannot be decrypted.
-5. Restrict access: `chmod 600 .env.production`.
-6. Never commit `.env.production`.
+2. Set `DREYPELLA_HQ_DATABASE_URL` to the private server-side PostgreSQL connection URL. Use a database password, not a Supabase publishable/anon key.
+3. Keep `sslmode=require` or stricter. Use `verify-full` when the required CA trust configuration is available.
+4. Generate the trading encryption key with `openssl rand -base64 32`.
+5. Replace the placeholder in `.env.production`. The value must decode to exactly 32 bytes.
+6. Keep this key stable and back it up securely. If it is lost or changed, encrypted broker credentials cannot be decrypted.
+7. Restrict access: `chmod 600 .env.production`.
+8. Never commit `.env.production`.
 
 Do not store withdrawal-capable broker credentials. Broker credentials must be restricted to the minimum read/trading permissions required. Keep live order transmission disabled until the separate broker certification and approval gates pass.
+
+Supabase Free may have service limitations and is not a guarantee of always-on production availability. Do not claim 24/7 availability until the chosen database and hosting plan support the required uptime and recovery objectives.
 
 ## Start the application
 
@@ -33,7 +40,7 @@ From the repository directory on the VPS:
 
 ```sh
 cp .env.production.example .env.production
-# Edit .env.production and set the generated encryption key.
+# Edit .env.production and set the database URL and generated encryption key.
 chmod 600 .env.production
 docker compose -f compose.vps.yaml build
 docker compose -f compose.vps.yaml up -d
@@ -56,21 +63,30 @@ hq.example.com {
 
 Replace `hq.example.com` with the real DNS name. Ensure the proxy forwards the original host and client protocol safely. Do not enable arbitrary forwarded-header trust in the application; the proxy and host firewall must prevent direct access that could spoof those headers.
 
-## Operations and recovery
+## PostgreSQL backups and recovery
 
-- Monitor `/api/health`, disk space, container restarts and application logs.
-- The Compose `backup` worker creates a SQLite snapshot every 24 hours and removes local snapshots older than 30 days. Inspect it with `docker compose -f compose.vps.yaml logs backup` and verify files in the `hq_backups` volume.
-- Copy encrypted backups off-host on a separate schedule and retain multiple generations. A backup stored only on the same VPS is not disaster recovery.
-- The backup worker shares the application data volume so SQLite can initialise safely and execute `VACUUM INTO`; keep it on the same application release as the main service.
-- Test restoration to a separate staging host before relying on a backup.
-- Keep the data and backup volumes persistent when updating the image.
+- The backup worker runs `pg_dump --format=custom` once every 24 hours using the same `DREYPELLA_HQ_DATABASE_URL` supplied to the application.
+- Backup files are created with restrictive permissions, accompanied by SHA-256 manifests, and retained locally for 30 days by default.
+- The backup worker does not mount the application SQLite data volume and cannot silently produce a second SQLite backup.
+- Verify a backup with `sha256sum -c <backup-file>.sha256` and `pg_restore --list <backup-file>`.
+- A local backup on the same VPS is not disaster recovery. Configure encrypted off-host copies and test restoration to an isolated PostgreSQL database before relying on the backup.
+- Keep database backup credentials server-side and restrict them to the minimum permissions needed for `pg_dump`.
+- Inspect scheduled backup logs with `docker compose -f compose.vps.yaml logs backup`.
+
+## Operations
+
+- Monitor `/api/health`, database connectivity, disk space, container restarts and application logs.
+- Keep database and application secrets out of source control and logs.
+- Test restore, session revocation, gateway recovery and broker reconciliation before production use.
 - Apply OS and Docker security updates promptly.
 - Review authentication, access permissions, audit events and failed-login activity regularly.
 
 ## Production gates still required
 
 - Complete the PostgreSQL application-service migration and verify data parity against a production-like dataset before multi-instance hosting.
-- Add and test automated off-host backup retention and restore procedures.
+- Start the actual server against ephemeral PostgreSQL in CI; create a test owner; test login, authenticated and unauthorised requests, module permissions, restart persistence and logout over HTTP.
+- Move all scheduled jobs and bootstrap operations onto the same PostgreSQL runtime.
+- Add and test encrypted off-host backup retention and restore procedures.
 - Run external security review, TLS scan, dependency audit and authenticated end-to-end tests.
 - Validate every frontend route and form against the running API at desktop, tablet and mobile widths.
 - Certify broker-specific account snapshots, order/deal history, daily P&L, position reconciliation and reconnect recovery in demo environments.
