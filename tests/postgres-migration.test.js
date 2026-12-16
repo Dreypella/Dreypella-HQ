@@ -39,7 +39,7 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0020_technology_innovation\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0021_department_operating_systems\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0022_finance_treasury_fx\.sql\s+[a-f0-9]{64}$/m)
-  assert.match(result.stdout, /^0023_dpn_gateway_operations\\.sql\\s+[a-f0-9]{64}$/m)
+  assert.match(result.stdout, /^0023_dpn_gateway_operations\.sql\s+[a-f0-9]{64}$/m)
   assert.equal(result.stdout.trim().split('\n').length, 23)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
