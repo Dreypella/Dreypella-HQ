@@ -40,7 +40,8 @@ async function main() {
   while(!stopping) {
     try {
       const result=await reconcileDpnGatewayPeers({db,gateway,runCommand})
-      console.log(JSON.stringify({event:'dpn_gateway_reconciled',...result}))
+      const uplinks=await checkDpnUplinkHealth({db,gatewayId:gateway.id,runProbe})
+      console.log(JSON.stringify({event:'dpn_gateway_reconciled',...result,uplinks}))
     } catch(error) {
       console.error('DPN gateway reconciliation failed:',error.message)
       try { await markDpnGatewayDegraded({db,gatewayId:gateway.id,error}) }
