@@ -73,6 +73,19 @@ Replace `hq.example.com` with the real DNS name. Ensure the proxy forwards the o
 - Keep database backup credentials server-side and restrict them to the minimum permissions needed for `pg_dump`.
 - Inspect scheduled backup logs with `docker compose -f compose.vps.yaml logs backup`.
 
+## Optional Exness demo event worker
+
+The PostgreSQL-backed Exness event worker is disabled by default behind the Compose `trading` profile. It reads only verified Exness paper/demo connections from PostgreSQL and persists deduplicated events and connection state to that same database.
+
+Enable it only after the application PostgreSQL cutover, the trading encryption key, provider API credentials and a verified demo account are in place:
+
+```sh
+docker compose -f compose.vps.yaml --profile trading up -d exness-events
+docker compose -f compose.vps.yaml logs -f exness-events
+```
+
+It is not a broker order-execution service. Do not enable it as evidence that Exness execution or the full Trading Department is certified.
+
 ## Operations
 
 - Monitor `/api/health`, database connectivity, disk space, container restarts and application logs.
