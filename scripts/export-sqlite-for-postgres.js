@@ -10,7 +10,7 @@ function quoteIdentifier(value) {
   return '"' + String(value).replaceAll('"', '""') + '"'
 }
 
-await initializeDatabase()
+await initializeDatabase({ allowLegacySQLiteExport: true })
 
 try {
   const db = getDatabase()
