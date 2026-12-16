@@ -4,7 +4,7 @@ This checklist is an operator release gate. A successful build or a PostgreSQL m
 
 ## Current blocker
 
-The application still uses SQLite for multiple runtime services. PostgreSQL has 22 ordered migrations, a PostgreSQL client, initial authentication/bootstrap/organisation/approval service ports and integration tests, but the complete application-service migration and authenticated HTTP end-to-end tests have not passed.
+The application still uses SQLite for multiple runtime services. PostgreSQL has 23 ordered migrations, a PostgreSQL client, initial authentication/bootstrap/organisation/approval service ports and integration tests, but the complete application-service migration and authenticated HTTP end-to-end tests have not passed.
 
 The PostgreSQL startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_URL` is configured. CEO and Founder Authority bootstrap now write to PostgreSQL. The backup worker now uses PostgreSQL `pg_dump` only and does not back up SQLite. **Do not deploy or bootstrap real company accounts until the application, bootstrap, jobs and backup all use the same PostgreSQL database.**
 
@@ -60,8 +60,8 @@ The PostgreSQL startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_
 ## Data-free connectivity
 
 - [ ] Distinguish encrypted private network access from free mobile data.
-- [ ] Complete the DPN gateway, device identity, access policy and audit implementation.
-- [ ] Secure written telecom/ISP agreement before claiming zero-rated or sponsored data.
+- [ ] Complete DPN administrator APIs/UI, device provisioning, host firewall/NAT/DNS, uplink health checks and automated failover. The WireGuard peer reconciler is implemented but requires a configured gateway host.
+- [ ] Secure written telecom/ISP agreement before claiming zero-rated or sponsored mobile data. Approved free public/community/institution Wi-Fi may be used without a carrier sponsorship agreement, subject to owner permission and network terms.
 - [ ] Verify carrier-side configuration and actual tariff behaviour before publishing availability.
 - [ ] Do not claim nationwide or 24/7 coverage until the gateway, upstream links and recovery have been measured.
 
