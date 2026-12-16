@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { access, chmod, mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, constants, mkdir, open, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 
@@ -74,29 +74,30 @@ async function main() {
   const timestamp=new Date().toISOString().replace(/[:.]/g,'-')
   const destination=path.resolve(process.argv[2]||path.join(backupDirectory,'dreypella-hq-'+timestamp+'-'+randomUUID()+'.dump'))
   const temporary=destination+'.'+randomUUID()+'.partial'
+  const retentionDays=Number(process.env.DREYPELLA_HQ_BACKUP_RETENTION_DAYS||30)
+  if(!Number.isInteger(retentionDays)||retentionDays<1||retentionDays>3650)throw new Error('DREYPELLA_HQ_BACKUP_RETENTION_DAYS must be between 1 and 3650.')
   await mkdir(path.dirname(destination),{recursive:true,mode:0o700})
   const handle=await open(temporary,'wx',0o600)
   await handle.close()
+  let finalFileCreated=false
   try{
     await runPgDump(process.env.PG_DUMP_BIN||'pg_dump',temporary,env)
     await chmod(temporary,0o600)
     const digest=await hashFile(temporary)
-    const finalHandle=await open(destination,'wx',0o600)
-    await finalHandle.close()
-    await rm(destination)
-    await import('node:fs/promises').then(({copyFile})=>copyFile(temporary,destination))
+    await copyFile(temporary,destination,constants.COPYFILE_EXCL)
+    finalFileCreated=true
     await chmod(destination,0o600)
     await writeFile(destination+'.sha256',digest+'  '+path.basename(destination)+'\n',{flag:'wx',mode:0o600})
     await rm(temporary,{force:true})
-    const retentionDays=Number(process.env.DREYPELLA_HQ_BACKUP_RETENTION_DAYS||30)
-    if(!Number.isInteger(retentionDays)||retentionDays<1||retentionDays>3650)throw new Error('DREYPELLA_HQ_BACKUP_RETENTION_DAYS must be between 1 and 3650.')
     if(path.dirname(destination)===backupDirectory)await pruneBackups(backupDirectory,retentionDays,destination)
     console.log('PostgreSQL custom-format backup created and SHA-256 verified.')
     console.log(destination)
   }catch(error){
     await rm(temporary,{force:true})
-    await rm(destination,{force:true})
-    await rm(destination+'.sha256',{force:true})
+    if(finalFileCreated){
+      await rm(destination,{force:true})
+      await rm(destination+'.sha256',{force:true})
+    }
     throw error
   }
 }
