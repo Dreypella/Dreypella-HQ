@@ -1,66 +1,73 @@
 # Dreypella HQ production readiness checklist
 
-This checklist is for the operator who deploys the reviewed HQ branch. Passing CI verifies the application build, integration tests and container smoke test; it does not replace a production security review or an operational restore drill.
+This checklist is an operator release gate. A successful build or a PostgreSQL migration test does not prove that the complete application is ready for production.
 
-## 1. Review and release
+## Current blocker
 
-- [ ] Review the complete diff on `sync/local-workforce-foundation`.
-- [ ] Confirm the intended release commit and merge target.
-- [ ] Obtain explicit approval before merging or deploying.
-- [ ] Do not deploy the development branch directly as the permanent production release.
-- [ ] Attach the approved official Dreypella logo artwork before the final branding pass.
+The application still uses SQLite for multiple runtime services. PostgreSQL has 22 ordered migrations, a PostgreSQL client, initial authentication/bootstrap/organisation/approval service ports and integration tests, but the complete application-service migration and authenticated HTTP end-to-end tests have not passed.
 
-## 2. Hosting and transport security
+The PostgreSQL startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_URL` is configured. CEO and Founder Authority bootstrap now write to PostgreSQL. The backup worker now uses PostgreSQL `pg_dump` only and does not back up SQLite. **Do not deploy or bootstrap real company accounts until the application, bootstrap, jobs and backup all use the same PostgreSQL database.**
 
-- [ ] Use Node.js 24 or the provided Docker image.
-- [ ] Put the service behind HTTPS at the hosting layer. Do not expose the application over public plain HTTP.
-- [ ] Set `NODE_ENV=production`, `PORT`, `DREYPELLA_HOST=0.0.0.0` and a persistent `DREYPELLA_DATA_DIR`.
-- [ ] Mount persistent private volumes for `/data` and `/backups`.
-- [ ] Set `DREYPELLA_BACKUP_DIR=/backups` when using the separate Docker backup volume.
-- [ ] Configure `DREYPELLA_TRUST_PROXY=true` only if the trusted reverse proxy overwrites `X-Forwarded-For`; otherwise leave it unset.
-- [ ] Ensure the reverse proxy preserves the public Host header and forwards requests to the application port.
-- [ ] Keep the SQLite data and backup volumes private; never mount them into a public static file server.
+## Database and application
 
-## 3. Protected accounts and permissions
+- [ ] Complete PostgreSQL conversion of every runtime service and route.
+- [ ] Remove `node:sqlite`, `getDatabase()`, SQLite startup migrations and SQLite runtime backup dependencies.
+- [ ] Ensure startup, authentication, Founder Authority/CEO bootstrap, application APIs, scheduled jobs and backup worker use one PostgreSQL database.
+- [ ] Apply all PostgreSQL migrations to a disposable PostgreSQL 16 database.
+- [ ] Start the actual application server against ephemeral PostgreSQL in CI.
+- [ ] Create a test owner through the supported bootstrap path.
+- [ ] Log in over HTTP and verify the session cookie.
+- [ ] Verify unauthorised requests are rejected and authenticated business-module requests are permission-scoped.
+- [ ] Restart the server and verify sessions and business data persist.
+- [ ] Log out over HTTP and verify the session is revoked.
+- [ ] Reconcile source and target data with row counts, checksums, foreign keys and domain-specific invariants.
+- [ ] Obtain explicit approval before production database cutover.
 
-- [ ] Bootstrap the CEO account once using `npm run bootstrap:ceo`.
-- [ ] Bootstrap the separate Founder Authority account once using `npm run bootstrap:founder-authority`.
-- [ ] Use separate email addresses and unique strong passwords for both protected accounts.
-- [ ] Verify the Founder Authority account has read-only oversight and cannot approve, manage users, or execute CEO actions.
-- [ ] Verify the CEO account has the intended executive permissions.
-- [ ] Create Staff accounts only for named personnel and grant the minimum individual permissions required.
-- [ ] Confirm each Staff member's department memberships and membership roles.
-- [ ] Test a read-only account, a department coordinator and an assigned task owner before inviting the wider team.
-- [ ] Confirm all temporary Staff passwords are changed on first sign-in.
+## Hosting and security
 
-## 4. Database and recovery
+- [ ] Select and approve an always-on hosting plan and recurring cost.
+- [ ] Confirm database region, network access, TLS, connection limits and availability objectives.
+- [ ] Put the service behind HTTPS at the hosting layer.
+- [ ] Keep database URLs, broker credentials, encryption keys and service tokens in private deployment secrets.
+- [ ] Restrict administrative access and verify least-privilege service accounts.
+- [ ] Complete external security review, dependency audit, TLS scan and incident-response review.
+- [ ] Validate every frontend route, form and responsive layout against the authenticated running API.
 
-- [ ] Confirm the SQLite database is stored on a persistent private volume.
-- [ ] Run `npm run backup:db` after initial bootstrap and before major configuration changes.
-- [ ] Copy backups to a separate protected off-host location on a regular schedule.
-- [ ] Encrypt off-host backup copies and restrict access to authorised operators.
-- [ ] Perform a restore drill in a separate environment before the first production release.
-- [ ] Confirm the restored database passes `PRAGMA integrity_check` and retains the expected schema migrations.
-- [ ] Document the owner responsible for backup monitoring and recovery.
+## Backup and recovery
 
-## 5. Integrations and operational boundaries
+- [ ] Configure the PostgreSQL backup worker with the same database URL as the application.
+- [ ] Verify custom-format `pg_dump` files and SHA-256 manifests.
+- [ ] Configure encrypted off-host copies and retention.
+- [ ] Restore a backup into a new isolated PostgreSQL database.
+- [ ] Verify restored row counts, migrations, foreign keys and domain invariants.
+- [ ] Test recovery objectives, database outage handling and application restart.
+- [ ] Confirm no SQLite file is treated as the production source of truth after cutover.
 
-- [ ] Choose an AI model provider and approved model before enabling live AI reasoning. The current CEO assistant is deterministic and does not call a model.
-- [ ] Supply provider credentials only through server-side environment secrets. Never store API keys in the frontend, repository or ordinary workspace records.
-- [ ] Review the data that may be sent to an external AI provider before enabling the integration.
-- [ ] Treat email, messaging, banking, payroll, legal filing, investment execution and external task automation as separate integrations requiring explicit authorisation.
-- [ ] Keep AI employees inactive until their policies, scopes and human approval boundaries are reviewed.
-- [ ] Do not allow AI policies to authorise payments, contracts, legal commitments or production changes.
+## Corporate systems
 
-## 6. Verification
+- [ ] Certify leadership, Founder Authority separation, Boardroom quorum and resolutions.
+- [ ] Certify human workforce lifecycle, AI identity and permission boundaries.
+- [ ] Certify executive delegation, durable job execution, retries and escalations.
+- [ ] Certify Finance ledger, treasury, FX, bank reconciliation and period close.
+- [ ] Certify investment research provenance and human decision approvals.
+- [ ] Certify each broker separately in demo environments; keep live transmission locked until explicitly approved.
+- [ ] Certify Technology and Innovation release approvals, incidents and rollback.
+- [ ] Certify all departmental operating workflows.
+- [ ] Certify Dreypella Connect messaging, files, meetings, access controls and recording consent.
+- [ ] Certify AI voice/avatar consent and policy-scoped tools.
+- [ ] Certify DPN device enrolment, revocation, gateway recovery and carrier sponsorship status.
 
-The CI workflow must pass all of these checks on the exact release commit:
+## Data-free connectivity
 
-- [ ] Dependency installation and `npm audit --audit-level=high`.
-- [ ] Oxlint.
-- [ ] TypeScript and Vite production build.
-- [ ] Production Docker image build.
-- [ ] Container smoke test, including health endpoint, static frontend, non-root runtime and writable backup volume.
-- [ ] API integration tests, including authentication, permissions, protected roles, task assignment, interventions, audit history and SQLite backup integrity.
+- [ ] Distinguish encrypted private network access from free mobile data.
+- [ ] Complete the DPN gateway, device identity, access policy and audit implementation.
+- [ ] Secure written telecom/ISP agreement before claiming zero-rated or sponsored data.
+- [ ] Verify carrier-side configuration and actual tariff behaviour before publishing availability.
+- [ ] Do not claim nationwide or 24/7 coverage until the gateway, upstream links and recovery have been measured.
 
-A successful CI run is necessary, but not sufficient, for production approval. Complete the hosting, access, backup and integration decisions above before enabling real company operations.
+## Release approval
+
+- [ ] All required CI workflows pass on the exact release commit.
+- [ ] All integrated subsystems pass their functional, permission, persistence, failure and recovery tests.
+- [ ] Production host and recurring costs are explicitly approved.
+- [ ] Database cutover, broker live transmission and carrier-sponsored data each receive their own explicit approval.
