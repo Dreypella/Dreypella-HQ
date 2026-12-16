@@ -59,8 +59,11 @@ function runMigrations(connection) {
 
 let database
 
-export async function initializeDatabase() {
+export async function initializeDatabase({ allowLegacySQLiteExport = false } = {}) {
   if (database) return database
+  if (process.env.DREYPELLA_HQ_DATABASE_URL?.trim() && !allowLegacySQLiteExport) {
+    throw new Error('DREYPELLA_HQ_DATABASE_URL is configured, but the application runtime still uses SQLite. Refusing to open a second database. Complete the PostgreSQL application-service migration before starting the server or bootstrap scripts.')
+  }
 
   await mkdir(DATA_DIRECTORY, { recursive: true, mode: 0o700 })
   await chmod(DATA_DIRECTORY, 0o700)
