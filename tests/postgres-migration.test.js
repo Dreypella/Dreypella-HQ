@@ -33,7 +33,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0014_generic_mt5_bridge_status\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0015_exness_event_stream_audit\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0016_dpn_network_foundation\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 16)
+  assert.match(result.stdout, /^0017_dreypella_connect_foundation\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 17)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -163,4 +164,20 @@ test('PostgreSQL DPN migration stores device identity, least-privilege policies 
   assert.match(migration,/Founder Authority DPN access is read-only/)
   assert.match(migration,/DPN connection audit events are immutable/)
   assert.match(migration,/agreement_reference IS NOT NULL AND verified_at IS NOT NULL/)
+})
+
+
+test('PostgreSQL Dreypella Connect migration provides scoped messaging, private file metadata and consent records',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0017_dreypella_connect_foundation.sql'),'utf8')
+  for(const table of ['connect_conversations','connect_conversation_members','connect_messages','connect_message_events','connect_files','connect_message_files','connect_meetings','connect_meeting_participants','connect_recording_consents','connect_meeting_events']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
+  }
+  assert.match(migration,/idx_connect_active_conversation_member/)
+  assert.match(migration,/byte_size<=104857600/)
+  assert.match(migration,/participant_limit BETWEEN 2 AND 100/)
+  assert.match(migration,/connect\.read/)
+  assert.match(migration,/connect\.manage/)
+  assert.match(migration,/Dreypella Connect audit events are immutable/)
+  assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
+  assert.doesNotMatch(migration,/recording_status TEXT NOT NULL DEFAULT 'recording'/)
 })
