@@ -27,7 +27,7 @@ export async function getInvestmentOverview(identity){
     db.many(`SELECT w.id,w.name,w.description,w.visibility,w.status,w.created_at AS "createdAt",
       count(i.asset_id)::int AS "assetCount" FROM investment_watchlists w
       LEFT JOIN investment_watchlist_items i ON i.watchlist_id=w.id
-      WHERE w.status='active' GROUP BY w.id ORDER BY w.updated_at DESC LIMIT 100`),
+      WHERE w.status='active' AND (w.owner_id=$1 OR $2::boolean) GROUP BY w.id ORDER BY w.updated_at DESC LIMIT 100`,[identity.user.id,identity.user.permissions.includes('investment.intelligence.manage')]),
     db.many(`SELECT r.id,r.asset_id AS "assetId",a.symbol,a.display_name AS "assetName",r.author_id AS "authorId",
       u.display_name AS "authorName",r.title,r.thesis,r.fundamental_analysis_json AS "fundamentalAnalysis",
       r.technical_analysis_json AS "technicalAnalysis",r.risk_analysis_json AS "riskAnalysis",
