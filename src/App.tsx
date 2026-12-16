@@ -10,6 +10,7 @@ import StrategicWorkspacesModule from './modules/StrategicWorkspacesModule'
 import TradingDeskModule from './modules/TradingDeskModule'
 import DpnNetworkModule from './modules/DpnNetworkModule'
 import ConnectModule from './modules/ConnectModule'
+import InvestmentIntelligenceModule from './modules/InvestmentIntelligenceModule'
 import './App.css'
 
 type Department = { id: string; code: string; name: string; description: string; departmentType: string; status: string; positionCount: number }
@@ -517,7 +518,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               'Marketing':['workspace.marketing.read','workspace.marketing.manage'],'Human Resources':['workspace.hr.read','workspace.hr.manage'],
               'Operations':['workspace.operations.read','workspace.operations.manage'],'Customer Relations':['workspace.customer-relations.read','workspace.customer-relations.manage'],
               'Research Centre':['workspace.research.read','workspace.research.manage'],'Company Reports':['workspace.reports.read','workspace.reports.manage'],
-              'Company Memory':['workspace.company-memory.read','workspace.company-memory.manage'],'Investment Intelligence':['workspace.investment.read','workspace.investment.manage'],
+              'Company Memory':['workspace.company-memory.read','workspace.company-memory.manage'],'Investment Intelligence':['investment.intelligence.read','workspace.investment.read','workspace.investment.manage'],
               'Legal & Compliance':['workspace.legal-compliance.read','workspace.legal-compliance.manage'],
             }
             return (access[item.name]||[]).some(permission=>user.permissions.includes(permission))
@@ -893,22 +894,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
               </div>
               {user.permissions.some(permission=>['workspace.projects.read','workspace.projects.create','workspace.projects.manage'].includes(permission))&&<WorkspaceModule key="projects" active="Tasks & Projects" user={user} />}
             </div>
-          )}{active === 'Investment Intelligence' && (
-            <div className="page-content">
-              <div className="eyebrow">FINANCIAL RESEARCH & INTELLIGENCE</div>
-              <h1>AI Investment Finder & Advisor</h1>
-              <p className="page-subtitle">Research investment opportunities, compare risks and prepare evidence-based reports for the CEO.</p>
-              <div className="advisor-status"><span className="status-dot" /> PLANNED OFFICE · LIVE MARKET DATA NOT CONNECTED</div>
-              <div className="advisor-grid">
-                <section className="panel advisor-card"><div className="employee-icon">⌕</div><h3>Opportunity Finder</h3><p>Research Nigerian and international investment opportunities across different asset classes.</p><ul><li>Stocks and ETFs</li><li>Government and corporate bonds</li><li>Treasury bills and fixed income</li><li>Mutual funds and real estate</li><li>Legitimate business opportunities</li></ul></section>
-                <section className="panel advisor-card"><div className="employee-icon">◈</div><h3>Investment Analysis</h3><p>Prepare structured comparisons using verified and dated information.</p><ul><li>Current prices and entry costs</li><li>Historical performance</li><li>Fees, taxes and liquidity</li><li>Risk and time horizon</li><li>Optimistic, base and pessimistic scenarios</li></ul></section>
-                <section className="panel advisor-card"><div className="employee-icon">▤</div><h3>Investment Reports</h3><p>Every report should explain the evidence behind its conclusions.</p><ul><li>Source links and publication dates</li><li>Potential returns and assumptions</li><li>Risk comparisons and alternatives</li><li>Regulatory and fraud checks</li><li>Clear recommendations and limitations</li></ul></section>
-                <section className="panel advisor-card"><div className="employee-icon">◷</div><h3>Portfolio Monitoring</h3><p>Planned monitoring of CEO-approved watchlists and investments.</p><ul><li>Price and market developments</li><li>Material company announcements</li><li>Risk alerts and review reminders</li><li>Performance summaries</li><li>Human approval before transactions</li></ul></section>
-              </div>
-              <div className="panel advisor-note"><h3>Accuracy and investment safety</h3><p>No investment return is guaranteed. The advisor must distinguish verified facts from estimates, show the date of every time-sensitive figure, cite credible sources, disclose uncertainty and never invent market data. No trades or movement of company funds without your explicit approval.</p><span className="planned-badge">AI AND MARKET DATA INTEGRATION PENDING</span></div>
-            <WorkspaceModule key="investment" active="Investment Intelligence" user={user} />
-            </div>
-          )}
+          )}{active === 'Investment Intelligence' && <InvestmentIntelligenceModule user={user} />}
 
           {active === 'Legal & Compliance' && (
             <div className="page-content">
@@ -927,7 +913,7 @@ function App({ user, onLogout }: { user: AuthenticatedUser; onLogout: () => void
             </div>
           )}
 
-          {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Investment Intelligence','Legal & Compliance','Approvals','Notifications','Audit & Governance'].includes(active)) && (
+          {(['Finance','Sales & CRM','Marketing','Human Resources','Research Centre','Company Reports','Company Memory','Operations','Customer Relations','Legal & Compliance','Approvals','Notifications','Audit & Governance'].includes(active)) && (
             <WorkspaceModule key={active} active={active} user={user} />
           )}
 
