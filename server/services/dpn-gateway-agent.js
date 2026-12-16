@@ -130,6 +130,8 @@ export async function checkDpnUplinkHealth({db,gatewayId,runProbe,now=new Date()
   const uplinks=await db.many(
     `SELECT id,interface_name,access_status,health_status
      FROM dpn_gateway_uplinks WHERE gateway_id=$1
+       AND terms_accepted_at IS NOT NULL
+       AND (source_type NOT IN ('institution_wifi','employee_authorized') OR owner_permission_verified_at IS NOT NULL)
        AND access_status IN ('authorized','needs_captive_portal','offline')
      ORDER BY priority,id`,
     [gatewayId],
