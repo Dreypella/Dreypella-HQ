@@ -180,20 +180,20 @@ export async function handlePostgresApiRequest(req,res,url) {
     if(req.method==='POST')return protectedWrite(req,res,'dpn.manage',(body,identity)=>createDpnAccessPolicy(body,identity),201)
     res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
   }
-  const dpnPolicyActivation=url.pathname.match(/^\\/api\\/dpn\\/policies\\/([^/]+)\\/activate$/)
+  const dpnPolicyActivation=url.pathname.match(/^\/api\/dpn\/policies\/([^/]+)\/activate$/)
   if(dpnPolicyActivation) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(dpnPolicyActivation[1])}catch{return sendJson(res,400,{error:'Invalid DPN policy ID.'})}
     return protectedWrite(req,res,'dpn.manage',(_body,identity)=>activateDpnAccessPolicy(id,identity))
   }
-  const dpnDeviceAction=url.pathname.match(/^\\/api\\/dpn\\/devices\\/([^/]+)\\/(approve|revoke)$/)
+  const dpnDeviceAction=url.pathname.match(/^\/api\/dpn\/devices\/([^/]+)\/(approve|revoke)$/)
   if(dpnDeviceAction) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(dpnDeviceAction[1])}catch{return sendJson(res,400,{error:'Invalid DPN device ID.'})}
     if(dpnDeviceAction[2]==='approve')return protectedWrite(req,res,'dpn.manage',(body,identity)=>approveDpnDevice({...body,deviceId:id},identity))
     return protectedWrite(req,res,'dpn.manage',(body,identity)=>revokeDpnDevice({...body,deviceId:id},identity))
   }
-  const dpnUplinkRoute=url.pathname.match(/^\\/api\\/dpn\\/gateways\\/([^/]+)\\/uplinks$/)
+  const dpnUplinkRoute=url.pathname.match(/^\/api\/dpn\/gateways\/([^/]+)\/uplinks$/)
   if(dpnUplinkRoute) {
     if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
     let id;try{id=decodeURIComponent(dpnUplinkRoute[1])}catch{return sendJson(res,400,{error:'Invalid DPN gateway ID.'})}
