@@ -4,7 +4,7 @@ import { getPostgresDatabase } from '../database/postgres-connection.js'
 import { getClientAddress } from '../middleware/client-address.js'
 import { sendJson } from '../services/http-response.js'
 import { listDepartmentsFromPostgres, listWorkforcePositionsFromPostgres } from '../services/postgres/organization-service.js'
-import { activateDpnAccessPolicy, approveDpnDevice, createDpnAccessPolicy, createDpnGateway, enrollDpnDevice, getDpnOverview, registerDpnUplink, revokeDpnDevice } from '../services/postgres/dpn-service.js'
+import { activateDpnAccessPolicy, approveDpnDevice, createDpnAccessPolicy, createDpnGateway, enrollDpnDevice, getDpnOverview, listMyDpnDevices, registerDpnUplink, revokeDpnDevice } from '../services/postgres/dpn-service.js'
 
 const COOKIE_NAME='dreypella_hq_session'
 const SESSION_SECONDS=8*60*60
@@ -164,6 +164,12 @@ export async function handlePostgresApiRequest(req,res,url) {
     return protectedRead(req,res,'workforce.read',async()=>({positions:await listWorkforcePositionsFromPostgres()}))
   }
 
+  if(url.pathname==='/api/dpn/my-devices') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    const identity=await identityFor(req)
+    if(!identity)return sendJson(res,401,{error:'Authentication required.'})
+    return sendJson(res,200,{devices:await listMyDpnDevices(identity)})
+  }
   if(url.pathname==='/api/dpn') {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     return protectedRead(req,res,'dpn.read',async identity=>getDpnOverview(identity))
