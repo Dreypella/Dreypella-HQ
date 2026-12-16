@@ -10,7 +10,7 @@ function connectionEnvironment(connectionString) {
   try { url=new URL(connectionString) } catch { throw new Error('DREYPELLA_HQ_DATABASE_URL must be a valid PostgreSQL URL.') }
   if(!['postgres:','postgresql:'].includes(url.protocol))throw new Error('Backups require a PostgreSQL connection URL.')
   const sslmode=url.searchParams.get('sslmode')||'require'
-  if(!['require','verify-ca','verify-full'].includes(sslmode))throw new Error('PostgreSQL backups require sslmode=require or stricter.')
+  if(!['require','verify-ca','verify-full'].includes(sslmode)&&!(process.env.CI==='true'&&sslmode==='disable'))throw new Error('PostgreSQL backups require sslmode=require or stricter; sslmode=disable is permitted only in isolated CI.')
   const database=decodeURIComponent(url.pathname.replace(/^\//,''))
   if(!database)throw new Error('The PostgreSQL URL must include a database name.')
   const env={
