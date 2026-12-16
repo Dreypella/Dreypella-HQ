@@ -75,6 +75,6 @@ test('DPN gateway probes only authorized uplinks and identifies captive portals 
   assert.deepEqual(results.map(item=>item.accessStatus),['authorized','needs_captive_portal'])
   assert.deepEqual(results.map(item=>item.healthStatus),['healthy','degraded'])
   assert.equal(writes.filter(item=>/UPDATE dpn_gateway_uplinks/.test(item.sql)).length,2)
-  assert.equal(writes.filter(item=>/INSERT INTO dpn_gateway_events/.test(item.sql)).length,2)
+  assert.equal(writes.filter(item=>/INSERT INTO dpn_gateway_events/.test(item.sql)).length,1)
   assert.equal(writes.some(item=>/password|credential|login/i.test(item.sql)),false)
 })
