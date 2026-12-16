@@ -1,7 +1,7 @@
 import { randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { getPostgresDatabase } from '../database/postgres-connection.js'
-import { hashPassword, verifyPassword } from './crypto.js'
-import { insertPostgresSessionInTransaction, revokePostgresSession } from './postgres-session-service.js'
+import { hashPassword, hashToken, verifyPassword } from './crypto.js'
+import { insertPostgresSessionInTransaction } from './postgres-session-service.js'
 
 const MAX_FAILED_LOGINS = 5
 const LOCK_DURATION_MS = 15 * 60 * 1000
@@ -53,14 +53,19 @@ export async function loginWithPostgres(emailInput, password) {
   }
 
   if (!verifyPassword(password, user)) {
-    const failedCount = Number(user.failed_login_count) + 1
-    const shouldLock = failedCount >= MAX_FAILED_LOGINS
-    const lockedUntil = shouldLock ? new Date(now.getTime() + LOCK_DURATION_MS).toISOString() : null
     await db.transaction(async tx => {
-      await tx.execute(
-        `UPDATE users SET failed_login_count=$1,status=$2,locked_until=$3,updated_at=$4 WHERE id=$5`,
-        [failedCount, shouldLock ? 'locked' : 'active', lockedUntil, nowIso, user.id],
+      const updated = await tx.one(
+        `UPDATE users
+         SET failed_login_count=failed_login_count+1,
+             status=CASE WHEN failed_login_count+1 >= $1 THEN 'locked' ELSE 'active' END,
+             locked_until=CASE WHEN failed_login_count+1 >= $1 THEN $2 ELSE NULL END,
+             updated_at=$3
+         WHERE id=$4
+         RETURNING failed_login_count`,
+        [MAX_FAILED_LOGINS, new Date(now.getTime() + LOCK_DURATION_MS).toISOString(), nowIso, user.id],
       )
+      const failedCount = Number(updated?.failed_login_count ?? MAX_FAILED_LOGINS)
+      const shouldLock = failedCount >= MAX_FAILED_LOGINS
       await recordSecurityEvent(tx, 'anonymous', null, 'login_failed', shouldLock ? 'blocked' : 'failure',
         { reason: 'invalid_credentials', accountId: user.id, failedAttempts: failedCount }, nowIso)
     })
@@ -68,8 +73,8 @@ export async function loginWithPostgres(emailInput, password) {
   }
 
   return db.transaction(async tx => {
-    const current = await tx.one('SELECT status,failed_login_count FROM users WHERE id=$1 FOR UPDATE', [user.id])
-    if (!current || current.status === 'disabled') {
+    const current = await tx.one('SELECT status,locked_until FROM users WHERE id=$1 FOR UPDATE', [user.id])
+    if (!current || current.status === 'disabled' || (current.status === 'locked' && current.locked_until && new Date(current.locked_until).getTime() > now.getTime())) {
       await recordSecurityEvent(tx, 'anonymous', null, 'login_blocked', 'blocked', { reason: 'account_unavailable' }, nowIso)
       return { success: false, error: 'Invalid email or password.' }
     }
@@ -123,6 +128,5 @@ export async function logoutWithPostgres(token) {
 
 async function revokePostgresSessionInTransaction(db, token, now) {
   if (typeof token !== 'string' || token.length < 32 || token.length > 256) return false
-  const { hashToken } = await import('./crypto.js')
   return (await db.execute('UPDATE sessions SET revoked_at=$1 WHERE token_hash=$2 AND revoked_at IS NULL', [now, hashToken(token)])) > 0
 }
