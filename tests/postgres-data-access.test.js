@@ -69,3 +69,29 @@ test('DPN PostgreSQL records enforce approved device identity, verified carrier 
     await db.close()
   }
 })
+
+
+test('Dreypella Connect PostgreSQL schema enforces conversation membership, meeting limits and immutable events', { skip: !connectionString }, async () => {
+  const db=createPostgresDatabase({applicationName:'dreypella-hq-connect-contract-test',maxConnections:2})
+  const userId=randomUUID(),conversationId=randomUUID(),memberId=randomUUID(),messageId=randomUUID(),eventId=randomUUID(),meetingId=randomUUID()
+  const now=new Date().toISOString()
+  try {
+    await db.execute(`INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
+      VALUES($1,$2,'Connect Contract Test','test-hash','test-salt','scrypt','active',FALSE,$3,$3)`,[userId,'connect-'+userId+'@example.invalid',now])
+    await db.execute(`INSERT INTO connect_conversations(id,conversation_type,name,created_by,created_at,updated_at)
+      VALUES($1,'direct','Contract conversation',$2,$3,$3)`,[conversationId,userId,now])
+    await db.execute(`INSERT INTO connect_conversation_members(id,conversation_id,user_id,member_role,joined_at)
+      VALUES($1,$2,$3,'owner',$4)`,[memberId,conversationId,userId,now])
+    await db.execute(`INSERT INTO connect_messages(id,conversation_id,sender_id,message_type,body,sent_at)
+      VALUES($1,$2,$3,'text','Private test message',$4)`,[messageId,conversationId,userId,now])
+    await db.execute(`INSERT INTO connect_message_events(id,message_id,actor_id,event_type,details_json,occurred_at)
+      VALUES($1,$2,$3,'created','{}'::jsonb,$4)`,[eventId,messageId,userId,now])
+    await assert.rejects(()=>db.execute('UPDATE connect_message_events SET event_type=$1 WHERE id=$2',['edited',eventId]),/immutable/)
+    await assert.rejects(()=>db.execute(`INSERT INTO connect_meetings(id,title,organizer_id,scheduled_start,scheduled_end,participant_limit,created_at,updated_at)
+      VALUES($1,'Invalid capacity',$2,$3,$4,101,$3,$3)`,[meetingId,userId,now,new Date(Date.now()+3600000).toISOString()]),/check constraint/i)
+    assert.equal((await db.one('SELECT body FROM connect_messages WHERE id=$1',[messageId])).body,'Private test message')
+    assert.equal((await db.one('SELECT COUNT(*)::int AS count FROM connect_conversation_members WHERE conversation_id=$1 AND left_at IS NULL',[conversationId])).count,1)
+  } finally {
+    await db.close()
+  }
+})
