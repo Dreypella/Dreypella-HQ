@@ -36,7 +36,7 @@ jobs:
       - name: Apply all PostgreSQL migrations
         run: node scripts/migrate-postgres.js
       - name: Verify PostgreSQL adapter and migration contracts
-        run: node --test tests/postgres-data-access.test.js tests/postgres-migration.test.js
+        run: node --test tests/postgres-data-access.test.js tests/postgres-auth-service.test.js tests/postgres-migration.test.js
       - name: Verify SQLite export round-trip through PostgreSQL JSONB staging
         run: |
           set -e
