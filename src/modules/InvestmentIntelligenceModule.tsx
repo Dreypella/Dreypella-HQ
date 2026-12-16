@@ -19,7 +19,6 @@ async function request<T>(path:string,init?:RequestInit):Promise<T>{
 const dateText=(value:string|null)=>value?new Date(value).toLocaleString():'Not supplied'
 
 export default function InvestmentIntelligenceModule({user}:{user:AuthenticatedUser}){
- const canRead=user.permissions.includes('investment.intelligence.read')
  const canManage=user.permissions.includes('investment.intelligence.manage')
  const canApprove=user.permissions.includes('investment.intelligence.approve')
  const [data,setData]=useState<Overview>(empty),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false)
