@@ -4,6 +4,7 @@ import { getPostgresDatabase } from '../database/postgres-connection.js'
 import { getClientAddress } from '../middleware/client-address.js'
 import { sendJson } from '../services/http-response.js'
 import { listDepartmentsFromPostgres, listWorkforcePositionsFromPostgres } from '../services/postgres/organization-service.js'
+import { activateDpnAccessPolicy, approveDpnDevice, createDpnAccessPolicy, createDpnGateway, enrollDpnDevice, getDpnOverview, registerDpnUplink, revokeDpnDevice } from '../services/postgres/dpn-service.js'
 
 const COOKIE_NAME='dreypella_hq_session'
 const SESSION_SECONDS=8*60*60
@@ -89,6 +90,22 @@ async function protectedRead(req,res,permission,read) {
   }
 }
 
+
+async function protectedWrite(req,res,permission,action,status=200) {
+  if(!isSameOrigin(req))return sendJson(res,403,{error:'Cross-origin request blocked.'})
+  const identity=await identityFor(req)
+  if(!identity)return sendJson(res,401,{error:'Authentication required.'})
+  if(permission&&!identity.user.permissions.includes(permission))return sendJson(res,403,{error:'Permission denied.'})
+  let body
+  try { body=await readJsonBody(req) } catch(error) { return sendJson(res,error.status||400,{error:error.message}) }
+  try { return sendJson(res,status,await action(body,identity)) }
+  catch(error) {
+    if(error.status===403)return sendJson(res,403,{error:error.message})
+    if(error instanceof TypeError)return sendJson(res,400,{error:error.message})
+    throw error
+  }
+}
+
 export async function handlePostgresApiRequest(req,res,url) {
   if(url.pathname==='/api/health'&&req.method==='GET') {
     try {
@@ -146,5 +163,42 @@ export async function handlePostgresApiRequest(req,res,url) {
     if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
     return protectedRead(req,res,'workforce.read',async()=>({positions:await listWorkforcePositionsFromPostgres()}))
   }
+
+  if(url.pathname==='/api/dpn') {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return sendJson(res,405,{error:'Method not allowed.'})}
+    return protectedRead(req,res,'dpn.read',async identity=>getDpnOverview(identity))
+  }
+  if(url.pathname==='/api/dpn/devices') {
+    if(req.method==='POST')return protectedWrite(req,res,null,(body,identity)=>enrollDpnDevice(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/dpn/gateways') {
+    if(req.method==='POST')return protectedWrite(req,res,'dpn.manage',(body,identity)=>createDpnGateway(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  if(url.pathname==='/api/dpn/policies') {
+    if(req.method==='POST')return protectedWrite(req,res,'dpn.manage',(body,identity)=>createDpnAccessPolicy(body,identity),201)
+    res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})
+  }
+  const dpnPolicyActivation=url.pathname.match(/^\\/api\\/dpn\\/policies\\/([^/]+)\\/activate$/)
+  if(dpnPolicyActivation) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(dpnPolicyActivation[1])}catch{return sendJson(res,400,{error:'Invalid DPN policy ID.'})}
+    return protectedWrite(req,res,'dpn.manage',(_body,identity)=>activateDpnAccessPolicy(id,identity))
+  }
+  const dpnDeviceAction=url.pathname.match(/^\\/api\\/dpn\\/devices\\/([^/]+)\\/(approve|revoke)$/)
+  if(dpnDeviceAction) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(dpnDeviceAction[1])}catch{return sendJson(res,400,{error:'Invalid DPN device ID.'})}
+    if(dpnDeviceAction[2]==='approve')return protectedWrite(req,res,'dpn.manage',(body,identity)=>approveDpnDevice({...body,deviceId:id},identity))
+    return protectedWrite(req,res,'dpn.manage',(body,identity)=>revokeDpnDevice({...body,deviceId:id},identity))
+  }
+  const dpnUplinkRoute=url.pathname.match(/^\\/api\\/dpn\\/gateways\\/([^/]+)\\/uplinks$/)
+  if(dpnUplinkRoute) {
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return sendJson(res,405,{error:'Method not allowed.'})}
+    let id;try{id=decodeURIComponent(dpnUplinkRoute[1])}catch{return sendJson(res,400,{error:'Invalid DPN gateway ID.'})}
+    return protectedWrite(req,res,'dpn.manage',(body,identity)=>registerDpnUplink({...body,gatewayId:id},identity),201)
+  }
+
   return sendJson(res,501,{error:'This API module has not yet been migrated to the PostgreSQL runtime.',route:url.pathname})
 }
