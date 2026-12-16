@@ -11,7 +11,12 @@ ENV PORT=8787
 ENV DREYPELLA_HOST=0.0.0.0
 ENV DREYPELLA_DATA_DIR=/data
 WORKDIR /app
-RUN useradd --system --uid 10001 --create-home dreypella && mkdir -p /data /backups && chown -R dreypella:dreypella /data /backups /app
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes postgresql-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home dreypella \
+    && mkdir -p /data /backups \
+    && chown -R dreypella:dreypella /data /backups /app
 COPY --from=build --chown=dreypella:dreypella /app/node_modules ./node_modules
 COPY --from=build --chown=dreypella:dreypella /app/server ./server
 COPY --from=build --chown=dreypella:dreypella /app/scripts ./scripts
