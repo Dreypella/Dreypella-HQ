@@ -38,12 +38,9 @@ async function createFixtures() {
     )
     await db.execute(
       `INSERT INTO role_permissions(role_id,permission_id,granted_at)
-       VALUES($1,'departments.read',$3),($1,'workforce.read',$3)`,
-      [ownerRoleId,ownerId,now],
-    ).catch(async error=>{
-      // The test owner is created immediately below; the grant itself needs only the role and permission.
-      if(!/foreign key|not-null|null value/i.test(error.message))throw error
-    })
+       VALUES($1,'departments.read',$2),($1,'workforce.read',$2)`,
+      [ownerRoleId,now],
+    )
     await db.execute(
       `INSERT INTO users(id,email,display_name,password_hash,password_salt,password_algorithm,status,must_change_password,created_at,updated_at)
        VALUES($1,$2,'PostgreSQL HTTP E2E Owner',$3,$4,'scrypt','active',FALSE,$5,$5),
