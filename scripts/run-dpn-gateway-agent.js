@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { initializePostgresDatabase, getPostgresDatabase, closePostgresDatabase } from '../server/database/postgres-connection.js'
-import { markDpnGatewayDegraded, reconcileDpnGatewayPeers } from '../server/services/dpn-gateway-agent.js'
+import { checkDpnUplinkHealth, markDpnGatewayDegraded, reconcileDpnGatewayPeers } from '../server/services/dpn-gateway-agent.js'
 
 const execFileAsync=promisify(execFile)
 const gatewayCode=process.env.DPN_GATEWAY_CODE?.trim()
@@ -12,7 +12,7 @@ let stopping=false
 
 if(!gatewayCode)throw new Error('DPN_GATEWAY_CODE must identify the registered gateway.')
 
-async function runCommand(command,args) {
+async function runProbe(interfaceName) {\n  const result=await execFileAsync('curl',[\n    '--interface',interfaceName,'--connect-timeout','3','--max-time','6','--silent','--show-error',\n    '--output','/dev/null','--write-out','%{http_code}','https://connectivitycheck.gstatic.com/generate_204',\n  ],{timeout:8000,maxBuffer:1024*1024,windowsHide:true})\n  return Number(result.stdout)\n}\n\nasync function runCommand(command,args) {
   if(command!=='wg')throw new Error('The DPN agent may execute only the WireGuard management command.')
   return execFileAsync(command,args,{timeout:10000,maxBuffer:1024*1024,windowsHide:true})
 }
