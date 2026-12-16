@@ -23,7 +23,8 @@
     "test": "node --test tests/*.test.js",
     "test:finance": "node --test tests/finance-journal-validation.test.js tests/finance-reporting.test.js tests/finance-bank-reconciliation.test.js tests/finance-reversals.test.js tests/finance-period-close.test.js tests/finance-account-management.test.js",
     "test:postgres-data-access": "node --test tests/postgres-data-access.test.js tests/postgres-auth-service.test.js tests/postgres-founder-bootstrap.test.js tests/postgres-ceo-bootstrap.test.js tests/postgres-organization-service.test.js tests/postgres-approval-service.test.js tests/postgres-exness-event-stream.test.js",
-    "test:frontend": "node --test tests/frontend-navigation-contract.test.js"
+    "test:frontend": "node --test tests/frontend-navigation-contract.test.js",
+    "trading:exness-event-streams": "node scripts/run-exness-event-streams.js"
   },
   "dependencies": {
     "react": "^19.3.1",
