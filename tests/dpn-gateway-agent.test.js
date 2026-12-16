@@ -64,7 +64,7 @@ test('DPN gateway probes only authorized uplinks and identifies captive portals 
     {id:'campus-wifi',interface_name:'wlan1',access_status:'needs_captive_portal',health_status:'degraded'},
   ]
   const db={
-    async many(){return uplinks},
+    async many(sql){assert.match(sql,/terms_accepted_at IS NOT NULL/);assert.match(sql,/owner_permission_verified_at IS NOT NULL/);return uplinks},
     async execute(sql,params){writes.push({sql,params});return 1},
   }
   const results=await checkDpnUplinkHealth({
