@@ -34,7 +34,7 @@ async function persistEvent(db,connection,event) {
     ON CONFLICT(connection_id,event_key) DO NOTHING`,
     [randomUUID(),connection.id,eventType,eventKey,event.operation_id?String(event.operation_id):null,
       event.client_request_id?String(event.client_request_id):null,event.status?String(event.status):null,
-      eventTime,payload,nowIso()])
+      eventTime,db.json(payload),nowIso()])
   return {eventType,eventTime}
 }
 
