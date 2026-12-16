@@ -51,7 +51,7 @@ async function appendDpnEvent(db,{deviceId=null,gatewayId=null,actorId,eventType
   await db.execute(
     `INSERT INTO dpn_connection_events(id,device_id,gateway_id,actor_type,actor_id,event_type,outcome,details_json,occurred_at)
      VALUES($1,$2,$3,'human',$4,$5,$6,$7::jsonb,$8)`,
-    [randomUUID(),deviceId,gatewayId,actorId,eventType,outcome,details,now],
+    [randomUUID(),deviceId,gatewayId,actorId,eventType,outcome,db.json(details),now],
   )
 }
 
@@ -143,7 +143,7 @@ export async function createDpnAccessPolicy(input,identity) {
     await tx.execute(
       `INSERT INTO dpn_access_policies(id,policy_code,name,description,status,allowed_services_json,allowed_routes_json,split_tunnel,created_by,updated_by,created_at,updated_at)
        VALUES($1,$2,$3,$4,'draft',$5::jsonb,$6::jsonb,$7,$8,$8,$9,$9)`,
-      [id,policyCode,name,description,allowedServices,allowedRoutes,splitTunnel,actorId,now],
+      [id,policyCode,name,description,tx.json(allowedServices),tx.json(allowedRoutes),splitTunnel,actorId,now],
     )
     await appendDpnEvent(tx,{actorId,eventType:'access_policy_created',outcome:'info',details:{policyCode},now})
   })
