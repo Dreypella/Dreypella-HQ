@@ -299,6 +299,11 @@ try {
   assert.equal((await persistedSession.json()).user.email,ownerEmail)
   const persistedBusinessData=await fetch(baseUrl+'/api/departments',{headers:{Cookie:ownerCookie}})
   assert.equal(persistedBusinessData.status,200,'PostgreSQL business-module access must survive an application process restart.')
+  const persistedInvestment=await fetch(baseUrl+'/api/investment-intelligence',{headers:{Cookie:ownerCookie}})
+  assert.equal(persistedInvestment.status,200,'Investment intelligence must persist across application restart.')
+  const persistedInvestmentData=await persistedInvestment.json()
+  assert.ok(persistedInvestmentData.assets.some(item=>item.id===investmentAsset.id))
+  assert.ok(persistedInvestmentData.decisions.some(item=>item.id===investmentDecision.id&&item.status==='approved'&&item.executionReference===null))
 
   const logout=await fetch(baseUrl+'/api/auth/logout',{method:'POST',headers:{Origin:baseUrl,Cookie:ownerCookie}})
   assert.equal(logout.status,200)
