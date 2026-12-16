@@ -26,7 +26,8 @@
     "test:frontend": "node --test tests/frontend-navigation-contract.test.js",
     "trading:exness-event-streams": "node scripts/run-exness-event-streams.js",
     "test:dpn-gateway": "node --test tests/dpn-gateway-agent.test.js",
-    "dpn:gateway": "node scripts/run-dpn-gateway-agent.js"
+    "dpn:gateway": "node scripts/run-dpn-gateway-agent.js",
+    "test:postgres-http-e2e": "node scripts/test-postgres-http-e2e.js"
   },
   "dependencies": {
     "react": "^19.3.1",
