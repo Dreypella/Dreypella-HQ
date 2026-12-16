@@ -60,7 +60,7 @@ The PostgreSQL startup guard refuses to open SQLite when `DREYPELLA_HQ_DATABASE_
 ## Data-free connectivity
 
 - [ ] Distinguish encrypted private network access from free mobile data.
-- [ ] Complete DPN administrator APIs/UI and client provisioning, host firewall/NAT/DNS, automated multi-WAN failover and gateway recovery. The WireGuard peer reconciler and authorized-uplink health probes are implemented but require a configured gateway host and end-to-end certification.
+- [ ] Complete DPN client configuration provisioning, host firewall/NAT/DNS, automated multi-WAN failover and gateway recovery. Gateway/device/policy/uplink APIs and the HQ interface, WireGuard peer reconciler and authorized-uplink health probes are implemented but require PostgreSQL E2E certification and a configured gateway host.
 - [ ] Secure written telecom/ISP agreement before claiming zero-rated or sponsored mobile data. Approved free public/community/institution Wi-Fi may be used without a carrier sponsorship agreement, subject to owner permission and network terms.
 - [ ] Verify carrier-side configuration and actual tariff behaviour before publishing availability.
 - [ ] Do not claim nationwide or 24/7 coverage until the gateway, upstream links and recovery have been measured.
