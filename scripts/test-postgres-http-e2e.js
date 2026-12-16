@@ -158,33 +158,36 @@ try {
     endpointHost:'gateway.example.invalid',wireguardInterface:'dpn0',wireguardListenPort:51820,
     serverPublicKey,tunnelNetworkCidr:'10.88.0.0/24',
   })
-  assert.equal(gatewayResponse.status,201,await gatewayResponse.text())
   const gateway=await gatewayResponse.json()
+  assert.equal(gatewayResponse.status,201,JSON.stringify(gateway))
   const policyResponse=await jsonPost('/api/dpn/policies',ownerCookie,{
     policyCode:'e2e-policy-'+suffix.slice(0,12),name:'E2E Employee Access',
     allowedServices:['hq'],allowedRoutes:['10.88.0.0/24'],splitTunnel:true,
   })
-  assert.equal(policyResponse.status,201,await policyResponse.text())
   const policy=await policyResponse.json()
+  assert.equal(policyResponse.status,201,JSON.stringify(policy))
   const activatePolicy=await jsonPost('/api/dpn/policies/'+policy.id+'/activate',ownerCookie,{})
-  assert.equal(activatePolicy.status,200,await activatePolicy.text())
+  const activatedPolicy=await activatePolicy.json()
+  assert.equal(activatePolicy.status,200,JSON.stringify(activatedPolicy))
   const devicePublicKey=Buffer.alloc(32,9).toString('base64')
   const enroll=await jsonPost('/api/dpn/devices',ownerCookie,{
     deviceName:'E2E Android Device',platform:'android',publicKey:devicePublicKey,
   })
-  assert.equal(enroll.status,201,await enroll.text())
   const device=await enroll.json()
+  assert.equal(enroll.status,201,JSON.stringify(device))
   assert.equal(device.status,'pending')
   const approve=await jsonPost('/api/dpn/devices/'+device.id+'/approve',ownerCookie,{
     gatewayId:gateway.id,policyId:policy.id,tunnelAddress:'10.88.0.2/32',reason:'CI device provisioning test',
   })
-  assert.equal(approve.status,200,await approve.text())
-  assert.equal((await approve.json()).status,'approved')
+  const approvedDevice=await approve.json()
+  assert.equal(approve.status,200,JSON.stringify(approvedDevice))
+  assert.equal(approvedDevice.status,'approved')
   const uplink=await jsonPost('/api/dpn/gateways/'+gateway.id+'/uplinks',ownerCookie,{
     uplinkCode:'free-wifi-'+suffix.slice(0,8),displayName:'Permitted Free Wi-Fi Test',
     sourceType:'free_public_wifi',interfaceName:'wlan0',costClass:'free',termsAccepted:true,metered:false,
   })
-  assert.equal(uplink.status,201,await uplink.text())
+  const uplinkBody=await uplink.json()
+  assert.equal(uplink.status,201,JSON.stringify(uplinkBody))
   const dpnOverview=await fetch(baseUrl+'/api/dpn',{headers:{Cookie:ownerCookie}})
   assert.equal(dpnOverview.status,200)
   const dpnData=await dpnOverview.json()
@@ -192,8 +195,9 @@ try {
   assert.ok(dpnData.devices.some(item=>item.id===device.id&&item.status==='approved'))
   assert.ok(dpnData.uplinks.some(item=>item.gatewayId===gateway.id&&item.costClass==='free'))
   const revoke=await jsonPost('/api/dpn/devices/'+device.id+'/revoke',ownerCookie,{reason:'CI revoke test'})
-  assert.equal(revoke.status,200,await revoke.text())
-  assert.equal((await revoke.json()).status,'revoked')
+  const revokedDevice=await revoke.json()
+  assert.equal(revoke.status,200,JSON.stringify(revokedDevice))
+  assert.equal(revokedDevice.status,'revoked')
 
   const staffCookie=await login(staffEmail,staffPassword)
   const denied=await fetch(baseUrl+'/api/departments',{headers:{Cookie:staffCookie}})
