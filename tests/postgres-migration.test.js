@@ -35,7 +35,8 @@ test('PostgreSQL migration inventory lists ordered files without credentials or 
   assert.match(result.stdout, /^0016_dpn_network_foundation\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0017_dreypella_connect_foundation\.sql\s+[a-f0-9]{64}$/m)
   assert.match(result.stdout, /^0018_ai_voice_identity\.sql\s+[a-f0-9]{64}$/m)
-  assert.equal(result.stdout.trim().split('\n').length, 18)
+  assert.match(result.stdout, /^0019_investment_intelligence\.sql\s+[a-f0-9]{64}$/m)
+  assert.equal(result.stdout.trim().split('\n').length, 19)
   assert.doesNotMatch(result.stdout, /postgres:\/\//i)
 })
 
@@ -195,4 +196,18 @@ test('PostgreSQL AI voice migration keeps per-employee identity, consent and too
   assert.match(migration,/ai\.voice\.manage/)
   assert.match(migration,/AI voice session audit events are immutable/)
   assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
+})
+
+
+test('PostgreSQL investment migration stores sourced market evidence and approval-separated decisions',()=>{
+  const migration=readFileSync(path.join(ROOT,'server','database','postgres','migrations','0019_investment_intelligence.sql'),'utf8')
+  for(const table of ['investment_assets','investment_watchlists','investment_watchlist_items','investment_market_observations','investment_research_notes','investment_valuations','investment_decisions','investment_portfolio_positions']){
+    assert.ok(migration.includes('CREATE TABLE IF NOT EXISTS '+table+' ('),table+' table migration is missing')
+  }
+  assert.match(migration,/source_evidence_json JSONB/)
+  assert.match(migration,/stale_after>=observed_at/)
+  assert.match(migration,/pending_approval/)
+  assert.match(migration,/investment\.intelligence\.approve/)
+  assert.match(migration,/Founder Authority permissions are restricted to read-only oversight/)
+  assert.doesNotMatch(migration,/INSERT INTO trading_orders/)
 })
