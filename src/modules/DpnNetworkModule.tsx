@@ -12,7 +12,7 @@ type MyDevices={devices:Device[]}
 const emptyOverview:Overview={gateways:[],devices:[],policies:[],uplinks:[]}
 const emptyGateway={gatewayCode:'',displayName:'',regionCode:'NG-LAG',endpointHost:'',wireguardInterface:'dpn0',wireguardListenPort:'51820',serverPublicKey:'',tunnelNetworkCidr:'10.77.0.0/24'}
 const emptyPolicy={policyCode:'employee-standard',name:'Employee Standard',description:'',allowedServices:'hq,connect',allowedRoutes:'10.77.0.0/24',splitTunnel:true}
-const emptyUplink={uplinkCode:'',displayName:'',sourceType:'free_public_wifi',interfaceName:'wlan0',costClass:'free',termsAccepted:false,ownerPermissionConfirmed:false,metered:false}
+const emptyUplink={gatewayId:'',uplinkCode:'',displayName:'',sourceType:'free_public_wifi',interfaceName:'wlan0',costClass:'free',termsAccepted:false,ownerPermissionConfirmed:false,metered:false}
 
 async function api<T>(path:string,init?:RequestInit):Promise<T>{
   const response=await fetch(path,{credentials:'same-origin',headers:{Accept:'application/json','Content-Type':'application/json',...(init?.headers||{})},...init})
